@@ -14,7 +14,7 @@ import TutorShell from '@/components/tutor/TutorShell';
 import { LEVEL_LABELS } from '@/lib/utils/formatLevel';
 import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/InPersonSection';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
-import { GROUP_TOTAL_SEAT_MINIMUM } from '@/lib/utils/seatCapacity';
+import { CLASS_SEAT_MINIMUM } from '@/lib/utils/seatCapacity';
 import {
   trinidadToday,
   suggestEndDate,
@@ -100,10 +100,9 @@ function CreateClassContent() {
     pricePhysicalTtd: null,
     acceptsCash: false,
   });
-  // An online group class can be a class of one: a single student meeting the
-  // tutor on a schedule. In-person and hybrid classes keep the group minimum,
-  // because their seats are split by venue.
-  const minSeats = inPerson.classFormat === 'online' ? 1 : GROUP_TOTAL_SEAT_MINIMUM;
+  // A class can be a class of one, online, in person or hybrid: a single
+  // student meeting the tutor on a schedule.
+  const minSeats = CLASS_SEAT_MINIMUM;
 
   useEffect(() => {
     supabase
@@ -257,8 +256,6 @@ function CreateClassContent() {
           formLevel: level || null,
           form_level: level || null,
           description: bio,
-          // Clamped again here: a limit of 1 picked while online must not be
-          // sent if the tutor then switched the class to in person.
           maxStudents: type === 'recurring-1on1' ? 1 : Math.max(minSeats, studentLimit),
           price_monthly: price,
           end_date: endDate,
