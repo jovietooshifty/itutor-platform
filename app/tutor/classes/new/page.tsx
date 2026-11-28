@@ -16,6 +16,7 @@ import TutorClassNewV2 from '@/components/tutor/v2/TutorClassNewV2';
 import { LEVEL_LABELS } from '@/lib/utils/formatLevel';
 import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/InPersonSection';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
+import { GROUP_TOTAL_SEAT_MINIMUM } from '@/lib/utils/seatCapacity';
 import {
   trinidadToday,
   suggestEndDate,
@@ -103,6 +104,10 @@ function CreateClassContent() {
     pricePhysicalTtd: null,
     acceptsCash: false,
   });
+  // An online group class can be a class of one: a single student meeting the
+  // tutor on a schedule. In-person and hybrid classes keep the group minimum,
+  // because their seats are split by venue.
+  const minSeats = inPerson.classFormat === 'online' ? 1 : GROUP_TOTAL_SEAT_MINIMUM;
 
   useEffect(() => {
     supabase
@@ -256,7 +261,9 @@ function CreateClassContent() {
           formLevel: level || null,
           form_level: level || null,
           description: bio,
-          maxStudents: type === 'recurring-1on1' ? 1 : studentLimit,
+          // Clamped again here: a limit of 1 picked while online must not be
+          // sent if the tutor then switched the class to in person.
+          maxStudents: type === 'recurring-1on1' ? 1 : Math.max(minSeats, studentLimit),
           price_monthly: price,
           end_date: endDate,
           member_service_fee: memberFee,
@@ -434,10 +441,10 @@ function CreateClassContent() {
 
           <Card title="Capacity & pricing">
             {type === 'group' && (
-              <Field label="Student limit" hint="Min 2 · Max 500.">
+              <Field label="Student limit" hint={`Min ${minSeats} · Max 500.`}>
                 <div className="inline-flex items-center gap-2">
-                  <button onClick={() => setStudentLimit(Math.max(2, studentLimit - 1))} className="size-9 grid place-items-center rounded-lg border border-border hover:bg-muted text-lg font-semibold">−</button>
-                  <input type="number" value={studentLimit} onChange={(e) => setStudentLimit(Math.max(2, Math.min(500, Number(e.target.value))))}
+                  <button onClick={() => setStudentLimit(Math.max(minSeats, studentLimit - 1))} disabled={studentLimit <= minSeats} className="size-9 grid place-items-center rounded-lg border border-border hover:bg-muted text-lg font-semibold disabled:opacity-40 disabled:hover:bg-transparent">−</button>
+                  <input type="number" value={studentLimit} min={minSeats} max={500} onChange={(e) => setStudentLimit(Math.max(minSeats, Math.min(500, Number(e.target.value) || minSeats)))}
                     className="w-20 text-center px-3 py-2 rounded-lg border border-border bg-background text-sm" />
                   <button onClick={() => setStudentLimit(Math.min(500, studentLimit + 1))} className="size-9 grid place-items-center rounded-lg border border-border hover:bg-muted text-lg font-semibold">+</button>
                 </div>
