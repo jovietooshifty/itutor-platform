@@ -28,7 +28,7 @@ import { Sheet } from '@/components/parent/v2/Sheet';
 import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
 import { money, scheduleLine } from '@/components/parent/v2/ParentClassDetailV2';
 import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
-import { preorderFor, type GroupData, type ParentGate, type Step } from '@/components/classes/ClassDetailView';
+import { needsTutorRequest, preorderFor, type GroupData, type ParentGate, type Step } from '@/components/classes/ClassDetailView';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import CheckoutCreditsChoice, { type CreditChoice } from '@/components/credits/CheckoutCreditsChoice';
 import { invalidateCredits, useCredits } from '@/lib/credits/useCredits';
@@ -152,11 +152,17 @@ function JoinSheetBody({
   const offeredSeats = (group.seat_availability ?? []).filter((s) => !s.unavailable);
   const isFull =
     offeredSeats.length > 0 ? offeredSeats.every((s) => s.full) : group.max_students - group.member_count <= 0;
-  const isRequest = group.require_join_requests;
+  // Only while the tutor has not said yes: an approved student pays here like
+  // anyone else, and must not be told they are sending a request.
+  const isRequest = needsTutorRequest(group);
   const price = group.price_monthly ?? group.price_per_session ?? 0;
   const promo = group.active_promotion;
   const discountedPrice = promo ? Math.round(price * (1 - promo.discount / 100)) : null;
   const effectivePrice = discountedPrice ?? price;
+  // A paid class that needs the tutor's yes: the tap only raises the request
+  // (/subscribe answers 202 join_requested). Payment, cash and credits come
+  // after approval, so none of them are offered yet.
+  const requestFirst = isRequest && price > 0 && !isFull;
   // JoinFlow's parent-feedback add-on is switched off (hasFeedbackAddon =
   // false), so the total is the effective price and there is no decision to wait on.
   const totalPrice = effectivePrice;
@@ -166,18 +172,20 @@ function JoinSheetBody({
   const preorder = preorderFor(group);
   const gated = Boolean(parentGate?.needsParentApproval) && !isFull;
   const parentLabel = parentGate?.parentName ?? 'your parent';
-  const cashChosen = payMethod === 'cash' && price > 0 && !isFull;
+  const cashChosen = payMethod === 'cash' && price > 0 && !isFull && !requestFirst;
 
   const [creditChoice, setCreditChoice] = useState<CreditChoice>('none');
   const { data: creditData } = useCredits('lite');
   const creditBalance = creditData?.wallet?.available ?? 0;
-  const creditsOffered = price > 0 && !isFull && !gated && !cashChosen && !preorder;
+  const creditsOffered = price > 0 && !isFull && !gated && !cashChosen && !preorder && !requestFirst;
   const usingCredits = creditsOffered ? creditChoice : 'none';
 
   const heading = isFull
     ? 'Join the waitlist'
     : gated
       ? `Ask ${parentLabel}`
+      : requestFirst
+        ? 'Request to join'
       : preorder
         ? 'Secure your spot'
         : isRequest
@@ -188,6 +196,8 @@ function JoinSheetBody({
     ? 'Add me to the waitlist'
     : gated
       ? 'Ask parent to enrol'
+      : requestFirst
+        ? 'Send request to tutor'
       : preorder
         ? price > 0
           ? 'Continue to payment'
@@ -218,6 +228,22 @@ function JoinSheetBody({
           throw new Error(data.error || 'Could not send the request. Please try again.');
         }
         onSuccess('awaiting-parent');
+        return;
+      }
+
+      if (requestFirst) {
+        const res = await fetch(`/api/groups/${group.id}/subscribe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ seatType: chosenSeat }),
+        });
+        const data = await res.json();
+        if (data.parent_approval_required) { onSuccess('awaiting-parent'); return; }
+        if (data.join_requested || data.waitlisted) { onSuccess('awaiting-approval'); return; }
+        if (!res.ok) throw new Error(data.error || 'Could not send the request. Please try again.');
+        // Already approved since the page loaded: the same call returns checkout.
+        if (data.checkout_url) { window.location.href = data.checkout_url; return; }
+        onSuccess('awaiting-approval');
         return;
       }
 
@@ -382,7 +408,7 @@ function JoinSheetBody({
             </section>
           ) : null}
 
-          {cashAvailable && price > 0 && !isFull ? (
+          {cashAvailable && price > 0 && !isFull && !requestFirst ? (
             <section className="flex flex-col gap-ds-2" role="radiogroup" aria-label="How would you like to pay?">
               <h3 className="m-0 text-[15px] font-extrabold text-ink">How would you like to pay?</h3>
               <ChoiceRow

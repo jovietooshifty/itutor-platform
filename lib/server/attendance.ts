@@ -16,6 +16,7 @@
 // client component.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isPaidGroup } from '@/lib/payments/groupPricing';
 
 // ---------------------------------------------------------------------------
 // Windows
@@ -175,6 +176,58 @@ function windowVerdict(
   if (t < opensAt) return 'window_not_open';
   if (t > closesAt) return 'window_closed';
   return 'ok';
+}
+
+/**
+ * The occurrence of a group class whose join window is open right now, or null.
+ *
+ * Why this exists: most Join buttons only know the CLASS, not the occurrence —
+ * the student class page's "Join Now" is a plain link to the class room, and
+ * the tutor's Join mints or opens the class link. Before this, those buttons
+ * recorded nothing at all, so every past session read "class didn't run"
+ * (production had zero tutor join rows ever). Resolving the occurrence on the
+ * server from the clock also means the client cannot pick one.
+ *
+ * When two windows overlap (back-to-back sessions) the one that started most
+ * recently wins: that is the class the person is walking into.
+ */
+export async function findJoinableGroupOccurrence(
+  admin: SupabaseClient,
+  groupId: string,
+  now: Date = new Date()
+): Promise<{ id: string; scheduledStart: string; scheduledEnd: string | null } | null> {
+  const { data: gsRows } = await admin.from('group_sessions').select('id').eq('group_id', groupId);
+  const gsIds = ((gsRows ?? []) as Array<{ id: string }>).map((r) => r.id);
+  if (gsIds.length === 0) return null;
+
+  // Any occurrence whose window could contain `now` started no later than
+  // 30 min from now; a generous lower bound covers long sessions.
+  const upper = new Date(now.getTime() + JOIN_WINDOW_OPENS_MINUTES * MINUTE_MS).toISOString();
+  const lower = new Date(now.getTime() - 12 * 60 * MINUTE_MS).toISOString();
+
+  const { data: occ } = await admin
+    .from('group_session_occurrences')
+    .select('id, scheduled_start_at, scheduled_end_at, status, cancelled_at')
+    .in('group_session_id', gsIds)
+    .gte('scheduled_start_at', lower)
+    .lte('scheduled_start_at', upper)
+    .order('scheduled_start_at', { ascending: false });
+
+  const open = ((occ ?? []) as Array<{
+    id: string;
+    scheduled_start_at: string;
+    scheduled_end_at: string | null;
+    status: string | null;
+    cancelled_at: string | null;
+  }>).filter(
+    (o) =>
+      !o.cancelled_at &&
+      String(o.status ?? '').toUpperCase() !== 'CANCELLED' &&
+      windowVerdict(o.scheduled_start_at, o.scheduled_end_at, now) === 'ok'
+  );
+
+  const pick = open.find((o) => new Date(o.scheduled_start_at).getTime() <= now.getTime()) ?? open[open.length - 1];
+  return pick ? { id: pick.id, scheduledStart: pick.scheduled_start_at, scheduledEnd: pick.scheduled_end_at } : null;
 }
 
 /**
@@ -481,6 +534,18 @@ export async function isEnrolledInGroup(
     .limit(1);
 
   if (enrolment && enrolment.length > 0) return true;
+
+  // On a PAID class a roster row is permission to pay, not a seat: a tutor
+  // approving a join request writes 'approved' and nothing else. Letting that
+  // through handed the class link to students who had never paid. Only the
+  // enrolment above counts there. A failed read keeps the old answer rather
+  // than locking a free class's members out.
+  const { data: pricing } = await admin
+    .from('groups')
+    .select('pricing_model, price_monthly')
+    .eq('id', groupId)
+    .maybeSingle();
+  if (isPaidGroup(pricing as any)) return false;
 
   const { data: member } = await admin
     .from('group_members')

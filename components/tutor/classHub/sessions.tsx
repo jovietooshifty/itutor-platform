@@ -53,6 +53,7 @@ import { SETTINGS_SECTIONS, SettingsSectionId, SettingsTab, ClassBannerUpload, C
 import { AnalyticsTab } from './analytics';
 import { Button, Segmented, Tag } from '@/components/ui';
 import { Sheet } from '@/components/parent/v2/Sheet';
+import { markClassJoin } from '@/lib/attendance/markClassJoin';
 
 export const NO_CLASS_LINK_MESSAGE =
   "This class uses your own class link, but none is saved yet. Add it on the class's Sessions tab.";
@@ -141,6 +142,9 @@ export function SessionRow({ s, groupId, meetingLink, linkMode, classFormat, sel
   // a generated link opens a blank tab FIRST and points it at the link once
   // the POST answers — opening after the await is what got blocked.
   const handleJoin = async () => {
+    // Attendance: the tutor's join is what proves the session ran. Without it
+    // every student's record reads "class didn't run" for this session.
+    markClassJoin(groupId);
     setJoinError('');
     setJoinNeedsLink(false);
     if (linkMode === 'custom') {

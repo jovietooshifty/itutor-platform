@@ -18,6 +18,7 @@ import { useClassLink } from '@/lib/hooks/useClassLink';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import StudentV2Shell from '@/components/student/v2/StudentV2Shell';
 import StudentEnrolledClassV2 from '@/components/student/v2/StudentEnrolledClassV2';
+import { markClassJoin } from '@/lib/attendance/markClassJoin';
 
 /* ─── Types ──────────────────────────────────────────── */
 
@@ -185,7 +186,6 @@ function EnrolledClassPageOld({ params }: { params: { groupId: string } }) {
   useEffect(() => {
     if (profileLoading) return;
     if (!profile) { router.push('/login'); return; }
-    if (profile.role === 'parent') { router.replace(nonStudentRedirect(profile)); return; }
     load();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupId, profile, profileLoading]);
@@ -200,6 +200,19 @@ function EnrolledClassPageOld({ params }: { params: { groupId: string } }) {
       if (!grp) { setLoading(false); return; }
 
       const membership = grp.current_user_membership;
+
+      // Approved for a PAID class but not paid: that is permission to pay, not
+      // a seat (viewer_membership.enrolled is false). Send them to the page
+      // that takes the payment instead of opening the class.
+      const ms = membership?.status ?? null;
+      if (
+        (ms === 'approved' || ms === 'invited') &&
+        grp.viewer_membership && grp.viewer_membership.enrolled === false &&
+        Number(grp.price_monthly ?? 0) > 0
+      ) {
+        router.replace(`/student/explore/${groupId}`);
+        return;
+      }
       setRawMemberStatus(membership?.status ?? null);
       // Default to 'removed' (not 'active') when no membership row exists —
       // a missing row means the student is not a current member and must
@@ -308,7 +321,7 @@ function EnrolledClassPageOld({ params }: { params: { groupId: string } }) {
     return (
       <div className="max-w-md mx-auto text-center py-20">
         <h1 className="text-2xl font-bold text-ink">Class not found</h1>
-        <Link href="/student/classes" className="mt-4 inline-block text-brand-deep font-semibold">← My Classes</Link>
+        <Link href={profile?.role === 'parent' ? '/parent/dashboard' : '/student/classes'} className="mt-4 inline-block text-brand-deep font-semibold">← My Classes</Link>
       </div>
     );
   }
@@ -326,7 +339,7 @@ function EnrolledClassPageOld({ params }: { params: { groupId: string } }) {
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Back link + Leave */}
       <div className="flex items-center justify-between">
-        <Link href="/student/classes"
+        <Link href={profile?.role === 'parent' ? '/parent/dashboard' : '/student/classes'}
           className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-ink">
           <ArrowLeft className="size-4" /> All classes
         </Link>
@@ -358,7 +371,7 @@ function EnrolledClassPageOld({ params }: { params: { groupId: string } }) {
             </div>
           </div>
           {!blocked && (
-            <JoinSessionButton link={classLink.link} checking={classLink.checking} />
+            <JoinSessionButton groupId={groupId} link={classLink.link} checking={classLink.checking} />
           )}
         </div>
       </div>
@@ -390,7 +403,7 @@ function EnrolledClassPageOld({ params }: { params: { groupId: string } }) {
                     ? `Subscribe — TT$${monthlyPrice} a month`
                     : 'Subscribe to continue'}
               </button>
-              <Link href="/student/classes"
+              <Link href={profile?.role === 'parent' ? '/parent/dashboard' : '/student/classes'}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-border text-sm font-semibold text-ink hover:bg-muted transition">
                 My Classes
               </Link>
@@ -511,7 +524,7 @@ function EnrolledClassPageOld({ params }: { params: { groupId: string } }) {
 
 /* ─── Join session button ───────────────────────────── */
 
-function JoinSessionButton({ link, checking }: { link: string | null; checking: boolean }) {
+function JoinSessionButton({ groupId, link, checking }: { groupId: string; link: string | null; checking: boolean }) {
   if (!link) {
     return (
       <div className="w-full sm:w-auto shrink-0">
@@ -532,6 +545,7 @@ function JoinSessionButton({ link, checking }: { link: string | null; checking: 
         href={link}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={() => markClassJoin(groupId)}
         className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-brand text-white font-semibold text-sm hover:bg-brand/90 transition"
       >
         <Video className="size-4" /> Join Now
@@ -1055,6 +1069,7 @@ function SessionsTab({ groupId, userId, group, meetingLink }: {
                   href={meetingLink}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => markClassJoin(groupId)}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand text-white text-xs font-semibold hover:bg-brand/90">
                   <Video className="size-3.5" /> Join
                 </a>
