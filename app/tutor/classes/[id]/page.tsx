@@ -120,7 +120,7 @@ const URL_LINE_RE = /^https?:\/\/\S+$/;
 // The seat-type rules live in one place. seatCapacity.ts holds the one that
 // matters — a class is not full until every seat type it offers is full — and
 // this page is one of the two callers it was written for.
-import { formatOffersSeat, seatTypesFor, type ClassFormat } from '@/lib/utils/seatCapacity';
+import { formatOffersSeat, seatTypesFor, GROUP_TOTAL_SEAT_MINIMUM, type ClassFormat } from '@/lib/utils/seatCapacity';
 import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/InPersonSection';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import PaymentsGrid from '@/components/tutor/classes/PaymentsGrid';
@@ -2374,7 +2374,13 @@ function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enrolledCount
   // Capacity can be raised or lowered at any time, including on a class that
   // has already started — but never below the seats already taken, since there
   // is no rule for who would be dropped.
-  const capacityFloor = Math.max(2, enrolledCount);
+  //
+  // An online class may go down to a single seat: one student and one tutor,
+  // recurring, is a real class (and capacity 1 is what marks a class as 1:1).
+  // In-person and hybrid classes keep the group minimum, since their seats are
+  // split by venue and a class of one there has no seat split to manage.
+  const minSeats = group.classFormat === 'online' ? 1 : GROUP_TOTAL_SEAT_MINIMUM;
+  const capacityFloor = Math.max(minSeats, enrolledCount);
 
   const gradients = [
     'from-orange-500 to-amber-400', 'from-fuchsia-500 to-purple-500', 'from-sky-500 to-cyan-400',
@@ -2838,9 +2844,9 @@ function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enrolledCount
                   label="Student limit"
                   // The floor is the seats already taken — the server enforces
                   // the same rule, so saying it here saves a rejected save.
-                  hint={capacityFloor > 2
+                  hint={capacityFloor > minSeats
                     ? `Min ${capacityFloor} (students already enrolled) · Max 500.`
-                    : 'Min 2 · Max 500.'}
+                    : `Min ${minSeats} · Max 500.`}
                 >
                   <div className="inline-flex items-center gap-2">
                     <button onClick={() => setCapacity(Math.max(capacityFloor, draft.capacity - 1))}
@@ -2854,7 +2860,7 @@ function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enrolledCount
                     <button onClick={() => setCapacity(Math.min(500, draft.capacity + 1))}
                       className="size-9 grid place-items-center rounded-lg border border-border hover:bg-muted text-lg font-semibold">+</button>
                   </div>
-                  {capacityFloor > 2 && (
+                  {capacityFloor > minSeats && (
                     <p className="mt-2 text-xs text-muted-foreground">
                       To go below {capacityFloor}, remove a student from the Students tab first.
                     </p>
