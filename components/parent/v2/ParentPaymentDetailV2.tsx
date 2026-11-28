@@ -41,6 +41,7 @@ import { Sheet } from './Sheet';
 import { FormError } from './accountKit';
 import { subjectCode, subjectColor } from './subjectTile';
 import { useParentTransactions } from './useParentTransactions';
+import RenewalCreditsControl from '@/components/credits/RenewalCreditsControl';
 
 type Subscription = {
   id: string;
@@ -57,6 +58,8 @@ type Subscription = {
   pausedByTutor: boolean;
   pauseEnds: string | null;
   nextCharge: string | null;
+  billingProvider?: string | null;
+  parentPays?: boolean;
 };
 
 type Action = 'pause' | 'resume' | 'cancel' | 'restart';
@@ -219,6 +222,19 @@ export default function ParentPaymentDetailV2({ enrolmentId }: { enrolmentId: st
         <SummaryRow label="Next payment" value={nextPayment} />
         <SummaryRow label="For" value={sub.childName} />
       </Rows>
+
+      {/* iTutor credits toward the next payment, as on the old Subscriptions
+          page: only where the parent's card pays (a child who pays for
+          themself spends their own). Renders nothing without credits. */}
+      {sub.parentPays && !sub.cancelled ? (
+        <RenewalCreditsControl
+          enrollmentId={sub.id}
+          billingProvider={sub.billingProvider}
+          status={sub.status}
+          cancelling={sub.cancelScheduled}
+          variant="ds"
+        />
+      ) : null}
 
       <h2 className="pt-ds-2 font-display text-[18px] font-extrabold text-ink">Payment history</h2>
       {txnsLoading && profile?.id ? (

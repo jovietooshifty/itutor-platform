@@ -15,6 +15,8 @@ import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import ParentV2Shell from '@/components/parent/v2/ParentV2Shell';
 import { parentInitials } from '@/components/parent/v2/initials';
 import ParentHomeV2 from '@/components/parent/v2/ParentHomeV2';
+import ApprovedAwaitingPaymentCard from '@/components/classes/ApprovedAwaitingPaymentCard';
+import ParentOwnClassesCard from '@/components/parent/ParentOwnClassesCard';
 
 type ChildData = {
   id: string; name: string; initials: string; hue: number;
@@ -37,6 +39,13 @@ function ParentHomeV2Route() {
 
   return (
     <ParentV2Shell initials={initials} width="wide">
+      {/* Same two cards as the old dashboard: a child the tutor approved for a
+          paid class (Pay now), and classes this parent account joined itself.
+          Both render nothing when empty. */}
+      <div className="mb-ds-card flex w-full max-w-[720px] flex-col gap-ds-card empty:hidden">
+        <ApprovedAwaitingPaymentCard variant="parent" />
+        <ParentOwnClassesCard />
+      </div>
       <ParentHomeV2 firstName={firstName} />
     </ParentV2Shell>
   );
@@ -100,6 +109,14 @@ function DashboardContent() {
       {/* iTutor credits: balance and the referral link. Nothing until the
           programme is live or there is a balance. */}
       <DashboardRewardsCard />
+
+      {/* A tutor approved a child's request for a paid class; the place is not
+          theirs until it is paid for. */}
+      <ApprovedAwaitingPaymentCard variant="parent" />
+
+      {/* Classes this parent account is in itself (joined via a share link).
+          Renders nothing for a parent who only enrols children. */}
+      <ParentOwnClassesCard />
 
       {/* §9.1's dominant element, above the tiles. A pending approval closes two
           hours before the class and sends no email when it lapses, so it cannot

@@ -13,9 +13,8 @@
  * referrals are off or the account is suspended; codes only show when
  * campaign codes are on; friends are first name and initial only.
  *
- * ShareCard and RedeemCodeBox are reused as they are. They carry the copy,
- * share-sheet, QR and redeem logic, and still use the older styling inside
- * the new card; restyling them would change the student app too.
+ * The invite link and the code box are the student app's new-system pieces
+ * (CreditsShareV2 / CreditsRedeemV2), so both apps draw them alike.
  */
 
 import { useState } from 'react';
@@ -23,8 +22,7 @@ import { useRouter } from 'next/navigation';
 import { Button, Card, QuestProgress, StepList, SummaryRow, Tag } from '@/components/ui';
 import { fmtCredits, useCredits } from '@/lib/credits/useCredits';
 import { formatTtd } from '@/components/credits/AnimatedNumber';
-import ShareCard from '@/components/credits/ShareCard';
-import RedeemCodeBox from '@/components/credits/RedeemCodeBox';
+import { CreditsRedeemV2, CreditsShareV2 } from '@/components/student/v2/StudentRewardsV2';
 import { DetailScreen, DetailSkeleton, EmptyCard } from './DetailScreen';
 
 const FRIEND: Record<string, { label: string; tone: 'brand' | 'outline' | 'dark' }> = {
@@ -144,14 +142,14 @@ export default function ParentRewardsV2() {
             </div>
           ) : null}
           <div className="pt-ds-2">
-            <ShareCard link={data.referral!.link} />
+            <CreditsShareV2 link={data.referral!.link} />
           </div>
         </Section>
       ) : null}
 
       {programme.campaign_codes_enabled && !data.suspended ? (
         <Section title="Have a code?">
-          <RedeemCodeBox />
+          <CreditsRedeemV2 />
         </Section>
       ) : null}
 

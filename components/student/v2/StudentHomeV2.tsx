@@ -47,6 +47,7 @@ import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
 import EditSubjectsSheetV2 from './EditSubjectsSheetV2';
+import ApprovedAwaitingPaymentCard from '@/components/classes/ApprovedAwaitingPaymentCard';
 import CampaignDashboardBanner from '@/components/classMatchWeek/CampaignDashboardBanner';
 import CampaignJoinCard from '@/components/classMatchWeek/CampaignJoinCard';
 import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
@@ -502,6 +503,10 @@ export default function StudentHomeV2() {
           </Button>
         </section>
       ) : null}
+
+      {/* Approved for a paid class and not paid yet: the Pay now card. Renders
+          nothing otherwise. */}
+      <ApprovedAwaitingPaymentCard variant="student" />
 
       {/* Phone: one column in the frame's order (next, streak, quests,
           subjects). lg: the two wrappers become columns. */}

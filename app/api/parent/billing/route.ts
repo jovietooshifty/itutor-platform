@@ -51,7 +51,7 @@ export async function GET(_request: NextRequest) {
     const { data: enrolments } = await admin
       .from('group_enrollments')
       .select(
-        'id, student_id, group_id, status, plan_price_ttd, next_payment_due_at, current_period_end, cancel_at_period_end, cancelled_at, paused_at, pause_reason, pause_end, adjusted_renewal_date'
+        'id, student_id, group_id, status, plan_price_ttd, next_payment_due_at, current_period_end, cancel_at_period_end, cancelled_at, paused_at, pause_reason, pause_end, adjusted_renewal_date, billing_provider, payer_id'
       )
       .in('student_id', childIds)
       .not('status', 'in', '("WAITLISTED","PENDING_PAYMENT")')
@@ -71,6 +71,8 @@ export async function GET(_request: NextRequest) {
       pause_reason: string | null;
       pause_end: string | null;
       adjusted_renewal_date: string | null;
+      billing_provider: string | null;
+      payer_id: string | null;
     }>;
 
     const groupIds = Array.from(new Set(rows.map((r) => r.group_id)));
@@ -141,6 +143,10 @@ export async function GET(_request: NextRequest) {
         // The renewal, adjusted if a pause moved it. Surfaced as a date, never as
         // a credit balance.
         nextCharge: fmt(r.adjusted_renewal_date ?? r.next_payment_due_at ?? r.current_period_end),
+        // For the iTutor-credits control: the parent's credits can pay a renewal
+        // only where the parent's own card pays it.
+        billingProvider: r.billing_provider ?? null,
+        parentPays: r.payer_id === parentProfile.id,
       };
     });
 
