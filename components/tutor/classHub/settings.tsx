@@ -32,7 +32,7 @@ import { preorderReasonMessage, type PreorderIneligibility } from '@/lib/payment
 import ClassPausePanel from '@/components/tutor/ClassPausePanel';
 import { ClassLinkPanel } from '@/components/tutor/classes/ClassLinkChoice';
 import type { MeetingLinkMode } from '@/lib/types/groups';
-import { formatOffersSeat } from '@/lib/utils/seatCapacity';
+import { formatOffersSeat, CLASS_SEAT_MINIMUM } from '@/lib/utils/seatCapacity';
 import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/InPersonSection';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import { LessonCard } from '@/components/parent/v2/ParentExploreV2';
@@ -83,8 +83,10 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
   const canGoInPerson = viewer?.role !== 'tutor' || viewer?.tutor_verification_status === 'VERIFIED';
   // Capacity can be raised or lowered at any time, including on a class that
   // has already started — but never below the seats already taken, since there
-  // is no rule for who would be dropped.
-  const capacityFloor = Math.max(2, enrolledCount);
+  // is no rule for who would be dropped. Any class (online, in person or
+  // hybrid) may go down to one seat; capacity 1 is what reads as 1:1.
+  const minSeats = CLASS_SEAT_MINIMUM;
+  const capacityFloor = Math.max(minSeats, enrolledCount);
 
   // Local editable copy (decoupled from parent until saved)
   const [draft, setDraft] = useState(() => ({ ...group }));
@@ -595,9 +597,9 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
           {section === 'capacity' && (
             <>
               <SettingsHead title="Capacity" desc="Control how many students can be in this class." />
-              {isOneOnOne ? (
-                <div className={NOTE}>This is a 1-on-1 class — capacity is fixed at 1.</div>
-              ) : hybridCapsSetTotal ? (
+              {/* No fixed-at-1 note: a class taken down to one seat must be
+                  able to come back up. */}
+              {hybridCapsSetTotal ? (
                 // Two kinds of seat, at least one capped: the total is derived
                 // from them and nothing typed here would survive the trigger,
                 // so the seat limits are shown, not a third number offered.
@@ -613,9 +615,9 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                   label="Student limit"
                   // The floor is the seats already taken — the server enforces
                   // the same rule, so saying it here saves a rejected save.
-                  hint={capacityFloor > 2
+                  hint={capacityFloor > minSeats
                     ? `Min ${capacityFloor} (students already enrolled) · Max 500.`
-                    : 'Min 2 · Max 500.'}
+                    : `Min ${minSeats} · Max 500.${draft.capacity === 1 ? ' With 1 seat this runs as a 1:1 class.' : ''}`}
                 >
                   <div className="inline-flex items-center gap-ds-2">
                     <button
@@ -638,7 +640,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                       className={STEP_BTN}
                     >+</button>
                   </div>
-                  {capacityFloor > 2 && (
+                  {capacityFloor > minSeats && (
                     <p className="m-0 mt-ds-1 text-[13px] leading-[18px] text-ink-muted">
                       To go below {capacityFloor}, remove a student from the Students tab first.
                     </p>
@@ -654,7 +656,9 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                 title="Class type"
                 desc="Run this class at a venue, online, or both."
               />
-              {isOneOnOne ? (
+              {/* Only an ONLINE 1:1 arranges format per session. A one-seat
+                  in-person or hybrid class keeps its venue and seat editor. */}
+              {isOneOnOne && group.classFormat === 'online' ? (
                 <div className={NOTE}>
                   1-on-1 sessions are arranged directly with the student, so this
                   is set per session rather than on the class.
