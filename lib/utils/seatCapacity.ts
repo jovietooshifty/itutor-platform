@@ -189,19 +189,23 @@ export function seatCapacityDisplay(
 /**
  * The lowest total capacity the settings screen may offer, per seat type.
  *
- * The existing floor is `Math.max(2, enrolledCount)` against the class total,
+ * The class floor is `Math.max(CLASS_SEAT_MINIMUM, enrolledCount)` against the class total,
  * which blocks valid edits on a hybrid class: a tutor with 8 online and 2
  * physical students cannot reduce physical seats to 2, because the floor is
  * computed from all 10. The floor belongs to the seat being edited.
  *
- * The `2` is a product minimum for a group class, not a schema constraint —
- * `groups_max_students_check` is only `CHECK (max_students > 0)`. It is
- * therefore applied to the class TOTAL, not to each seat, so a hybrid class may
- * legitimately have 1 physical seat and 1 online seat.
+ * The class-total minimum is CLASS_SEAT_MINIMUM (1), matching
+ * `groups_max_students_check`, which is `CHECK (max_students > 0)`. A class of
+ * one student is allowed in every format, online, in person and hybrid. Per
+ * seat type the only floor is the seats already taken.
  */
 export function seatCapacityFloor(enrolledInSeat: number): number {
   return Math.max(0, Math.trunc(Number(enrolledInSeat) || 0));
 }
 
-/** Minimum total seats for a group class. Product rule, not a DB constraint. */
-export const GROUP_TOTAL_SEAT_MINIMUM = 2;
+/**
+ * Minimum total seats for any class, in every format. One student and one
+ * tutor on a schedule is a real class (capacity 1 is shown as 1:1). This was 2
+ * until tutors needed recurring single-student classes, online and in person.
+ */
+export const CLASS_SEAT_MINIMUM = 1;

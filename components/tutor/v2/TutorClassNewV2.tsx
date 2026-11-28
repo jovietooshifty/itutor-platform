@@ -38,6 +38,7 @@ import { useTutorCompletion } from '@/lib/hooks/useTutorCompletion';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import { supabase } from '@/lib/supabase/client';
 import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/InPersonSection';
+import { CLASS_SEAT_MINIMUM } from '@/lib/utils/seatCapacity';
 import {
   trinidadToday,
   suggestEndDate,
@@ -359,7 +360,9 @@ export default function TutorClassNewV2() {
               </Field>
               {isGroup ? (
                 <Field label="Class size">
-                  <Stepper value={seats} min={2} max={500} unit="seats" onChange={setSeats} />
+                  {/* Any class can go down to one student (CLASS_SEAT_MINIMUM);
+                      one seat runs as 1:1. */}
+                  <Stepper value={seats} min={CLASS_SEAT_MINIMUM} max={500} unit="seats" onChange={setSeats} />
                 </Field>
               ) : null}
             </div>
