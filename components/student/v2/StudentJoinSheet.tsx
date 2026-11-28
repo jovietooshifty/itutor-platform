@@ -432,7 +432,7 @@ function JoinSheetBody({
           ) : null}
 
           {creditsOffered ? (
-            <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} />
+            <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} variant="ds" />
           ) : null}
 
           {preorder && !isFull ? (

@@ -31,10 +31,13 @@ export default function CheckoutCreditsChoice({
   groupId,
   value,
   onChange,
+  variant = 'legacy',
 }: {
   groupId: string;
   value: CreditChoice;
   onChange: (choice: CreditChoice) => void;
+  /** 'ds' draws it in the new design system (new-UI join sheets). Same rules. */
+  variant?: 'legacy' | 'ds';
 }) {
   const { data } = useCredits('lite');
   const balance = data?.available && !data.suspended ? data.wallet?.available ?? 0 : 0;
@@ -75,6 +78,47 @@ export default function CheckoutCreditsChoice({
     });
   }
   if (options.length === 1) return null;
+
+  if (variant === 'ds') {
+    return (
+      <section className="flex flex-col gap-ds-2" role="radiogroup" aria-label="Use your credits">
+        <h3 className="m-0 flex items-baseline gap-ds-2 text-[15px] font-extrabold text-ink">
+          Use your credits
+          <span className="text-[13px] font-bold text-ink-muted">{fmtCredits(balance)} available</span>
+        </h3>
+        {options.map((opt) => {
+          const selected = value === opt.v;
+          return (
+            <button
+              key={opt.v}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onChange(opt.v)}
+              className={cn(
+                'ds-press flex w-full items-start gap-ds-3 rounded-ds-card bg-surface-card p-ds-3 text-left cursor-pointer',
+                selected ? 'bw-bold border-ink' : 'bw-hair border-border'
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  'mt-[2px] flex size-5 flex-none items-center justify-center rounded-ds-full',
+                  selected ? 'bw-bold border-ink' : 'bw-hair border-border'
+                )}
+              >
+                {selected ? <span className="size-[10px] rounded-ds-full bg-ink" /> : null}
+              </span>
+              <span className="flex min-w-0 flex-col gap-[2px]">
+                <span className="font-body text-[15px] font-extrabold text-ink">{opt.title}</span>
+                <span className="font-body text-[13px] text-ink-muted">{opt.detail}</span>
+              </span>
+            </button>
+          );
+        })}
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-3 rounded-2xl border border-brand/30 bg-brand/5 p-5">

@@ -530,3 +530,6 @@ export default function StudentRewardsV2() {
     </div>
   );
 }
+
+// The new-system invite link and code box, shared with ParentRewardsV2.
+export { Share as CreditsShareV2, Redeem as CreditsRedeemV2 };

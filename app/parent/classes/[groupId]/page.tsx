@@ -337,7 +337,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
                   before any card is entered. Reused as is. */}
               <ChildPickerCheck groupId={group.id} onReady={setReadyChildId} showHeading={false} variant="ds" />
               {isPaid && !isPreorder ? (
-                <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} />
+                <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} variant="ds" />
               ) : null}
               {/* Securing a spot: the terms again at the point of choosing,
                   before the parent is sent to the card form. */}
