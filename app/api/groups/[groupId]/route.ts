@@ -8,6 +8,7 @@ import { generateUpcomingSessions } from '@/lib/recurrence';
 import { canOpenPreorders } from '@/lib/services/secureSpotService';
 import { classOccupancy } from '@/lib/services/classOccupancy';
 import { syncScheduleSessions } from '@/lib/classes/scheduleSessions';
+import { applyClassBreakToNewOccurrences, loadClassBreak } from '@/lib/server/classBreak';
 import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { isPaidGroup } from '@/lib/payments/groupPricing';
@@ -643,12 +644,16 @@ export async function GET(req: NextRequest, { params }: Params) {
         }
       : null;
 
+    // Paused (tutor break): families see "Paused, not taking new students".
+    const classBreak = await loadClassBreak(service, groupId).catch(() => null);
+
     return NextResponse.json({
       success: true,
       group: {
         ...group,
         group_members: undefined,
         venue: venueForViewer,
+        class_break: classBreak && classBreak.state !== 'none' ? classBreak : null,
         // See maySeeClassLink above. The generated-at stamp is dropped for
         // everyone: it only drives the tutor-side 30-day reuse rule, which
         // POST /meeting-link reads for itself.
@@ -1115,6 +1120,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         });
         if (!scheduleSync.ok) {
           console.error('[PATCH /api/groups/[groupId]] schedule sync failed:', scheduleSync.detail);
+        } else if (scheduleSync.createdOccurrences > 0) {
+          // Sessions generated inside a class break are cancelled at once.
+          await applyClassBreakToNewOccurrences(service, groupId);
         }
       } catch (syncErr) {
         console.error('[PATCH /api/groups/[groupId]] schedule sync threw:', syncErr);

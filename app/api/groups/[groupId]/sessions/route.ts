@@ -3,6 +3,7 @@ import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import type { CreateGroupSessionInput } from '@/lib/types/groups';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
 import { buildOccurrenceRows } from '@/lib/classes/scheduleSessions';
+import { applyClassBreakToNewOccurrences, loadClassBreak } from '@/lib/server/classBreak';
 import { readClassLinkState, canSeeClassLink } from '@/lib/classes/classLinkState';
 import { liveClassLink } from '@/lib/utils/meetingLink';
 import { formatSchoolDate } from '@/lib/classes/academicCalendar';
@@ -273,6 +274,19 @@ export async function POST(request: NextRequest, { params }: Params) {
       );
     }
 
+    // A series added while the class is on a break: its sessions inside the
+    // break are cancelled at once, and the reply carries their real status.
+    let occurrencesOut = insertedOccurrences ?? [];
+    const classBreak = await loadClassBreak(service, groupId);
+    if (classBreak.state !== 'none' && occurrencesOut.length > 0) {
+      await applyClassBreakToNewOccurrences(service, groupId);
+      const { data: fresh } = await service
+        .from('group_session_occurrences')
+        .select('id, scheduled_start_at, scheduled_end_at, status')
+        .eq('group_session_id', session.id);
+      if (fresh) occurrencesOut = fresh;
+    }
+
     await auditAdminOverride(actor, 'session.create', { sessionId: session.id });
 
     // Notify approved members of new session. Not gated on status: the class
@@ -305,7 +319,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     }
 
     return NextResponse.json(
-      { session: { ...session, occurrences: insertedOccurrences ?? [] }, clamped_to: clampedTo },
+      { session: { ...session, occurrences: occurrencesOut }, clamped_to: clampedTo },
       { status: 201 }
     );
   } catch (err) {

@@ -35,6 +35,7 @@ import { isDefaultThumbnail } from '@/lib/defaultThumbnails';
 import { scheduleCardParts, type ScheduleEntry } from '@/lib/utils/scheduleFormat';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
 import { initials } from '@/lib/utils/initials';
+import { PAUSED_LISTING_LINE } from '@/lib/classes/classBreak';
 import '@/components/ui/ds-tokens.css';
 
 export type ExploreTab = 'lessons' | 'tutors';
@@ -64,6 +65,8 @@ export interface ExploreLesson {
   scheduleEntries?: ScheduleEntry[];
   /** True when `day` is the compact line built from scheduleEntries. */
   hasCompactSchedule?: boolean;
+  /** Tutor break (Pause class): listed, but not taking new students. */
+  classBreak?: { closedToNewStudents: boolean; until: string | null } | null;
 }
 
 /** What a tutor card needs. A structural subset of the marketplace's Tutor. */
@@ -430,6 +433,11 @@ export function LessonCard({
           <h3 className="m-0 line-clamp-2 font-display text-[18px] font-bold leading-[1.2] tracking-[-0.015em] text-ink [text-wrap:balance]">
             {lesson.title}
           </h3>
+          {lesson.classBreak?.closedToNewStudents && !enrolled ? (
+            <div className="mt-[6px]">
+              <Tag tone="outline">{PAUSED_LISTING_LINE}</Tag>
+            </div>
+          ) : null}
 
           <div className="mt-[10px] flex items-center justify-between gap-[10px]">
             {tutor ? (

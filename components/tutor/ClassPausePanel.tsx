@@ -47,7 +47,7 @@ function fmt(iso: string | null): string {
   }
 }
 
-export default function ClassPausePanel({ classId }: { classId: string }) {
+export default function ClassPausePanel({ classId, onChanged }: { classId: string; onChanged?: () => void }) {
   const [state, setState] = useState<PauseState | null>(null);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'pause' | 'extend' | 'resume-early'>('pause');
@@ -100,13 +100,18 @@ export default function ClassPausePanel({ classId }: { classId: string }) {
       }
 
       const told = json.familiesNotified ?? 0;
+      const sessionsLine =
+        typeof json.sessionsCancelled === 'number' && json.sessionsCancelled > 0
+          ? ` ${json.sessionsCancelled} session${json.sessionsCancelled === 1 ? '' : 's'} in the break ${json.sessionsCancelled === 1 ? 'was' : 'were'} cancelled and students told.`
+          : '';
       setNotice(
-        (json.familiesAffected ?? 0) === 0
+        ((json.familiesAffected ?? 0) === 0
           ? 'Break saved. No enrolled families to tell.'
-          : `Break saved. ${told} of ${json.familiesAffected} ${json.familiesAffected === 1 ? 'family' : 'families'} told.`
+          : `Break saved. ${told} of ${json.familiesAffected} ${json.familiesAffected === 1 ? 'family' : 'families'} told.`) + sessionsLine
       );
       setOpen(false);
       await load();
+      onChanged?.();
     } catch {
       setError('That could not be applied.');
     } finally {
@@ -145,8 +150,9 @@ export default function ClassPausePanel({ classId }: { classId: string }) {
             </div>
           ) : (
             <div className="mt-[2px] text-[13px] leading-[18px] text-ink-muted">
-              Stops billing and moves each renewal date by the length of the break. Nobody is refunded or loses a
-              session. <strong className="text-ink">You can undo it.</strong>
+              Stops billing and moves each renewal date by the length of the break. Nobody is refunded.
+              Sessions during the break are cancelled, and students and parents are told. New students
+              can&rsquo;t join until it ends. Places are held. <strong className="text-ink">You can undo it.</strong>
             </div>
           )}
 

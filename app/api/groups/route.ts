@@ -16,6 +16,7 @@ import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { syncProfileNow } from '@/lib/customerio/sync';
 import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
+import { loadClassBreaks } from '@/lib/server/classBreak';
 
 function isSchemaMismatch(error: any) {
   const code = String(error?.code ?? '');
@@ -520,10 +521,14 @@ export async function GET(request: NextRequest) {
       } catch { /* non-fatal — session count stays 0 */ }
     }
 
+    // Paused classes (tutor break): listed, but marked "not taking new
+    // students". Read separately so a missing column never fails the list.
+    const breaks = await loadClassBreaks(service, paginatedGroupIds).catch(() => new Map());
     const paginatedWithPromos = paginated.map((g: any) => ({
       ...g,
       active_promotion: promotionsByGroupId.get(g.id) ?? null,
       session_count: sessionCountByGroupId.get(g.id) ?? 0,
+      class_break: breaks.get(g.id) ?? null,
     }));
 
     return NextResponse.json({

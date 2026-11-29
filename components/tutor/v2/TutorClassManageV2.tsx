@@ -40,6 +40,7 @@ import { STATE_TAG, money, shortDate, type ClassItem } from './classState';
 import { shareOrCopy } from '@/components/tutor/classHub/shared';
 import { liveClassLink } from '@/lib/utils/meetingLink';
 import { markClassJoin } from '@/lib/attendance/markClassJoin';
+import ClassPausePanel from '@/components/tutor/ClassPausePanel';
 
 type RosterRow = {
   id: string;
@@ -133,6 +134,9 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
   const [data, setData] = useState<Overview | null>(null);
   const [isError, setError] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  // Pause opens the pause control directly (it used to open Settings on the
+  // Display section, where the control is not, so the button did nothing).
+  const [pauseOpen, setPauseOpen] = useState(false);
   const searchParams = useSearchParams();
   const { profile } = useProfile();
   // m11: straight after the create flow (form → scheduling pop-up).
@@ -336,13 +340,8 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
               >
                 Join session
               </Button>
-              <Button variant="outline" size="md" onClick={() => {
-                try { window.sessionStorage.setItem('classHub.settingsSection', 'danger'); } catch { /* private mode */ }
-                // Settings may already be open: tell it to move to the break form.
-                window.dispatchEvent(new CustomEvent('classHub:settingsSection', { detail: 'danger' }));
-                hub('settings');
-              }}>
-                {data.class.enrolmentClosedUntil || c.state === 'paused' ? 'Manage break' : 'Pause'}
+              <Button variant="outline" size="md" onClick={() => setPauseOpen(true)}>
+                {data.class.enrolmentClosedUntil || c.pause || c.state === 'paused' ? 'Manage break' : 'Pause'}
               </Button>
             </div>
           </Card>
@@ -481,6 +480,10 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
         </div>
         <div className="text-[14px] font-extrabold">Message to share</div>
         <ShareCard message={share.message} url={share.url} bare />
+      </Sheet>
+
+      <Sheet open={pauseOpen} onClose={() => setPauseOpen(false)} title={c.pause || c.state === 'paused' ? 'Class break' : 'Pause class'}>
+        <ClassPausePanel classId={classId} onChanged={() => void load()} />
       </Sheet>
 
       <Sheet open={shareOpen} onClose={() => setShareOpen(false)} title="Add students">
