@@ -25,6 +25,7 @@ import { useRouter } from 'next/navigation';
 import { CaretRight, MagnifyingGlass, X } from '@phosphor-icons/react';
 import { Button, Card } from '@/components/ui';
 import { useProfile } from '@/lib/hooks/useProfile';
+import { useTutorPayoutCurrency } from '@/lib/hooks/useTutorPayoutCurrency';
 import { notifyCompletionUpdated } from '@/lib/hooks/useTutorCompletion';
 import { supabase } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
@@ -38,6 +39,8 @@ const subjectLabel = (s: { name?: string | null; label?: string | null } | null)
 export default function TutorSubjectsRatesV2() {
   const router = useRouter();
   const { profile, loading } = useProfile();
+  // Rates are what families pay (TT$). USD-paid tutors get a ≈ US$ hint at today's CBTT rate.
+  const { approxUsdLabel } = useTutorPayoutCurrency();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [hasPayout, setHasPayout] = useState<boolean | null>(null);
@@ -233,7 +236,7 @@ export default function TutorSubjectsRatesV2() {
                   <span className="block text-[16px] font-extrabold text-ink">{r.label}</span>
                   <span className="block text-[13px] text-ink-muted">
                     {r.curriculum ? `${r.curriculum} · ` : ''}
-                    {r.rate ? `TT$${r.rate}/hr now` : 'No rate yet'}
+                    {r.rate ? `TT${r.rate}/hr now${approxUsdLabel(r.rate) ? ` (${approxUsdLabel(r.rate)}/hr before fees)` : ''}` : 'No rate yet'}
                   </span>
                 </span>
                 <label className="flex items-center gap-1 rounded-ds-btn bw-hair border-border-strong bg-surface-card pl-ds-3 pr-ds-2 focus-within:border-brand-edge">

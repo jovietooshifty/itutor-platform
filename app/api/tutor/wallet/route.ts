@@ -194,11 +194,28 @@ export async function GET() {
   const payoutCurrency: 'TTD' | 'USD' = payoutAccount?.payout_currency === 'USD' ? 'USD' : 'TTD';
   // open_ttd: the TTD value of unpaid USD rows. The client subtracts it from
   // the TTD balances to find money earned BEFORE switching, still paid in TTD.
-  const usdTotals = { pending_usd: 0, available_usd: 0, lifetime_paid_usd: 0, held_usd: 0, awaiting_rate_ttd: 0, open_ttd: 0 };
+  //
+  // Per-bucket figures (new UI): <bucket>_ttd is the TTD value of ALL
+  // USD-stamped rows in that status, so the client can split each TTD
+  // balance into "paid in USD" and "earned before switching, still paid in
+  // TTD". <bucket>_awaiting_ttd is the part with no frozen rate yet.
+  const usdTotals = {
+    pending_usd: 0, available_usd: 0, lifetime_paid_usd: 0, held_usd: 0, awaiting_rate_ttd: 0, open_ttd: 0,
+    pending_ttd: 0, available_ttd: 0, held_ttd: 0, paid_ttd: 0,
+    pending_awaiting_ttd: 0, available_awaiting_ttd: 0, held_awaiting_ttd: 0,
+  };
   for (const r of (usdRows ?? []) as any[]) {
-    if (r.status === 'owed' || r.status === 'release_ready') usdTotals.open_ttd += Number(r.amount_ttd ?? 0);
+    const t = Number(r.amount_ttd ?? 0);
+    if (r.status === 'owed' || r.status === 'release_ready') usdTotals.open_ttd += t;
+    if (r.status === 'owed') usdTotals.pending_ttd += t;
+    else if (r.status === 'release_ready') usdTotals.available_ttd += t;
+    else if (r.status === 'admin_hold') usdTotals.held_ttd += t;
+    else if (r.status === 'released') usdTotals.paid_ttd += t;
     if (r.amount_usd == null) {
-      if (r.status !== 'released' && r.status !== 'reversed') usdTotals.awaiting_rate_ttd += Number(r.amount_ttd ?? 0);
+      if (r.status !== 'released' && r.status !== 'reversed') usdTotals.awaiting_rate_ttd += t;
+      if (r.status === 'owed') usdTotals.pending_awaiting_ttd += t;
+      else if (r.status === 'release_ready') usdTotals.available_awaiting_ttd += t;
+      else if (r.status === 'admin_hold') usdTotals.held_awaiting_ttd += t;
       continue;
     }
     const v = Number(r.amount_usd);

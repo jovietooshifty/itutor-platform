@@ -31,6 +31,7 @@ import { Plus, Trash } from '@phosphor-icons/react';
 import { Button, Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
+import { useTutorPayoutCurrency } from '@/lib/hooks/useTutorPayoutCurrency';
 import { supabase } from '@/lib/supabase/client';
 import { notifyCompletionUpdated } from '@/lib/hooks/useTutorCompletion';
 import { Switch } from '@/components/parent/v2/accountKit';
@@ -95,6 +96,8 @@ function money(n: number) {
 export default function TutorOneOnOneV2() {
   const router = useRouter();
   const { profile, loading } = useProfile();
+  // Rates are what families pay (TT$). USD-paid tutors get a ≈ US$ hint at today's CBTT rate.
+  const { approxUsdLabel } = useTutorPayoutCurrency();
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [wins, setWins] = useState<Record<number, Win[]>>({});
   const [paused, setPaused] = useState<boolean | null>(null);
@@ -296,7 +299,7 @@ export default function TutorOneOnOneV2() {
                   rates.map((r, i) => (
                     <div key={`${r.label}-${i}`} className={cn('flex flex-wrap items-baseline justify-between gap-x-ds-3 px-ds-card py-ds-3', i > 0 && 'bw-t-hair border-line-soft')}>
                       <span className="min-w-0 break-words text-[15px] font-extrabold text-ink">{r.label}</span>
-                      <span className="text-[14px] font-bold tabular-nums text-ink-muted">{r.rate != null ? `${money(r.rate)} an hour` : 'No rate set'}</span>
+                      <span className="text-[14px] font-bold tabular-nums text-ink-muted">{r.rate != null ? `${money(r.rate)} an hour${approxUsdLabel(r.rate) ? ` (${approxUsdLabel(r.rate)} before fees)` : ''}` : 'No rate set'}</span>
                     </div>
                   ))
                 ) : (
