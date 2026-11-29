@@ -56,7 +56,7 @@ import {
   declineConversationRequest,
   getConversations,
   getConversationWithStatus,
-  getMessages,
+  getMessagePage,
   markMessagesAsRead,
   sendMessage,
   subscribeToMessages,
@@ -203,6 +203,10 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
   const [messages, setMessages] = useState<Message[]>([]);
   const [status, setStatus] = useState<ConversationWithStatus | null>(null);
   const [threadLoading, setThreadLoading] = useState(false);
+  // History is paged (get_messages, migration 294): the latest 50 on open,
+  // 50 older each time the user asks for more.
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -275,18 +279,20 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
       setThreadError(null);
       setSendError(null);
       setMessages([]);
+      setHasMore(false);
       setStatus(null);
       setDraft('');
       setFile(null);
       try {
-        const [conv, msgs] = await Promise.all([getConversationWithStatus(id), getMessages(id, me)]);
+        const [conv, page] = await Promise.all([getConversationWithStatus(id), getMessagePage(id, me)]);
         if (req !== threadReq.current) return;
         if (!conv || (conv.participant_1_id !== me && conv.participant_2_id !== me)) {
           setThreadError('This conversation could not be opened.');
           return;
         }
         setStatus(conv);
-        setMessages(msgs);
+        setMessages(page.messages);
+        setHasMore(page.hasMore);
         void markMessagesAsRead(id, me);
         setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, unread_count: 0 } : c)));
       } catch {
@@ -369,13 +375,16 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     };
   }, [openId, me]);
 
+  // Only a NEW last message scrolls to the bottom; loading older ones keeps
+  // the reader where they are (see loadOlder).
+  const lastMessageId = messages[messages.length - 1]?.id ?? null;
   // Wide: scroll the thread pane only, so the page itself does not jump.
   // Phone: the thread is the page, so scroll the window to the last message.
   useEffect(() => {
     const pane = paneRef.current;
     if (pane) pane.scrollTop = pane.scrollHeight;
     else bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length, openId, threadLoading]);
+  }, [lastMessageId, openId, threadLoading]);
 
   // Stop a recording (and its mic) if the student leaves the page mid-note.
   useEffect(
@@ -386,6 +395,29 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     },
     []
   );
+
+  const loadOlder = async () => {
+    const id = openId;
+    const oldest = messages[0];
+    if (!id || !me || !oldest || loadingOlder) return;
+    setLoadingOlder(true);
+    const pane = paneRef.current;
+    const fromBottom = pane ? pane.scrollHeight - pane.scrollTop : document.documentElement.scrollHeight - window.scrollY;
+    try {
+      const page = await getMessagePage(id, me, oldest);
+      if (id !== openIdRef.current) return;
+      setMessages((prev) => [...page.messages.filter((m) => !prev.some((x) => x.id === m.id)), ...prev]);
+      setHasMore(page.hasMore);
+      requestAnimationFrame(() => {
+        if (pane) pane.scrollTop = pane.scrollHeight - fromBottom;
+        else window.scrollTo(0, document.documentElement.scrollHeight - fromBottom);
+      });
+    } catch {
+      setThreadError('Older messages did not load. Try again.');
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   const refreshStatus = async (id: string) => {
     const conv = await getConversationWithStatus(id);
@@ -643,6 +675,14 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
           body={`Say hello to ${firstName(otherName)}.`}
         />
       ) : (
+        <>
+        {hasMore ? (
+          <div className="mb-ds-3 flex justify-center">
+            <Button size="sm" variant="outline" disabled={loadingOlder} onClick={() => void loadOlder()}>
+              {loadingOlder ? 'Loading…' : 'Load older messages'}
+            </Button>
+          </div>
+        ) : null}
         <ol className="flex flex-col gap-ds-2">
           {messages.map((m) => {
             const mine = m.sender_id === me;
@@ -666,6 +706,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
             );
           })}
         </ol>
+        </>
       )}
       <div ref={bottomRef} />
     </>

@@ -279,68 +279,64 @@ export async function getUnreadMessageCount(): Promise<number> {
 
 // ==================== MESSAGES ====================
 
+export const MESSAGE_PAGE_SIZE = 50;
+
+type MessagePageRow = Message & {
+  has_attachment: boolean;
+  sender_username: string | null;
+  sender_display_name: string | null;
+  sender_full_name: string | null;
+  sender_avatar_url: string | null;
+};
+
+export type MessagePage = { messages: MessageWithSender[]; hasMore: boolean };
+
 /**
- * Get messages for a conversation with sender details
+ * One page of a conversation (get_messages, migration 294), returned OLDEST
+ * FIRST for display. Without `before` it is the latest page; with it, the page
+ * just older than that message. Works for participants and for a parent
+ * reading a child's tutor thread (from the link date on).
  */
+export async function getMessagePage(
+  conversationId: string,
+  currentUserId: string,
+  before?: Pick<Message, 'id' | 'created_at'> | null,
+  limit: number = MESSAGE_PAGE_SIZE
+): Promise<MessagePage> {
+  const { data, error } = await supabase.rpc('get_messages', {
+    p_conversation_id: conversationId,
+    p_before_created_at: before?.created_at ?? null,
+    p_before_id: before?.id ?? null,
+    p_limit: limit,
+  });
+  if (error) {
+    console.error('Error fetching messages:', error);
+    throw error;
+  }
+  const rows = (data ?? []) as MessagePageRow[];
+  const messages = rows
+    .slice()
+    .reverse()
+    .map((r) => ({
+      ...r,
+      sender: {
+        id: r.sender_id,
+        username: r.sender_username ?? undefined,
+        display_name: r.sender_display_name ?? undefined,
+        full_name: r.sender_full_name ?? undefined,
+        avatar_url: r.sender_avatar_url ?? undefined,
+      },
+      is_own_message: r.sender_id === currentUserId,
+    })) as MessageWithSender[];
+  return { messages, hasMore: rows.length >= limit };
+}
+
+/** The latest page of a conversation, oldest first (kept for existing callers). */
 export async function getMessages(
   conversationId: string,
   currentUserId: string
 ): Promise<MessageWithSender[]> {
-  console.log('🔍 getMessages called:', { conversationId, currentUserId });
-  
-  // Fetch messages without join to avoid constraint violations
-  const { data: messages, error: messagesError } = await supabase
-    .from('messages')
-    .select('*')
-    .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true });
-
-  if (messagesError) {
-    console.error('❌ Error fetching messages:', messagesError);
-    throw messagesError;
-  }
-
-  console.log('✅ Messages fetched:', messages?.length || 0, 'messages');
-
-  if (!messages || messages.length === 0) {
-    return [];
-  }
-
-  // Get unique sender IDs
-  const senderIds = [...new Set(messages.map(m => m.sender_id))];
-  
-  // Fetch sender profiles separately
-  const { data: profiles, error: profilesError } = await supabase
-    .from('profiles')
-    .select('id, username, display_name, full_name, avatar_url')
-    .in('id', senderIds);
-
-  if (profilesError) {
-    console.error('⚠️ Error fetching sender profiles:', profilesError);
-    // Continue without profiles
-  }
-
-  // Create a map of profiles
-  const profileMap = new Map(
-    (profiles || []).map(p => [p.id, p])
-  );
-
-  // Enrich messages with sender info
-  const enrichedMessages = messages.map((msg: any) => ({
-    ...msg,
-    sender: profileMap.get(msg.sender_id) || {
-      id: msg.sender_id,
-      username: 'Unknown',
-      display_name: null,
-      full_name: null,
-      avatar_url: null
-    },
-    is_own_message: msg.sender_id === currentUserId
-  })) as MessageWithSender[];
-
-  console.log('📨 First message:', enrichedMessages[0]);
-
-  return enrichedMessages;
+  return (await getMessagePage(conversationId, currentUserId)).messages;
 }
 
 export type SendMessageOptions = {
