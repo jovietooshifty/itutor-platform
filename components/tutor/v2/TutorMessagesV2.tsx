@@ -73,6 +73,7 @@ import {
   uploadMessageAttachment,
 } from '@/lib/utils/messageAttachments';
 import MessageAttachment from '@/components/messaging/MessageAttachment';
+import { compressImage, createVoiceRecorder, voiceBlob, VOICE_NOTE_MAX_SECONDS } from '@/lib/messaging/media';
 import { useWide } from '@/components/parent/v2/useWide';
 import type { MessageContext, MessagePerson } from '@/lib/tutor/messageContext';
 import TutorV2Shell from './TutorV2Shell';
@@ -437,11 +438,16 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     try {
       let opts: Parameters<typeof sendMessage>[3];
       if (attachment) {
+        // Photos are shrunk (≤1600 px, WebP/JPEG 80%) before upload.
+        const blob =
+          attachment.kind === 'image' && attachment.blob instanceof File
+            ? await compressImage(attachment.blob)
+            : attachment.blob;
         const up = await uploadMessageAttachment(
           me,
-          attachment.blob,
+          blob,
           attachment.kind,
-          attachment.blob instanceof File ? attachment.blob.name : undefined
+          blob instanceof File ? blob.name : undefined
         );
         opts = {
           attachmentPath: up.path,
@@ -487,7 +493,8 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     setSendError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
+      // Opus ~24 kbps where possible (Safari: AAC/MP4) — lib/messaging/media.
+      const rec = createVoiceRecorder(stream);
       recChunks.current = [];
       recSend.current = false;
       rec.ondataavailable = (e) => {
@@ -497,7 +504,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
         stream.getTracks().forEach((t) => t.stop());
         if (recTimer.current) clearInterval(recTimer.current);
         setRecording(false);
-        const blob = new Blob(recChunks.current, { type: 'audio/webm' });
+        const blob = voiceBlob(recChunks.current, rec);
         if (recSend.current && blob.size > 0) void deliver('', { blob, kind: 'voice' });
       };
       recorderRef.current = rec;
@@ -514,6 +521,12 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     recSend.current = andSend;
     if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
   };
+
+  // Voice notes stop and send by themselves at two minutes.
+  useEffect(() => {
+    if (recording && recSecs >= VOICE_NOTE_MAX_SECONDS) stopRecording(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording, recSecs]);
 
   const answerRequest = async (accept: boolean) => {
     if (!openId || !me) return;
@@ -818,7 +831,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
       </button>
       <p className="flex min-w-0 flex-1 items-center gap-ds-2 font-body text-[14px] font-extrabold text-ink" aria-live="polite">
         <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-ds-full bg-danger" aria-hidden />
-        Recording {fmtSecs(recSecs)}
+        Recording {fmtSecs(recSecs)} / {fmtSecs(VOICE_NOTE_MAX_SECONDS)}
       </p>
       <Button size="md" variant="primary" onClick={() => stopRecording(true)}>
         <PaperPlaneRight size={18} weight="bold" aria-hidden />

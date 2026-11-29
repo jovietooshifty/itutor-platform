@@ -17,6 +17,7 @@ import { formatTime } from '@/lib/utils/calendar';
 import { supabase } from '@/lib/supabase/client';
 import { getAvatarColor } from '@/lib/utils/avatarColors';
 import { uploadMessageAttachment } from '@/lib/utils/messageAttachments';
+import { compressImage } from '@/lib/messaging/media';
 import MessageInputBar from '@/components/MessageInputBar';
 import UserAvatar from '@/components/UserAvatar';
 
@@ -180,8 +181,10 @@ export default function ConversationView({
       let attachmentName: string | null = null;
 
       if (hasFile) {
-        const f = attachmentDraft!.file!;
-        const isImage = f.type.startsWith('image/');
+        const raw = attachmentDraft!.file!;
+        const isImage = raw.type.startsWith('image/');
+        // Photos are shrunk before upload (lib/messaging/media).
+        const f = isImage ? await compressImage(raw) : raw;
         const { path: url, name } = await uploadMessageAttachment(currentUserId, f, isImage ? 'image' : 'file', f.name);
         attachmentUrl = url;
         attachmentType = isImage ? 'image' : 'file';
