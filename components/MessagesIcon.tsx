@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase/client';
+import { getUnreadMessageCount } from '@/lib/services/notificationService';
 import { onConversationRead, onLiveMessage } from '@/lib/messaging/live';
 
 interface MessagesIconProps {
@@ -37,32 +37,9 @@ export default function MessagesIcon({ userId, role, variant = 'dark' }: Message
   }, [userId]);
 
   async function loadUnreadCount() {
-    try {
-      // Get all conversations for this user
-      const { data: conversations } = await supabase
-        .from('conversations')
-        .select('id')
-        .or(`participant_1_id.eq.${userId},participant_2_id.eq.${userId}`);
-
-      if (!conversations || conversations.length === 0) {
-        setUnreadCount(0);
-        return;
-      }
-
-      const conversationIds = conversations.map(c => c.id);
-
-      // Count unread messages in these conversations
-      const { count } = await supabase
-        .from('messages')
-        .select('*', { count: 'exact', head: true })
-        .in('conversation_id', conversationIds)
-        .eq('is_read', false)
-        .neq('sender_id', userId);
-
-      setUnreadCount(count || 0);
-    } catch (error) {
-      console.error('Error loading unread count:', error);
-    }
+    // One call (get_unread_count, migration 293), counted from this user's
+    // read times rather than the old never-updated is_read flag.
+    setUnreadCount(await getUnreadMessageCount());
   }
 
   function handleClick() {

@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { authenticateUser, requireTutor } from '@/lib/api/groupAuth';
 import { fail, ok } from '@/lib/api/http';
-import { getServiceClient } from '@/lib/supabase/server';
+import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { loadTutorClasses } from '@/lib/tutor/classSummaries';
 
 export const dynamic = 'force-dynamic';
@@ -200,40 +200,33 @@ export async function GET(_req: NextRequest) {
     }
 
     // ── Unread messages (the Messages badge and the inbox teaser) ────────
-    const { data: convs } = await db
-      .from('conversations')
-      .select('id, participant_1_id, participant_2_id, last_message_at, last_message_preview')
-      .or(`participant_1_id.eq.${user.id},participant_2_id.eq.${user.id}`)
-      .order('last_message_at', { ascending: false, nullsFirst: false })
-      .limit(50);
-    const convIds = (convs ?? []).map((c: any) => c.id);
-    const { data: unreadRows } = convIds.length
-      ? await db
-          .from('messages')
-          .select('conversation_id')
-          .in('conversation_id', convIds)
-          .neq('sender_id', user.id)
-          .eq('is_read', false)
-      : { data: [] as any[] };
+    // From the messaging read function (get_inbox, migration 293) as the
+    // tutor: one call, unread counted from their read time. Nothing here reads
+    // the messages table directly any more.
+    const userDb = await getServerClient();
+    const { data: inbox } = await userDb.rpc('get_inbox', { p_limit: 50 });
+    const inboxRows = (inbox ?? []) as Array<{
+      id: string;
+      last_message_at: string | null;
+      last_message_preview: string | null;
+      other_display_name: string | null;
+      other_full_name: string | null;
+      unread_count: number;
+    }>;
     const unreadByConv = new Map<string, number>();
-    for (const r of unreadRows ?? []) unreadByConv.set(r.conversation_id, (unreadByConv.get(r.conversation_id) ?? 0) + 1);
+    for (const r of inboxRows) if (r.unread_count > 0) unreadByConv.set(r.id, r.unread_count);
 
-    const unreadConvs = (convs ?? []).filter((c: any) => unreadByConv.has(c.id)).slice(0, 3);
-    const otherIds = unreadConvs.map((c: any) => (c.participant_1_id === user.id ? c.participant_2_id : c.participant_1_id));
-    const { data: others } = otherIds.length
-      ? await db.from('profiles').select('id, full_name, display_name').in('id', otherIds)
-      : { data: [] as any[] };
-    const messages = unreadConvs.map((c: any) => {
-      const otherId = c.participant_1_id === user.id ? c.participant_2_id : c.participant_1_id;
-      return {
-        id: c.id,
-        name: firstName((others ?? []).find((p: any) => p.id === otherId)),
-        preview: c.last_message_preview ?? '',
-        at: c.last_message_at,
-        unread: unreadByConv.get(c.id) ?? 0,
-        href: `/tutor/messages/${c.id}`,
-      };
-    });
+    const messages = inboxRows
+      .filter((r) => r.unread_count > 0)
+      .slice(0, 3)
+      .map((r) => ({
+        id: r.id,
+        name: firstName({ display_name: r.other_display_name, full_name: r.other_full_name }),
+        preview: r.last_message_preview ?? '',
+        at: r.last_message_at,
+        unread: r.unread_count,
+        href: `/tutor/messages/${r.id}`,
+      }));
     const unreadMessages = Array.from(unreadByConv.values()).reduce((a, b) => a + b, 0);
 
     // ── This week (Mon–Sun, AST) ─────────────────────────────────────────

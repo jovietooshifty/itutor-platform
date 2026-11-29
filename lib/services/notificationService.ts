@@ -168,41 +168,23 @@ export async function getConversationWithStatus(
 }
 
 /**
- * Accept a message request (receiver only). Sets conversation status to ACCEPTED.
+ * Answer a student-to-student message request (recipient only), through
+ * respond_to_message_request (migration 293). `userId` is kept for callers.
  */
-export async function acceptConversationRequest(
-  conversationId: string,
-  userId: string
-): Promise<void> {
-  const conv = await getConversationWithStatus(conversationId);
-  if (!conv) throw new Error('Conversation not found');
-  if (conv.status !== 'PENDING') throw new Error('No pending request');
-  const receiverId = conv.initiated_by_id === conv.participant_1_id ? conv.participant_2_id : conv.participant_1_id;
-  if (receiverId !== userId) throw new Error('Only the recipient can accept');
-  const { error } = await supabase
-    .from('conversations')
-    .update({ status: 'ACCEPTED' })
-    .eq('id', conversationId);
-  if (error) throw error;
+async function respondToRequest(conversationId: string, accept: boolean): Promise<void> {
+  const { error } = await supabase.rpc('respond_to_message_request', {
+    p_conversation_id: conversationId,
+    p_accept: accept,
+  });
+  if (error) throw new Error(error.message || 'That did not work. Try again.');
 }
 
-/**
- * Decline a message request (receiver only). Sets conversation status to DECLINED.
- */
-export async function declineConversationRequest(
-  conversationId: string,
-  userId: string
-): Promise<void> {
-  const conv = await getConversationWithStatus(conversationId);
-  if (!conv) throw new Error('Conversation not found');
-  if (conv.status !== 'PENDING') throw new Error('No pending request');
-  const receiverId = conv.initiated_by_id === conv.participant_1_id ? conv.participant_2_id : conv.participant_1_id;
-  if (receiverId !== userId) throw new Error('Only the recipient can decline');
-  const { error } = await supabase
-    .from('conversations')
-    .update({ status: 'DECLINED' })
-    .eq('id', conversationId);
-  if (error) throw error;
+export async function acceptConversationRequest(conversationId: string, _userId: string): Promise<void> {
+  await respondToRequest(conversationId, true);
+}
+
+export async function declineConversationRequest(conversationId: string, _userId: string): Promise<void> {
+  await respondToRequest(conversationId, false);
 }
 
 /**
@@ -231,49 +213,68 @@ export async function canSendMessageInConversation(
   return { allowed: false, reason: 'Accept the message request to continue chatting.' };
 }
 
+type InboxRow = {
+  id: string;
+  participant_1_id: string;
+  participant_2_id: string;
+  created_at: string;
+  last_message_at: string | null;
+  last_message_preview: string | null;
+  status: ConversationStatus;
+  initiated_by_id: string | null;
+  group_context_id: string | null;
+  other_id: string;
+  other_username: string | null;
+  other_display_name: string | null;
+  other_full_name: string | null;
+  other_avatar_url: string | null;
+  other_role: string | null;
+  unread_count: number;
+};
+
 /**
- * Get all conversations for a user with participant details
+ * The inbox in one request (get_inbox, migration 293): every conversation of
+ * the signed-in user, newest first, with the other person, the preview and an
+ * unread count from that person's read time. `userId` is kept for callers.
  */
 export async function getConversations(
-  userId: string
+  _userId: string
 ): Promise<ConversationWithParticipant[]> {
-  const { data, error } = await supabase
-    .from('conversations')
-    .select(`
-      *,
-      participant_1:profiles!conversations_participant_1_id_fkey(id, username, display_name, full_name, avatar_url),
-      participant_2:profiles!conversations_participant_2_id_fkey(id, username, display_name, full_name, avatar_url)
-    `)
-    .or(`participant_1_id.eq.${userId},participant_2_id.eq.${userId}`)
-    .order('last_message_at', { ascending: false, nullsFirst: false });
-
+  const { data, error } = await supabase.rpc('get_inbox', { p_limit: 200 });
   if (error) {
     console.error('Error fetching conversations:', error);
     throw error;
   }
+  return ((data ?? []) as InboxRow[]).map((r) => ({
+    id: r.id,
+    participant_1_id: r.participant_1_id,
+    participant_2_id: r.participant_2_id,
+    created_at: r.created_at,
+    last_message_at: r.last_message_at ?? undefined,
+    last_message_preview: r.last_message_preview ?? undefined,
+    status: r.status ?? null,
+    initiated_by_id: r.initiated_by_id,
+    group_context_id: r.group_context_id,
+    other_participant: {
+      id: r.other_id,
+      username: r.other_username ?? undefined,
+      display_name: r.other_display_name ?? undefined,
+      full_name: r.other_full_name ?? undefined,
+      avatar_url: r.other_avatar_url ?? undefined,
+      role: (r.other_role ?? undefined) as ConversationWithParticipant['other_participant']['role'],
+    },
+    unread_count: r.unread_count ?? 0,
+  }));
+}
 
-  // Enrich with other participant and unread count
-  const enriched = await Promise.all(
-    data.map(async (conv: any) => {
-      const otherParticipant = conv.participant_1_id === userId ? conv.participant_2 : conv.participant_1;
-      
-      // Get unread count
-      const { count } = await supabase
-        .from('messages')
-        .select('*', { count: 'exact', head: true })
-        .eq('conversation_id', conv.id)
-        .eq('is_read', false)
-        .neq('sender_id', userId);
-
-      return {
-        ...conv,
-        other_participant: otherParticipant,
-        unread_count: count || 0
-      } as ConversationWithParticipant;
-    })
-  );
-
-  return enriched;
+/** Total unread messages for the badge (get_unread_count, migration 293). */
+export async function getUnreadMessageCount(): Promise<number> {
+  const { data, error } = await supabase.rpc('get_unread_count');
+  if (error) {
+    console.error('Error loading unread count:', error);
+    return 0;
+  }
+  return typeof data === 'number' ? data : Number(data) || 0;
 }
 
 // ==================== MESSAGES ====================
@@ -389,22 +390,17 @@ export async function sendMessage(
 }
 
 /**
- * Mark messages in a conversation as read
+ * Record that the signed-in user has read this conversation up to now
+ * (mark_conversation_read, migration 293). `currentUserId` is kept for callers.
  */
 export async function markMessagesAsRead(
   conversationId: string,
-  currentUserId: string
+  _currentUserId: string
 ): Promise<void> {
-  const { error } = await supabase
-    .from('messages')
-    .update({ is_read: true })
-    .eq('conversation_id', conversationId)
-    .neq('sender_id', currentUserId)
-    .eq('is_read', false);
-
+  const { error } = await supabase.rpc('mark_conversation_read', { p_conversation_id: conversationId });
   if (error) {
     console.error('Error marking messages as read:', error);
-    // Don't throw, this is not critical
+    // Not critical.
   }
   notifyConversationRead(conversationId);
 }
