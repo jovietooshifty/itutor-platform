@@ -27,8 +27,14 @@
  * next payout batch will deduct). Hiding it is how a short payout becomes a
  * support ticket.
  *
- * NOT BUILT: the USD payout currency (m31b; USD payouts are staging-only), the
- * "Coupons & scholarships" row (Grow is Insights only), failed-charge rows and
+ * USD PAYOUTS (migration 260, m31b). Every payout amount carries its currency.
+ * A ledger row stamped USD shows its FROZEN amount_usd (rate of the day the
+ * family paid); a USD row with no rate yet, and lessons not in the ledger yet,
+ * show "≈ US$" at today's CBTT rate. Balances are split per currency: money
+ * earned before a switch is still paid in the currency it was earned under.
+ * Family-paid figures (price, discount, fee, debts) stay TT$.
+ *
+ * NOT BUILT: the "Coupons & scholarships" row (Grow is Insights only), failed-charge rows and
  * the "Needs your attention" card (the ledger only holds money that arrived),
  * the old per-student breakdown, projected/tentative figures and the
  * "Statements coming soon" tab.
@@ -42,6 +48,7 @@ import { Sheet } from '@/components/parent/v2/Sheet';
 import { TT_BANKS } from '@/components/tutor/PayoutSetupModal';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
+import { formatCbttRate, useTutorPayoutCurrency } from '@/lib/hooks/useTutorPayoutCurrency';
 import TutorV2Shell from './TutorV2Shell';
 
 const TZ = 'America/Port_of_Spain';
@@ -61,6 +68,27 @@ type Row = {
   student_name: string | null;
   subject_name: string | null;
   source_type: 'session' | 'subscription';
+  /** Migration 260: frozen USD value; null for TTD rows and USD rows awaiting a rate. */
+  amount_usd?: number | null;
+  payout_currency?: Cur;
+};
+
+type Cur = 'TTD' | 'USD';
+
+type FxRate = { rate_date: string; ttd_per_usd: number };
+
+/** Sums of USD-stamped ledger rows (see /api/tutor/wallet). */
+type UsdTotals = {
+  pending_usd: number;
+  available_usd: number;
+  lifetime_paid_usd: number;
+  held_usd: number;
+  pending_ttd?: number;
+  available_ttd?: number;
+  held_ttd?: number;
+  pending_awaiting_ttd?: number;
+  available_awaiting_ttd?: number;
+  held_awaiting_ttd?: number;
 };
 
 type Wallet = {
@@ -74,6 +102,9 @@ type Wallet = {
   secured_held?: { totalTtd: number; students: number; earliestRelease: string | null };
   pending_deductions: { id: string; amount_ttd: number; reason: string; created_at: string }[];
   history: Row[];
+  payout_currency?: Cur;
+  fx_rate?: FxRate | null;
+  usd?: UsdTotals;
 };
 
 type Account = {
@@ -100,8 +131,91 @@ const DEBT_REASON: Record<string, string> = {
   cash_commission: 'iTutor share of a cash payment',
 };
 
+function amount(n: number, cur: Cur): string {
+  const v = n.toLocaleString('en-TT', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  return `${cur === 'USD' ? 'US$' : 'TT$'}${v}`;
+}
+
 function ttd(n: number): string {
-  return `TT$${n.toLocaleString('en-TT', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  return amount(n, 'TTD');
+}
+
+function usd(n: number): string {
+  return amount(n, 'USD');
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** A TTD amount not yet converted, shown at today's rate ("≈ US$12.50"), or in TT$ when there is no rate. */
+function approxUsd(ttdAmount: number, rate: FxRate | null): string {
+  return rate ? `≈ ${usd(r2(ttdAmount / rate.ttd_per_usd))}` : ttd(ttdAmount);
+}
+
+/** One row's payout in the currency it will be paid in. */
+function rowPayout(r: Row, rate: FxRate | null): { text: string; pending: boolean } {
+  if (r.payout_currency === 'USD') {
+    if (r.amount_usd != null) return { text: usd(r.amount_usd), pending: false };
+    return { text: approxUsd(r.amount_ttd, rate), pending: true };
+  }
+  return { text: ttd(r.amount_ttd), pending: false };
+}
+
+const RATE_PENDING_NOTE = 'US$ amount locks at the CBTT rate for the day the family paid';
+
+/**
+ * Money split by the currency it is paid in. usd = frozen US$ total;
+ * awaitingTtd = USD money with no frozen rate yet; ttd = money paid in TTD.
+ */
+type Parts = { usd: number; awaitingTtd: number; ttd: number; hasUsd: boolean };
+
+/** A balance: the TTD aggregate minus the TTD value of its USD rows is still paid in TTD. */
+function balanceParts(balanceTtd: number, usdAmount: number, usdRowsTtd: number, awaitingTtd: number): Parts {
+  return {
+    usd: r2(usdAmount),
+    awaitingTtd: r2(awaitingTtd),
+    ttd: Math.max(0, r2(balanceTtd - usdRowsTtd)),
+    hasUsd: usdRowsTtd > 0.004,
+  };
+}
+
+function rowParts(rows: Row[]): Parts {
+  const p: Parts = { usd: 0, awaitingTtd: 0, ttd: 0, hasUsd: false };
+  for (const r of rows) {
+    if (r.payout_currency === 'USD') {
+      p.hasUsd = true;
+      if (r.amount_usd != null) p.usd += r.amount_usd;
+      else p.awaitingTtd += r.amount_ttd;
+    } else p.ttd += r.amount_ttd;
+  }
+  return { ...p, usd: r2(p.usd), awaitingTtd: r2(p.awaitingTtd), ttd: r2(p.ttd) };
+}
+
+/**
+ * Headline + notes for split money. The headline is in the tutor's current
+ * payout currency; the other currency, and USD still waiting on its rate,
+ * are listed underneath so no amount is ever shown without its currency.
+ */
+function partsView(p: Parts, cur: Cur, rate: FxRate | null): { value: string; notes: string[] } {
+  if (!p.hasUsd) {
+    return {
+      value: ttd(p.ttd),
+      notes: cur === 'USD' && p.ttd > 0 ? ['Earned before you switched to USD, so paid in TTD'] : [],
+    };
+  }
+  const awaiting = p.awaitingTtd > 0 ? approxUsd(p.awaitingTtd, rate) : null;
+  const usdMain = p.usd > 0 || !awaiting;
+  const usdText = usdMain ? usd(p.usd) : awaiting!;
+  if (cur === 'USD' || p.ttd === 0) {
+    const notes: string[] = [];
+    if (usdMain && awaiting) notes.push(`+ ${awaiting} more once the CBTT rate for its payment day is in`);
+    if (!usdMain) notes.push(RATE_PENDING_NOTE);
+    if (p.ttd > 0) notes.push(`+ ${ttd(p.ttd)} earned before you switched to USD, paid in TTD`);
+    return { value: usdText, notes };
+  }
+  return {
+    value: ttd(p.ttd),
+    notes: [`+ ${usdText}${usdMain && awaiting ? ` and ${awaiting}` : ''} earned while you were paid in USD, paid in USD`],
+  };
 }
 
 function day(iso: string): string {
@@ -162,21 +276,44 @@ export default function TutorWalletV2() {
 
   const history = useMemo(() => wallet?.history ?? [], [wallet]);
   const b = wallet?.balances;
+  const cur: Cur = wallet?.payout_currency === 'USD' ? 'USD' : 'TTD';
+  const rate = wallet?.fx_rate ?? null;
+  const u = wallet?.usd;
 
   const { paidThisMonth, refunded, lastRefund } = useMemo(() => {
     const start = monthStart();
-    let paid = 0;
-    let ref = 0;
+    const paid: Row[] = [];
+    const ref: Row[] = [];
     let last: Row | null = null;
     for (const r of history) {
-      if (r.status === 'paid' && r.released_at && new Date(r.released_at).getTime() >= start) paid += r.amount_ttd;
+      if (r.status === 'paid' && r.released_at && new Date(r.released_at).getTime() >= start) paid.push(r);
       if (r.status === 'reversed' && new Date(r.created_at).getTime() >= start) {
-        ref += r.amount_ttd;
+        ref.push(r);
         if (!last) last = r;
       }
     }
-    return { paidThisMonth: Math.round(paid * 100) / 100, refunded: Math.round(ref * 100) / 100, lastRefund: last };
+    return { paidThisMonth: rowParts(paid), refunded: ref.length ? rowParts(ref) : null, lastRefund: last };
   }, [history]);
+
+  const nextPayout = partsView(
+    balanceParts(b?.available_ttd ?? 0, u?.available_usd ?? 0, u?.available_ttd ?? 0, u?.available_awaiting_ttd ?? 0),
+    cur,
+    rate,
+  );
+  const pendingView = partsView(
+    balanceParts(b?.pending_ttd ?? 0, u?.pending_usd ?? 0, u?.pending_ttd ?? 0, u?.pending_awaiting_ttd ?? 0),
+    cur,
+    rate,
+  );
+  const heldView = partsView(
+    balanceParts(b?.held_ttd ?? 0, u?.held_usd ?? 0, u?.held_ttd ?? 0, u?.held_awaiting_ttd ?? 0),
+    cur,
+    rate,
+  );
+  const paidView = partsView(paidThisMonth, cur, rate);
+  const refundedView = refunded ? partsView(refunded, cur, rate) : null;
+  /** Secured-spot money is a TTD slice of pending with no frozen rate yet. */
+  const inPayoutCurrency = (ttdAmount: number) => (cur === 'USD' ? approxUsd(ttdAmount, rate) : ttd(ttdAmount));
 
   const loading = profileLoading || !profile || (!wallet && !error) || account === undefined;
   const shown = showAll ? history : history.slice(0, 8);
@@ -186,15 +323,25 @@ export default function TutorWalletV2() {
   const accountLine = account ? (
     <>
       to {account.bank_name}
-      {last4(account.payout_account_identifier) ? ` ····${last4(account.payout_account_identifier)}` : ''} (TTD)
+      {last4(account.payout_account_identifier) ? ` ····${last4(account.payout_account_identifier)}` : ''} ({cur})
     </>
   ) : null;
 
   const hero = (
     <Card tone="feature" eyebrow="Next payout" className="gap-ds-3">
       <p className="m-0 font-display text-[40px] font-extrabold leading-[44px] tabular-nums text-on-ink">
-        {ttd(b?.available_ttd ?? 0)}
+        {nextPayout.value}
       </p>
+      {nextPayout.notes.map((n) => (
+        <p key={n} className="m-0 font-body text-[13px] leading-[18px] text-on-ink-muted">
+          {n}
+        </p>
+      ))}
+      {cur === 'USD' ? (
+        <p className="m-0 font-body text-[13px] leading-[18px] text-on-ink-muted">
+          Families pay in TT$. Each payment is converted at the CBTT rate on the day the family paid, and that US$ amount is locked in.
+        </p>
+      ) : null}
       {account ? (
         <>
           <p className="m-0 font-body text-[14px] leading-[20px] text-on-ink-muted">
@@ -224,24 +371,44 @@ export default function TutorWalletV2() {
   const secured = wallet?.secured_held;
   const stats = (
     <div className="grid grid-cols-2 gap-ds-3 lg:grid-cols-3">
-      <Stat label="Pending" value={ttd(b?.pending_ttd ?? 0)} hint="Clears 7 days after each lesson">
+      <Stat label="Pending" value={pendingView.value} hint="Clears 7 days after each lesson">
+        {pendingView.notes.map((n) => (
+          <p key={n} className="m-0 text-[12px] leading-[16px] text-ink-muted">
+            {n}
+          </p>
+        ))}
         {secured && secured.totalTtd > 0 ? (
           <p className="m-0 text-[12px] leading-[16px] text-ink-muted">
-            {ttd(secured.totalTtd)} of it is from {secured.students} secured spot{secured.students === 1 ? '' : 's'}, released
+            {inPayoutCurrency(secured.totalTtd)} of it is from {secured.students} secured spot{secured.students === 1 ? '' : 's'}, released
             {secured.earliestRelease ? ` from ${day(`${secured.earliestRelease}T12:00:00Z`)}` : ' once the first month is taught'}.
           </p>
         ) : null}
         {(b?.held_ttd ?? 0) > 0 ? (
-          <p className="m-0 text-[12px] font-extrabold leading-[16px] text-ink">{ttd(b!.held_ttd)} under review by iTutor.</p>
+          <p className="m-0 text-[12px] font-extrabold leading-[16px] text-ink">
+            {heldView.value}
+            {heldView.notes.length ? ` (${heldView.notes.join('; ')})` : ''} under review by iTutor.
+          </p>
         ) : null}
       </Stat>
-      <Stat label="Paid this month" value={ttd(paidThisMonth)} hint="After commission" />
-      {refunded > 0 ? (
+      <Stat label="Paid this month" value={paidView.value} hint="After commission">
+        {paidView.notes.map((n) => (
+          <p key={n} className="m-0 text-[12px] leading-[16px] text-ink-muted">
+            {n}
+          </p>
+        ))}
+      </Stat>
+      {refundedView ? (
         <Stat
           label="Refunded"
-          value={ttd(refunded)}
+          value={refundedView.value}
           hint={lastRefund ? `${lastRefund.student_name ?? 'A student'} · ${day(lastRefund.created_at)}` : 'This month'}
-        />
+        >
+          {refundedView.notes.map((n) => (
+            <p key={n} className="m-0 text-[12px] leading-[16px] text-ink-muted">
+              {n}
+            </p>
+          ))}
+        </Stat>
       ) : null}
     </div>
   );
@@ -277,6 +444,7 @@ export default function TutorWalletV2() {
       {shown.map((r) => {
         const st = STATUS[r.status] ?? STATUS.unknown;
         const fee = r.platform_fee_ttd;
+        const pay = rowPayout(r, rate);
         return (
           <li key={r.ledger_id} className="flex items-center gap-ds-3 bw-b-hair border-line-soft py-ds-3 last:border-b-0">
             <span className="min-w-0 flex-1">
@@ -288,7 +456,10 @@ export default function TutorWalletV2() {
               </span>
             </span>
             <span className="flex shrink-0 flex-col items-end gap-[4px]">
-              <span className="font-display text-[15px] font-extrabold tabular-nums text-ink">{ttd(r.amount_ttd)}</span>
+              <span className="font-display text-[15px] font-extrabold tabular-nums text-ink" title={pay.pending ? RATE_PENDING_NOTE : undefined}>
+                {pay.text}
+              </span>
+              {pay.pending ? <span className="text-[11px] leading-[14px] text-ink-muted">rate locks on payment day</span> : null}
               <Tag tone={st.tone}>{st.label}</Tag>
             </span>
           </li>
@@ -314,6 +485,7 @@ export default function TutorWalletV2() {
           const st = STATUS[r.status] ?? STATUS.unknown;
           const list = r.list_price_ttd ?? r.charge_amount_ttd;
           const discount = r.list_price_ttd != null && r.charge_amount_ttd != null ? r.list_price_ttd - r.charge_amount_ttd : 0;
+          const pay = rowPayout(r, rate);
           return (
             <tr key={r.ledger_id}>
               <td className={cn(cell, 'whitespace-nowrap text-ink-muted')}>{day(rowDate(r))}</td>
@@ -324,7 +496,10 @@ export default function TutorWalletV2() {
               <td className={cn(cell, 'tabular-nums')}>{list != null ? ttd(list) : '—'}</td>
               <td className={cn(cell, 'tabular-nums')}>{discount > 0 ? `−${ttd(discount)}` : '—'}</td>
               <td className={cn(cell, 'tabular-nums')}>{r.platform_fee_ttd != null ? ttd(r.platform_fee_ttd) : '—'}</td>
-              <td className={cn(cell, 'font-extrabold tabular-nums text-ink')}>{ttd(r.amount_ttd)}</td>
+              <td className={cn(cell, 'font-extrabold tabular-nums text-ink')} title={pay.pending ? RATE_PENDING_NOTE : undefined}>
+                {pay.text}
+                {pay.pending ? <span className="block text-[11px] font-bold text-ink-muted">rate locks on payment day</span> : null}
+              </td>
               <td className={cell}>
                 <Tag tone={st.tone}>{st.label}</Tag>
               </td>
@@ -367,10 +542,16 @@ export default function TutorWalletV2() {
             <span className="min-w-0">
               <span className="block truncate font-display text-[16px] font-extrabold text-ink">{account.bank_name}</span>
               <span className="block text-[13px] text-ink-muted">
-                Ending {last4(account.payout_account_identifier) || '—'} · paid in TTD
+                Ending {last4(account.payout_account_identifier) || '—'} · paid in {cur === 'USD' ? 'US$ (USD)' : 'TT$ (TTD)'}
               </span>
             </span>
           </div>
+          {cur === 'USD' ? (
+            <p className="m-0 text-[13px] leading-[18px] text-ink-muted">
+              {rate ? `Today: ${formatCbttRate(rate)}. ` : 'No CBTT rate yet today. '}
+              Each payment uses the rate on the day the family paid.
+            </p>
+          ) : null}
           <div>
             <Button variant="outline" size="sm" onClick={() => setSheet(true)}>
               Edit payout account
@@ -434,8 +615,8 @@ export default function TutorWalletV2() {
         account={account ?? null}
         fallbackName={profile?.full_name ?? ''}
         onClose={() => setSheet(false)}
-        onSaved={() => {
-          setSheet(false);
+        onSaved={(close) => {
+          if (close) setSheet(false);
           void load();
         }}
       />
@@ -457,10 +638,16 @@ function Stat({ label, value, hint, children }: { label: string; value: string; 
 const inputCls =
   'w-full rounded-ds-btn bw-hair border-border bg-surface-card px-ds-3 py-[10px] font-body text-[16px] text-ink placeholder:text-ink-muted focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink disabled:opacity-60';
 
+const CURRENCY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
- * m31 — the same fields and POST as PayoutSetupModal (bank, branch, holder,
- * account number, account type). TTD only on this branch, so there is no
- * currency switch. Saving clears verified_at server-side, as before.
+ * m31 / m31b — the same fields and POST as PayoutSetupModal (bank, branch,
+ * holder, account number, account type), plus the payout currency (migration
+ * 260, POST /api/tutor/payout-currency). Each option names its currency; USD
+ * shows today's CBTT rate. USD is offered only while USD_PAYOUTS_ENABLED is on
+ * (a tutor already on USD still sees it, so they can switch back). Saving the
+ * bank fields clears verified_at server-side, as before, so a currency-only
+ * change does not re-post them.
  */
 function PayoutAccountSheet({
   open,
@@ -473,13 +660,17 @@ function PayoutAccountSheet({
   account: Account | null;
   fallbackName: string;
   onClose: () => void;
-  onSaved: () => void;
+  /** close=false: something saved but the sheet stays open to show an error. */
+  onSaved: (close: boolean) => void;
 }) {
+  const fx = useTutorPayoutCurrency();
+  const refreshFx = fx.refresh;
   const [name, setName] = useState('');
   const [number, setNumber] = useState('');
   const [bank, setBank] = useState('');
   const [branch, setBranch] = useState('');
   const [type, setType] = useState<'chequing' | 'savings'>('chequing');
+  const [currency, setCurrency] = useState<Cur>('TTD');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -491,36 +682,90 @@ function PayoutAccountSheet({
     setBranch(account?.branch ?? '');
     setType(account?.account_type === 'savings' ? 'savings' : 'chequing');
     setErr(null);
-  }, [open, account, fallbackName]);
+    void refreshFx();
+  }, [open, account, fallbackName, refreshFx]);
+
+  // Follow the stored currency whenever it (re)loads.
+  useEffect(() => {
+    setCurrency(fx.currency);
+  }, [fx.currency, open]);
 
   const branches = TT_BANKS[bank]?.branches ?? [];
   const ready = name.trim() && number.trim() && bank && branch;
+
+  const showCurrency = fx.loaded && (fx.enabled || fx.currency === 'USD');
+  const lastChange = fx.changedAt ? Date.parse(fx.changedAt) : 0;
+  const nextChangeAt = lastChange && Date.now() - lastChange < CURRENCY_COOLDOWN_MS ? new Date(lastChange + CURRENCY_COOLDOWN_MS) : null;
+  const currencyChanged = currency !== fx.currency;
+  const bankChanged =
+    !account ||
+    name.trim() !== (account.payout_name ?? '') ||
+    number.trim() !== (account.payout_account_identifier ?? '') ||
+    bank !== (account.bank_name ?? '') ||
+    branch !== (account.branch ?? '') ||
+    type !== (account.account_type === 'savings' ? 'savings' : 'chequing');
 
   const save = async () => {
     if (!ready || saving) return;
     setSaving(true);
     setErr(null);
+    let bankSaved = false;
     try {
-      const res = await fetch('/api/tutor/payout-account', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          payout_name: name.trim(),
-          payout_account_identifier: number.trim(),
-          bank_name: bank,
-          branch,
-          account_type: type,
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'That did not save. Try again.');
-      onSaved();
+      if (bankChanged) {
+        const res = await fetch('/api/tutor/payout-account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            payout_name: name.trim(),
+            payout_account_identifier: number.trim(),
+            bank_name: bank,
+            branch,
+            account_type: type,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || 'That did not save. Try again.');
+        bankSaved = true;
+      }
+      if (currencyChanged) {
+        const res = await fetch('/api/tutor/payout-currency', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ currency }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = json.error || 'Your payout currency did not change. Try again.';
+          throw new Error(bankSaved ? `Your bank details were saved, but the currency did not change: ${msg}` : msg);
+        }
+        await fx.refresh();
+      }
+      onSaved(true);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'That did not save. Try again.');
+      if (bankSaved) onSaved(false);
     } finally {
       setSaving(false);
     }
   };
+
+  const usdUnavailable = !fx.rate && fx.currency !== 'USD';
+  const currencyOptions: { id: Cur; title: string; body: string; disabled: boolean }[] = [
+    {
+      id: 'TTD',
+      title: 'TT$ · Trinidad and Tobago dollars',
+      body: 'Paid in TTD, the same amount families pay minus fees. No conversion.',
+      disabled: false,
+    },
+    {
+      id: 'USD',
+      title: 'US$ · US dollars',
+      body: fx.rate
+        ? `Converted at the CBTT selling rate. Today: ${formatCbttRate(fx.rate)}. Each payment is locked at the rate on the day the family paid.`
+        : 'No CBTT exchange rate is available yet, so USD can’t be chosen right now. Try again later.',
+      disabled: usdUnavailable || (!fx.enabled && fx.currency !== 'USD'),
+    },
+  ];
 
   return (
     <Sheet
@@ -535,8 +780,56 @@ function PayoutAccountSheet({
     >
       <div className="flex flex-col gap-ds-4">
         <p className="m-0 text-[14px] leading-[20px] text-ink-muted">
-          Where we send your payouts. Payouts are paid in TTD by bank transfer.
+          {showCurrency
+            ? 'Where we send your payouts, and the currency we pay them in. Payouts are sent by bank transfer.'
+            : 'Where we send your payouts. Payouts are paid in TT$ (TTD) by bank transfer.'}
         </p>
+        {showCurrency ? (
+          <div className="flex flex-col gap-ds-2" role="radiogroup" aria-label="Payout currency">
+            <span className="text-[14px] font-extrabold text-ink">Paid in</span>
+            {currencyOptions.map((o) => {
+              const on = currency === o.id;
+              const locked = !!nextChangeAt && o.id !== fx.currency;
+              const disabled = o.disabled || locked || saving;
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={disabled}
+                  onClick={() => setCurrency(o.id)}
+                  className={cn(
+                    'ds-press flex w-full cursor-pointer flex-col gap-[2px] rounded-ds-btn bw-hair px-ds-3 py-ds-3 text-left font-body disabled:cursor-not-allowed disabled:opacity-60',
+                    on ? 'border-ink bg-surface-sunken' : 'border-border bg-surface-card'
+                  )}
+                >
+                  <span className="flex items-center justify-between gap-ds-2">
+                    <span className="text-[15px] font-extrabold text-ink">{o.title}</span>
+                    <Tag tone={on ? 'dark' : 'outline'}>{o.id}</Tag>
+                  </span>
+                  <span className="text-[13px] leading-[18px] text-ink-muted">{o.body}</span>
+                </button>
+              );
+            })}
+            {nextChangeAt ? (
+              <p className="m-0 text-[13px] leading-[18px] text-ink-muted">
+                You can change your payout currency once every 7 days. Next change from{' '}
+                {nextChangeAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: TZ })}.
+              </p>
+            ) : null}
+            {currency === 'USD' ? (
+              <p className="m-0 text-[13px] leading-[18px] text-ink-muted">
+                Families still pay in TT$. Make sure this account can receive US dollar transfers. A change applies to new
+                earnings only; money already earned is paid in the currency it was earned in.
+              </p>
+            ) : currencyChanged ? (
+              <p className="m-0 text-[13px] leading-[18px] text-ink-muted">
+                New earnings will be paid in TT$. US$ already earned is still paid in US$.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <label className="flex flex-col gap-ds-2">
           <span className="text-[14px] font-extrabold text-ink">Bank</span>
           <select

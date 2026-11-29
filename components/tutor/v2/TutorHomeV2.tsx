@@ -26,6 +26,7 @@ import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
 import { cn } from '@/lib/utils';
 import { classSubline, type ClassItem } from './classState';
+import { useTutorPayoutCurrency } from '@/lib/hooks/useTutorPayoutCurrency';
 
 type Action = { id: string; tone: 'danger' | 'warn' | 'info'; tag: string; title: string; detail: string; href: string; cta: string };
 type ClassRowData = ClassItem;
@@ -74,6 +75,8 @@ const ACTION_TAG: Record<Action['tone'], 'danger' | 'warning' | 'outline'> = {
 
 export default function TutorHomeV2() {
   const router = useRouter();
+  // Collected is what families paid (TT$). USD-paid tutors get a ≈ US$ hint at today's CBTT rate.
+  const { approxUsdLabel } = useTutorPayoutCurrency();
   // Plain fetch: tutor routes have no QueryClientProvider (useQuery crashed the page).
   const [data, setData] = useState<HomeData | null>(null);
   const [isLoading, setLoading] = useState(true);
@@ -201,7 +204,10 @@ export default function TutorHomeV2() {
             <SectionHeader title="This week" action="See report" onAction={() => router.push('/tutor/analytics')} />
             <Card>
               <dl className="m-0 flex flex-col">
-                <Kv label="Collected" value={money(data.week.collected)} />
+                <Kv
+                  label="Collected"
+                  value={approxUsdLabel(data.week.collected) ? `${money(data.week.collected)} · ${approxUsdLabel(data.week.collected)}` : money(data.week.collected)}
+                />
                 <Kv label="New students" value={String(data.week.newStudents)} />
                 <Kv label="Lessons taught" value={String(data.week.lessonsTaught)} last />
               </dl>
