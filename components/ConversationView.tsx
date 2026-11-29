@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  getMessages,
+  getMessagePage,
   sendMessage,
   markMessagesAsRead,
   subscribeToMessages,
@@ -40,6 +40,8 @@ export default function ConversationView({
   const [conversationStatus, setConversationStatus] = useState<Awaited<ReturnType<typeof getConversationWithStatus>>>(null);
   const [acceptDeclineLoading, setAcceptDeclineLoading] = useState(false);
   const [attachmentDraft, setAttachmentDraft] = useState<{ file?: File; voiceBlob?: Blob } | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
 
@@ -103,15 +105,35 @@ export default function ConversationView({
   }
 
   // Auto-scroll to bottom when messages change
+  // Only a new last message scrolls down (not loading older history).
+  const lastMessageId = messages[messages.length - 1]?.id;
   useEffect(() => {
     scrollToBottom();
-  }, [messages]);
+  }, [lastMessageId]);
+
+  async function loadOlder() {
+    const oldest = messages[0];
+    if (!oldest || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const page = await getMessagePage(conversationId, currentUserId, oldest);
+      setMessages((prev) => [...page.messages.filter((m) => !prev.some((x) => x.id === m.id)), ...prev]);
+      setHasMore(page.hasMore);
+    } catch (error) {
+      console.error('Error loading older messages:', error);
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
 
   async function loadMessages() {
     setLoading(true);
     try {
       console.log('🔄 Loading messages for conversation:', conversationId);
-      const data = await getMessages(conversationId, currentUserId);
+      // Latest 50 only; older pages load on request (get_messages, migration 294).
+      const page = await getMessagePage(conversationId, currentUserId);
+      const data = page.messages;
+      setHasMore(page.hasMore);
       console.log('📨 Loaded messages:', data.length);
       setMessages(data);
       
@@ -290,7 +312,20 @@ export default function ConversationView({
             <p className="text-sm text-gray-500 mt-2">Send a message to start the conversation!</p>
           </div>
         ) : (
-          messages.map((message) => (
+          <>
+          {hasMore && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => void loadOlder()}
+                disabled={loadingOlder}
+                className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                {loadingOlder ? 'Loading…' : 'Load older messages'}
+              </button>
+            </div>
+          )}
+          {messages.map((message) => (
             <div
               key={message.id}
               className={`flex ${message.is_own_message ? 'justify-end' : 'justify-start'}`}
@@ -322,7 +357,8 @@ export default function ConversationView({
                 </div>
               </div>
             </div>
-          ))
+          ))}
+          </>
         )}
         <div ref={messagesEndRef} />
       </div>
