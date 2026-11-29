@@ -30,6 +30,7 @@ import { DsIcon } from '@/components/ui/icons';
 import { Tag } from '@/components/ui/Tag';
 import { Segmented } from '@/components/ui/Segmented';
 import { ClassCover } from './ClassCover';
+import { PAUSED_LISTING_LINE } from '@/lib/classes/classBreak';
 import '@/components/ui/ds-tokens.css';
 
 export type ExploreTab = 'lessons' | 'tutors';
@@ -48,6 +49,8 @@ export interface ExploreLesson {
   coverImage?: string | null;
   /** Tailwind gradient pair, used when a class has no cover image. */
   color?: string;
+  /** Tutor break (Pause class): listed, but not taking new students. */
+  classBreak?: { closedToNewStudents: boolean; until: string | null } | null;
 }
 
 /** What a tutor card needs. A structural subset of the marketplace's Tutor. */
@@ -309,6 +312,11 @@ function LessonCard({
             {schedule ? <span> · {schedule}</span> : null}
           </p>
         </div>
+        {lesson.classBreak?.closedToNewStudents && !enrolled ? (
+          <div>
+            <Tag tone="outline">{PAUSED_LISTING_LINE}</Tag>
+          </div>
+        ) : null}
       </div>
     </Link>
   );

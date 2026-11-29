@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
 import { classCapacityDisplay } from '@/lib/utils/classCapacity';
 import type { ScheduleEntry } from '@/lib/utils/scheduleFormat';
+import { PAUSED_LISTING_LINE } from '@/lib/classes/classBreak';
 
 /** Everything the card renders. Filter-only fields live on the caller. */
 export type ClassCardData = {
@@ -50,6 +51,8 @@ export type ClassCardData = {
   venueArea?: string | null;
   activePromotion?: { id: string; kind: string; discount: number; student_cap: number | null; duration_days: number | null } | null;
   preorder?: { firstSession: string; releaseDate: string; shortClass: boolean } | null;
+  /** Tutor break (Pause class): listed, but not taking new students. */
+  classBreak?: { closedToNewStudents: boolean; until: string | null } | null;
 };
 
 function promoLabel(promo: { kind: string; discount: number; student_cap: number | null; duration_days: number | null; created_at?: string; used_count?: number }): string {
@@ -188,6 +191,11 @@ export default function ClassCard({
         </div>
 
         <div className="flex flex-wrap gap-1.5">
+          {l.classBreak?.closedToNewStudents && !enrolled && (
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-border bg-muted text-ink">
+              {PAUSED_LISTING_LINE}
+            </span>
+          )}
           {l.requireJoinRequests && !enrolled && (
             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-border bg-muted text-muted-foreground">
               Approval required
@@ -324,7 +332,7 @@ export default function ClassCard({
                   not open. The "Starts <date>" badge above
                   already tells a student the class is upcoming;
                   reserving is offered on the class page itself. */}
-              {full ? 'Join waitlist' : 'View class'}
+              {full && !l.classBreak?.closedToNewStudents ? 'Join waitlist' : 'View class'}
             </Link>
           )}
         </div>

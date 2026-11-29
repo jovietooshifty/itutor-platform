@@ -317,7 +317,7 @@ export function StudentClassDetailV2({ group, parentGate, onJoin }: StudentClass
             {group.subject ? <Tag tone="warning">{group.subject.toUpperCase()}</Tag> : null}
             {curriculum ? <Tag tone="outline">{curriculum}</Tag> : null}
             <Tag tone="outline">GROUP CLASS</Tag>
-            {cta.isFull ? <Tag tone="dark">FULL</Tag> : null}
+            {cta.kind === 'paused' ? <Tag tone="dark">PAUSED</Tag> : cta.isFull ? <Tag tone="dark">FULL</Tag> : null}
           </div>
           <h1 className="ds-page-title m-0 font-display font-extrabold text-ink">{group.name}</h1>
         </div>

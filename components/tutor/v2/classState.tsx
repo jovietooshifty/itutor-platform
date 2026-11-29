@@ -60,6 +60,10 @@ export function classSubline(c: ClassItem): string {
       break;
     default:
       parts = [c.schedule, seatText];
+      // Announced, not started: say so, or the Pause looks like it did nothing.
+      if (c.pause && !c.pause.active) {
+        parts.unshift(c.pause.start ? `Break from ${shortDate(c.pause.start)}` : 'Break booked');
+      }
   }
   if (c.visibility === 'private' && c.state !== 'draft') parts.push('Private');
   return parts.filter(Boolean).join(' · ');

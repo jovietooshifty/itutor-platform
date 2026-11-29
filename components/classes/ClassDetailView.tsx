@@ -160,6 +160,8 @@ export type GroupData = {
   } | null;
   /** The tutor takes cash at the venue. Never true for an online-only class. */
   accepts_cash?: boolean | null;
+  /** Tutor break (Pause class), from GET /api/groups/[groupId]. Null = none. */
+  class_break?: { state: 'none' | 'scheduled' | 'active'; from: string | null; until: string | null; closedToNewStudents: boolean } | null;
   /** Per seat type, from the server. Null when 242 is not applied. */
   seat_availability?: Array<{
     seat: 'online' | 'physical';

@@ -31,6 +31,7 @@ import { canTakeSeat, seatConfigFromRow } from '@/lib/services/seatOccupancy';
 import { formatOffersSeat, type SeatType } from '@/lib/utils/seatCapacity';
 import { findGroupEnrollmentConflict, conflictMessage } from '@/lib/services/scheduleConflict';
 import { resolveClassJoinGate } from '@/lib/server/classJoinRequests';
+import { classBreakRefusal } from '@/lib/server/classBreak';
 import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 
@@ -106,6 +107,10 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
     if (g.tutor_id === user.id) {
       return NextResponse.json({ error: 'You cannot enrol in your own class.' }, { status: 403 });
+    }
+    {
+      const paused = await classBreakRefusal(admin, groupId);
+      if (paused) return NextResponse.json(paused.body, { status: paused.status });
     }
 
     // Seat rules, the same two the card path applies.

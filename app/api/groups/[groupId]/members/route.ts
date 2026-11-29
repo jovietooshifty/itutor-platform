@@ -7,6 +7,7 @@ import {
   performGroupJoin,
   resolveClassJoinGate,
 } from '@/lib/server/classJoinRequests';
+import { classBreakRefusal } from '@/lib/server/classBreak';
 
 type Params = { params: Promise<{ groupId: string }> };
 function isSchemaMismatch(error: any): boolean {
@@ -108,6 +109,12 @@ export async function POST(_req: NextRequest, { params }: Params) {
     // Active/pending/invited membership — block duplicate
     if (existing && !['removed', 'banned', 'denied'].includes(existing.status)) {
       return NextResponse.json({ member: existing, already_exists: true });
+    }
+
+    // Paused class: not taking new students until the break ends.
+    {
+      const paused = await classBreakRefusal(service, groupId);
+      if (paused) return NextResponse.json(paused.body, { status: paused.status });
     }
 
     // Child schedule conflict — the student's own upcoming schedule (1:1 + group)

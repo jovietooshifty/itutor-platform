@@ -25,7 +25,8 @@ export type ClassCtaKind =
   | 'ask-parent'
   | 'secure-spot'
   | 'request'
-  | 'join';
+  | 'join'
+  | 'paused';
 
 export interface ClassCta {
   kind: ClassCtaKind;
@@ -54,12 +55,22 @@ export function classCta(group: GroupData, parentGate: ParentGate | null, now: n
   const awaitingParent = gated && Boolean(parentGate?.pending);
   const parentLabel = parentGate?.parentName ?? 'your parent';
 
+  // Tutor break: the class is listed but takes nobody new until it is back.
+  // After the facts about this student (enrolled, queued, mid-payment), before
+  // everything that would start a new join.
+  const paused = Boolean(group.class_break?.closedToNewStudents);
+  const backOn = group.class_break?.until
+    ? new Date(group.class_break.until).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'America/Port_of_Spain' })
+    : null;
+
   const [kind, label]: [ClassCtaKind, string] = group.enrolled
     ? ['open', 'Open class']
     : isPending
       ? ['pending', 'Request pending']
       : paymentPending
         ? ['complete-payment', 'Complete payment']
+        : paused
+          ? ['paused', 'Paused']
         : isFull
           ? ['waitlist', 'Join waitlist']
           : awaitingParent
@@ -85,6 +96,8 @@ export function classCta(group: GroupData, parentGate: ParentGate | null, now: n
           : holdExpiresAt
             ? 'Your seat is held until payment completes'
             : 'Your place is held until you pay your tutor'
+        : paused
+          ? `Paused, not taking new students${backOn ? ` · back ${backOn}` : ''}`
         : isFull
           ? 'Class full · join the waitlist'
           : awaitingParent
@@ -103,7 +116,7 @@ export function classCta(group: GroupData, parentGate: ParentGate | null, now: n
     kind,
     label,
     caption,
-    disabled: isPending || awaitingParent,
+    disabled: isPending || awaitingParent || (paused && !group.enrolled && !paymentPending),
     isFull,
     spotsLeft,
     price,

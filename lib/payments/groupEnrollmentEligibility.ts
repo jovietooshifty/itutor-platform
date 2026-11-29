@@ -16,6 +16,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { findGroupEnrollmentConflict, conflictMessage } from '@/lib/services/scheduleConflict';
 import { isEnrollableStatus, isPaidGroup } from '@/lib/payments/groupPricing';
+import { classBreakRefusal } from '@/lib/server/classBreak';
 import { canTakeSeat, seatConfigFromRow } from '@/lib/services/seatOccupancy';
 import { formatOffersSeat, type SeatType } from '@/lib/utils/seatCapacity';
 
@@ -96,6 +97,11 @@ export async function loadCheckoutContext(params: {
   if (!isEnrollableStatus(group)) {
     return { ok: false as const, status: 404, body: { error: 'Group is not available for enrollment' } };
   }
+
+  // Paused class (tutor break): no new students until it comes back. Covers
+  // student + parent subscribe, cash hold and credit-month checkouts.
+  const paused = await classBreakRefusal(admin, groupId);
+  if (paused) return { ok: false as const, status: paused.status, body: paused.body };
 
   // Step 3: Must be a MONTHLY group with a price
   if (!isPaidGroup(group)) {

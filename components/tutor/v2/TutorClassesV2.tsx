@@ -384,7 +384,13 @@ function ClassTile({ c, warning }: { c: ClassItem; warning?: ActivityWarning }) 
       <Link href={`/tutor/classes/${c.id}`} className="relative block no-underline" aria-label={c.name}>
         <ClassCover image={c.coverImage} subject={c.subject || c.name} className="h-32" />
         <span className="absolute right-ds-2 top-ds-2">
-          <Tag tone={tag.tone}>{tag.short}</Tag>
+          {c.state === 'paused' ? (
+            <Tag tone={tag.tone}>{c.pause?.end ? `Paused until ${shortDate(c.pause.end)}` : 'Paused'}</Tag>
+          ) : c.pause && !c.pause.active ? (
+            <Tag tone="warning">{c.pause.start ? `Break from ${shortDate(c.pause.start)}` : 'Break booked'}</Tag>
+          ) : (
+            <Tag tone={tag.tone}>{tag.short}</Tag>
+          )}
         </span>
       </Link>
 

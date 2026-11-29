@@ -42,6 +42,7 @@ import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
 import { formatAstTimeRange } from '@/lib/utils/scheduleFormat';
 import { formatLevelShort } from '@/lib/utils/formatLevel';
 import { calculateGrossAmountForProvider } from '@/lib/payments/grossUp';
+import { PAUSED_LISTING_LINE } from '@/lib/classes/classBreak';
 
 /** "Sat 7 Nov", in the class's own timezone (AST), per the system's date format. */
 export const formatAstDate = (d: Date, o: Intl.DateTimeFormatOptions) =>
@@ -504,12 +505,23 @@ function BrowseView({
     </Card>
   );
 
+  // Tutor break (Pause class): listed, but no new children until it is back.
+  const paused = Boolean(group.class_break?.closedToNewStudents);
+  const backOn = group.class_break?.until
+    ? new Date(group.class_break.until).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'America/Port_of_Spain' })
+    : null;
+
   const joinButton = (always: boolean) => (
     <>
-      <Button block={always ? 'always' : true} size="lg" onClick={onJoin}>
-        {full && !isPreorder ? 'Join the waitlist' : joinLabel}
+      <Button block={always ? 'always' : true} size="lg" onClick={onJoin} disabled={paused}>
+        {paused ? 'Paused' : full && !isPreorder ? 'Join the waitlist' : joinLabel}
       </Button>
-      {isPaid ? (
+      {paused ? (
+        <p className="pt-ds-2 text-center font-body text-[13px] text-ink-muted">
+          {PAUSED_LISTING_LINE}
+          {backOn ? `. It is back on ${backOn}.` : '.'}
+        </p>
+      ) : isPaid ? (
         <p className="pt-ds-2 text-center font-body text-[13px] text-ink-muted">
           {charge
             ? `You choose the child next, then pay ${money(charge.total)} by card. Nothing is charged before that.`
