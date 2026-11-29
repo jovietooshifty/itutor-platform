@@ -38,6 +38,12 @@ export type ClassCardData = {
   hasCompactSchedule: boolean;
   scheduleEntries: ScheduleEntry[];
   monthlyPrice: number;
+  /**
+   * A crash course's one-time fee (pricing_model 'ONE_TIME'). When above zero
+   * the card shows "TT$2,000 total · Pay once" instead of a monthly price, and
+   * monthlyPrice is ignored. See lib/classes/priceLabel.ts.
+   */
+  coursePrice?: number | null;
   seats: { taken: number; total: number | null };
   sessionLength: number | null;
   tutorRating: number | null;
@@ -274,7 +280,17 @@ export default function ClassCard({
 
         <div className="flex items-end justify-between pt-3 mt-auto border-t border-border">
           <div>
-            {l.monthlyPrice > 0 ? (
+            {(l.coursePrice ?? 0) > 0 ? (
+              // Crash course: one price for the whole course. No promotion —
+              // promotions discount monthly subscriptions only.
+              <div className="flex flex-col">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-lg font-bold text-ink">{fmtTTD(Number(l.coursePrice))}</span>
+                  <span className="text-xs text-muted-foreground">total</span>
+                </div>
+                <span className="text-xs font-semibold text-muted-foreground">Pay once</span>
+              </div>
+            ) : l.monthlyPrice > 0 ? (
               l.activePromotion ? (
                 <div>
                   <div className="flex items-center gap-1.5 flex-wrap">
