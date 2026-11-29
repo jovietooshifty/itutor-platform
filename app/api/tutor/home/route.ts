@@ -3,6 +3,7 @@ import { authenticateUser, requireTutor } from '@/lib/api/groupAuth';
 import { fail, ok } from '@/lib/api/http';
 import { getServiceClient } from '@/lib/supabase/server';
 import { loadTutorClasses } from '@/lib/tutor/classSummaries';
+import { computeTutorSetup } from '@/lib/tutor/setupChecklist';
 
 export const dynamic = 'force-dynamic';
 
@@ -275,11 +276,20 @@ export async function GET(_req: NextRequest) {
     const classes = summaries.slice(0, 4);
 
     // ── Setup checklist (m07 / m07b) ─────────────────────────────────────
-    const setup = {
-      photoAndBio: Boolean(profile?.avatar_url && (profile?.bio ?? '').trim()),
-      publishedClass: groups.some((g: any) => g.status === 'PUBLISHED'),
-      contactConfirmed: Boolean(user.email_confirmed_at),
-    };
+    // Computed from real rows on every load (lib/tutor/setupChecklist.ts), so
+    // a finished item never comes back. Only the not-done items are drawn.
+    const setup = await computeTutorSetup(db, user.id);
+
+    // 1:1 students count as students too: anyone with a 1:1 session booked
+    // with this tutor, past or upcoming, that wasn't cancelled.
+    const { data: oneToOneRows } = await db
+      .from('sessions')
+      .select('student_id')
+      .eq('tutor_id', user.id)
+      .neq('status', 'CANCELLED')
+      .limit(500);
+    const allStudents = new Set<string>(seated.map((e: any) => e.student_id));
+    for (const r of oneToOneRows ?? []) if ((r as any).student_id) allStudents.add((r as any).student_id);
 
     return ok({
       name: (profile?.display_name || profile?.full_name || '').trim().split(/\s+/)[0] || null,
@@ -295,7 +305,7 @@ export async function GET(_req: NextRequest) {
       },
       classes,
       totalClasses: groups.length,
-      totalStudents: new Set(seated.map((e: any) => e.student_id)).size,
+      totalStudents: allStudents.size,
       setup,
     });
   } catch (error: any) {

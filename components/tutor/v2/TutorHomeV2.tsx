@@ -3,10 +3,15 @@
 /**
  * TutorHomeV2 — the new tutor Home, from the Design canvas "iTutor Teacher UI".
  *
- * Three states, picked from real data:
- * - m07 "New teacher": the 3-step setup checklist is not finished.
- * - m07b "Profile done, no students": setup done, nobody enrolled yet.
- * - m06 "Home" (phone) / d01 (desktop): everything else.
+ * Two states, picked from real data:
+ * - m07 "New teacher": setup is not finished and nobody is enrolled yet.
+ * - m06 "Home" (phone) / d01 (desktop): everything else. While any setup
+ *   item is still open it shows a "Finish setting up" card listing ONLY the
+ *   open items; once every item is done the card is gone.
+ *
+ * The checklist is computed server-side from real rows on every load
+ * (lib/tutor/setupChecklist.ts), never from a stored flag, so a finished
+ * item never comes back after signing out and in.
  *
  * Phone order follows m06 (the first urgent item, the rest, Up next, This
  * week, Your classes). From lg up it is d01's two columns (Next session,
@@ -26,6 +31,7 @@ import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
 import { cn } from '@/lib/utils';
 import { classSubline, type ClassItem } from './classState';
+import type { TutorSetup, SetupItem } from '@/lib/tutor/setupChecklist';
 
 type Action = { id: string; tone: 'danger' | 'warn' | 'info'; tag: string; title: string; detail: string; href: string; cta: string };
 type ClassRowData = ClassItem;
@@ -39,7 +45,7 @@ type HomeData = {
   classes: ClassRowData[];
   totalClasses: number;
   totalStudents: number;
-  setup: { photoAndBio: boolean; publishedClass: boolean; contactConfirmed: boolean };
+  setup: TutorSetup;
 };
 
 const money = (n: number) => `TT$${n.toLocaleString('en-US', { maximumFractionDigits: n % 1 ? 2 : 0 })}`;
@@ -116,11 +122,14 @@ export default function TutorHomeV2() {
   }
 
   const name = data.name ?? 'there';
-  const stepsDone = [data.setup.photoAndBio, data.setup.publishedClass, data.setup.contactConfirmed].filter(Boolean).length;
-  const setupDone = stepsDone === 3;
+  const pending = data.setup.items.filter((i) => !i.done);
+  const setupDone = pending.length === 0;
 
-  if (!setupDone || data.totalStudents === 0) {
-    return <SetupHome data={data} name={name} stepsDone={stepsDone} setupDone={setupDone} />;
+  // A brand-new teacher (setup open, nobody enrolled — group or 1:1) gets the
+  // welcome screen. Everyone else gets the normal Home, with the open items
+  // (if any) in a card. A finished checklist is never drawn.
+  if (!setupDone && data.totalStudents === 0) {
+    return <SetupHome data={data} name={name} pending={pending} />;
   }
 
   const [urgent, ...rest] = data.actions;
@@ -197,6 +206,23 @@ export default function TutorHomeV2() {
 
         {/* Right column (d01) */}
         <div className="contents lg:flex lg:flex-col lg:gap-ds-5">
+          {!setupDone ? (
+            <div className="order-4 lg:order-none">
+              <SetupCard items={data.setup.items} />
+            </div>
+          ) : null}
+          {data.totalStudents === 0 ? (
+            <Card eyebrow="Your students" title="No students yet" body="Invite students you already teach, or share your class once it is live." className="order-4 lg:order-none">
+              <Button
+                variant="outline"
+                size="md"
+                className="self-start"
+                onClick={() => router.push(data.classes[0] ? `/tutor/classes/${data.classes[0].id}` : '/tutor/classes/new')}
+              >
+                Invite students
+              </Button>
+            </Card>
+          ) : null}
           <section className="order-4 flex flex-col gap-ds-2 lg:order-none">
             <SectionHeader title="This week" action="See report" onAction={() => router.push('/tutor/analytics')} />
             <Card>
@@ -345,85 +371,77 @@ function Avatar({ label }: { label: string }) {
   );
 }
 
-/** m07 (setup unfinished) and m07b (set up, no students yet). */
-function SetupHome({ data, name, stepsDone, setupDone }: { data: HomeData; name: string; stepsDone: number; setupDone: boolean }) {
+/** One open setup item, linking to the page that completes it. */
+function SetupRow({ item, index }: { item: SetupItem; index: number }) {
+  return (
+    <li>
+      <Link href={item.href} className="ds-press flex items-center gap-ds-3 py-ds-2 text-ink no-underline">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-ds-sm bg-surface-sunken font-display text-[14px] font-extrabold text-ink">
+          {index + 1}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-bold leading-5">{item.title}</span>
+          <span className="block text-[13px] leading-[18px] text-ink-muted">{item.detail}</span>
+        </span>
+        <Tag tone="warning">To do</Tag>
+      </Link>
+    </li>
+  );
+}
+
+/**
+ * "Finish setting up": progress over every item, but only the OPEN items are
+ * listed. The caller does not draw it at all once everything is done.
+ */
+function SetupCard({ items }: { items: SetupItem[] }) {
+  const pending = items.filter((i) => !i.done);
+  const done = items.length - pending.length;
+  return (
+    <Card eyebrow="Finish setting up">
+      <div className="flex flex-col gap-ds-2 pt-ds-2">
+        <QuestProgress variant="meter" total={items.length} done={done} />
+        <div className="text-[13px] text-ink-muted">
+          {done} of {items.length} done
+        </div>
+        <ol className="m-0 flex list-none flex-col p-0">
+          {pending.map((s, i) => (
+            <SetupRow key={s.id} item={s} index={i} />
+          ))}
+        </ol>
+      </div>
+    </Card>
+  );
+}
+
+/** m07: setup unfinished and no students yet. Lists only what is left. */
+function SetupHome({ data, name, pending }: { data: HomeData; name: string; pending: SetupItem[] }) {
   const router = useRouter();
-  const left = 3 - stepsDone;
-  const steps = [
-    { done: data.setup.photoAndBio, title: 'Add a photo and bio', detail: 'Needed to publish a class', href: '/tutor/profile' },
-    { done: data.setup.publishedClass, title: 'Create a group class', detail: 'Add a schedule and price', href: '/tutor/classes/new' },
-    { done: data.setup.contactConfirmed, title: 'Confirm your contact details', detail: 'Email', href: '/tutor/settings' },
-  ];
+  const left = pending.length;
   // Invitations are sent from a class page; with no class yet, the first
   // step is making one.
   const inviteHref = data.classes[0] ? `/tutor/classes/${data.classes[0].id}` : '/tutor/classes/new';
+  const countWord = ['No', 'One', 'Two', 'Three', 'Four'][left] ?? String(left);
 
   return (
     <div className="flex flex-col gap-ds-4 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-ds-5">
       <div className="flex flex-col gap-ds-4">
         <div>
-          <h1 className="ds-page-title m-0 font-display font-extrabold text-ink">
-            {setupDone ? `You’re ready, ${name}` : `Welcome, ${name}`}
-          </h1>
+          <h1 className="ds-page-title m-0 font-display font-extrabold text-ink">Welcome, {name}</h1>
           <p className="m-0 mt-ds-1 text-[15px] leading-[22px] text-ink-muted">
-            {setupDone
-              ? 'Your profile is complete. Now bring in your first students.'
-              : `${left === 1 ? 'One thing' : `${left === 2 ? 'Two' : 'Three'} things`} left before families can find you.`}
+            {countWord} {left === 1 ? 'thing' : 'things'} left to set up.
           </p>
         </div>
 
-        <Card eyebrow="Finish setting up">
-          <div className="flex flex-col gap-ds-2 pt-ds-2">
-            <QuestProgress variant="meter" total={3} done={stepsDone} />
-            <div className="text-[13px] text-ink-muted">
-              {stepsDone} of 3 done
-            </div>
-            <ol className="m-0 flex list-none flex-col p-0">
-              {steps.map((s, i) => (
-                <li key={s.title}>
-                  <Link href={s.href} className="ds-press flex items-center gap-ds-3 py-ds-2 text-ink no-underline">
-                    <span
-                      className={cn(
-                        'flex h-8 w-8 shrink-0 items-center justify-center rounded-ds-sm font-display text-[14px] font-extrabold',
-                        s.done ? 'bg-brand text-ink' : 'bg-surface-sunken text-ink'
-                      )}
-                    >
-                      {i + 1}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-bold leading-5">{s.title}</span>
-                      <span className="block text-[13px] leading-[18px] text-ink-muted">{s.detail}</span>
-                    </span>
-                    <Tag tone={s.done ? 'brand' : 'warning'}>{s.done ? 'Done' : 'To do'}</Tag>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </Card>
+        <SetupCard items={data.setup.items} />
 
-        {setupDone ? (
-          <Button variant="primary" size="lg" block onClick={() => router.push(inviteHref)}>
-            Invite students
+        {pending[0] ? (
+          <Button variant="primary" size="lg" block onClick={() => router.push(pending[0].href)}>
+            {pending[0].title}
           </Button>
-        ) : (
-          <Button
-            variant="primary"
-            size="lg"
-            block
-            onClick={() => router.push(data.setup.publishedClass ? steps.find((s) => !s.done)!.href : '/tutor/classes/new')}
-          >
-            {data.setup.publishedClass ? steps.find((s) => !s.done)!.title : 'Create a class'}
-          </Button>
-        )}
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-ds-4">
-        <Card eyebrow="Optional" title="Offer one-on-one lessons" body="Families can book once you add your available times.">
-          <Button variant="outline" size="md" className="self-start" onClick={() => router.push('/tutor/availability')}>
-            Set up 1:1
-          </Button>
-        </Card>
         <Card eyebrow="Your students" title="No students yet" body="Invite students you already teach, or share your class once it is live.">
           <Button variant="outline" size="md" className="self-start" onClick={() => router.push(inviteHref)}>
             Invite students

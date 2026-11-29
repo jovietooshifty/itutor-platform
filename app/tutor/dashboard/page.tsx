@@ -67,6 +67,16 @@ function TutorDashboardPage() {
 function DashboardContent() {
   const { profile, loading } = useProfile();
   const completion = useTutorCompletion(profile);
+  const [serverSetup, setServerSetup] = useState<Record<string, boolean> | null>(null);
+  useEffect(() => {
+    if (!profile?.id) return;
+    let cancelled = false;
+    fetch('/api/tutor/setup', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (!cancelled && j?.success) setServerSetup(j.data.done); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [profile?.id]);
   const router = useRouter();
   const [stats, setStats] = useState<DashboardStats>({ activeStudents: 0, upcomingSessions: 0, monthEarnings: 0 });
   const [upcoming, setUpcoming] = useState<UpcomingSession[]>([]);
@@ -221,7 +231,12 @@ function DashboardContent() {
     }
   }
 
-  const listed = completion.listed;
+  // Real data, two ways to count as set up: the 1:1 listing (photo, bio,
+  // times, rate), or the server checklist's profile + (1:1 done or turned
+  // off, or a published class) — so a group-only teacher who has finished
+  // is not told to "finish setting up" forever.
+  const setupDone = Boolean(serverSetup && serverSetup.profile && (serverSetup.oneOnOne || serverSetup.class));
+  const listed = completion.listed || setupDone;
   const firstName = (profile?.display_name || profile?.full_name || 'there').split(' ')[0];
 
   return (
