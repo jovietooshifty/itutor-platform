@@ -64,6 +64,7 @@ import {
 } from '@/lib/services/notificationService';
 import type { ConversationWithParticipant, Message } from '@/lib/types/notifications';
 import { getDisplayName } from '@/lib/utils/displayName';
+import { onLiveMessage } from '@/lib/messaging/live';
 import { getRelativeTime } from '@/lib/utils/calendar';
 import {
   attachmentKindOf,
@@ -312,6 +313,42 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
       void openThread(conversations[0].id);
     }
   }, [wide, openId, initialConversationId, loading, conversations, openThread]);
+
+  // Live inbox: new messages arrive on this user's own channel
+  // (lib/messaging/live) and update the list from the payload — preview, time,
+  // unread, order. Only a conversation the list has never seen refetches.
+  const openIdRef = useRef<string | null>(null);
+  openIdRef.current = openId;
+  const convsRef = useRef<Conv[]>([]);
+  convsRef.current = conversations;
+  useEffect(() => {
+    if (!me) return;
+    return onLiveMessage(me, (e) => {
+      if (e.audience !== 'participant') return;
+      const cid = e.message.conversation_id;
+      if (!convsRef.current.some((c) => c.id === cid)) {
+        void getConversations(me)
+          .then(setConversations)
+          .catch(() => {});
+        return;
+      }
+      setConversations((prev) => {
+        const next = prev.map((c) =>
+          c.id === cid
+            ? {
+                ...c,
+                last_message_at: e.conversation.last_message_at,
+                last_message_preview: e.conversation.last_message_preview ?? c.last_message_preview,
+                status: e.conversation.status ?? c.status,
+                initiated_by_id: e.conversation.initiated_by_id ?? c.initiated_by_id,
+                unread_count: openIdRef.current === cid ? 0 : c.unread_count + 1,
+              }
+            : c
+        );
+        return [...next].sort((a, b) => (b.last_message_at ?? '').localeCompare(a.last_message_at ?? ''));
+      });
+    });
+  }, [me]);
 
   // Realtime: new rows in the open thread.
   useEffect(() => {
