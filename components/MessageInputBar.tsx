@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { FaceSmileIcon, PaperClipIcon, MicrophoneIcon, TrashIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
 import { PauseIcon, PlayIcon } from '@heroicons/react/24/solid';
+import { MESSAGE_ATTACHMENT_ACCEPT } from '@/lib/utils/messageAttachments';
 
 const EMOJIS = ['😀','😊','👍','❤️','😂','🎉','🔥','✨','🙏','👋','😅','🤔','😍','🥳','💯','📎','🎤','📷','✅','❌'];
 const WAVEFORM_BARS = 24;
@@ -270,7 +271,7 @@ export default function MessageInputBar({
               {/* Attach file */}
               {onFileSelect && (
                 <>
-                  <input ref={fileInputRef} type="file" className="hidden" accept="image/*,.pdf,.doc,.docx,.txt" onChange={handleFileChange} />
+                  <input ref={fileInputRef} type="file" className="hidden" accept={MESSAGE_ATTACHMENT_ACCEPT} onChange={handleFileChange} />
                   <button type="button" onClick={() => fileInputRef.current?.click()} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-200 hover:text-gray-700" aria-label="Attach file">
                     <PaperClipIcon className="w-5 h-5" />
                   </button>
