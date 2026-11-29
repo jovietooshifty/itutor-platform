@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase/client';
-import type { 
+import { notifyConversationRead, onLiveMessage } from '@/lib/messaging/live';
+import type {
   Notification, 
   Message, 
   Conversation,
@@ -439,6 +440,7 @@ export async function sendMessage(
     .update(updates)
     .eq('id', conversationId);
 
+  emitLocalSent(data as Message);
   return data as Message;
 }
 
@@ -460,6 +462,7 @@ export async function markMessagesAsRead(
     console.error('Error marking messages as read:', error);
     // Don't throw, this is not critical
   }
+  notifyConversationRead(conversationId);
 }
 
 /**
@@ -468,22 +471,45 @@ export async function markMessagesAsRead(
 export function subscribeToMessages(
   conversationId: string,
   callback: (message: Message) => void
-) {
-  return supabase
-    .channel(`messages:${conversationId}`)
-    .on(
-      'postgres_changes',
-      {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'messages',
-        filter: `conversation_id=eq.${conversationId}`
-      },
-      (payload) => {
-        callback(payload.new as Message);
-      }
-    )
-    .subscribe();
+): { unsubscribe: () => void } {
+  // Messages from the other side arrive on the viewer's own private channel
+  // (lib/messaging/live, migration 291), filtered to this conversation. The
+  // viewer's own sends in this tab are echoed locally by sendMessage, so a
+  // screen that relies on this subscription still shows what it just sent.
+  let stopLive: (() => void) | null = null;
+  let cancelled = false;
+  const stopLocal = onLocalSent(conversationId, callback);
+  void supabase.auth.getSession().then(({ data }) => {
+    const uid = data.session?.user?.id;
+    if (cancelled || !uid) return;
+    stopLive = onLiveMessage(uid, (e) => {
+      if (e.message.conversation_id === conversationId) callback(e.message);
+    });
+  });
+  return {
+    unsubscribe: () => {
+      cancelled = true;
+      stopLocal();
+      stopLive?.();
+    },
+  };
+}
+
+type SentListener = { conversationId: string; cb: (message: Message) => void };
+const sentListeners = new Set<SentListener>();
+
+function onLocalSent(conversationId: string, cb: (message: Message) => void): () => void {
+  const entry = { conversationId, cb };
+  sentListeners.add(entry);
+  return () => {
+    sentListeners.delete(entry);
+  };
+}
+
+function emitLocalSent(message: Message) {
+  sentListeners.forEach((l) => {
+    if (l.conversationId === message.conversation_id) l.cb(message);
+  });
 }
 
 // ==================== UTILITIES ====================
