@@ -116,7 +116,8 @@ export async function DELETE() {
       await supabaseAdmin.from('user_subjects').delete().eq('user_id', user.id);
       await supabaseAdmin.from('notifications').delete().eq('user_id', user.id);
       await supabaseAdmin.from('messages').delete().eq('sender_id', user.id);
-      await supabaseAdmin.from('messages').delete().eq('receiver_id', user.id);
+      // messages has no receiver_id; the user's conversations (and every message
+      // in them) go with the profile via ON DELETE CASCADE.
       await supabaseAdmin.from('parent_child_links').delete().eq('parent_id', user.id);
       await supabaseAdmin.from('parent_child_links').delete().eq('child_id', user.id);
       // ── Tutor-specific data ──────────────────────────────────────────────────

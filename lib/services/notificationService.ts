@@ -117,36 +117,22 @@ export function subscribeToNotifications(
  * Get or create a conversation between two users
  */
 export async function getOrCreateConversation(
-  userId1: string,
-  userId2: string
+  _currentUserId: string,
+  otherUserId: string,
+  groupContextId?: string | null
 ): Promise<string> {
-  // Try to find existing conversation
-  const { data: existing, error: findError } = await supabase
-    .from('conversations')
-    .select('id')
-    .or(`and(participant_1_id.eq.${userId1},participant_2_id.eq.${userId2}),and(participant_1_id.eq.${userId2},participant_2_id.eq.${userId1})`)
-    .single();
-
-  if (existing) {
-    return existing.id;
+  // get_or_create_conversation (migration 292) acts as the signed-in user,
+  // reuses a thread in either participant order, and refuses pairs the
+  // messaging rules do not allow. The first argument is kept for callers.
+  const { data, error } = await supabase.rpc('get_or_create_conversation', {
+    p_other_id: otherUserId,
+    p_group_context_id: groupContextId ?? null,
+  });
+  if (error || !data) {
+    console.error('Error opening conversation:', error);
+    throw new Error(error?.message || 'This conversation could not be opened.');
   }
-
-  // Create new conversation
-  const { data: newConv, error: createError } = await supabase
-    .from('conversations')
-    .insert({
-      participant_1_id: userId1,
-      participant_2_id: userId2
-    })
-    .select('id')
-    .single();
-
-  if (createError) {
-    console.error('Error creating conversation:', createError);
-    throw createError;
-  }
-
-  return newConv.id;
+  return data as string;
 }
 
 export interface ConversationWithStatus extends Conversation {
@@ -236,14 +222,8 @@ export async function canSendMessageInConversation(
     (conv.participant_1_role ?? '').toLowerCase() === 'student' &&
     (conv.participant_2_role ?? '').toLowerCase() === 'student';
   if (!isStudentStudent) return { allowed: true };
-  const { count } = await supabase
-    .from('messages')
-    .select('*', { count: 'exact', head: true })
-    .eq('conversation_id', conversationId);
-  const messageCount = count ?? 0;
-  if (messageCount === 0) {
-    return { allowed: true };
-  }
+  // PENDING is only ever set by the first message (send_message), so no count
+  // is needed. This is a UI hint; send_message enforces the same rule.
   const initiatedBy = conv.initiated_by_id;
   if (initiatedBy === senderId) {
     return { allowed: false, reason: 'Waiting for them to accept your message request.' };
@@ -372,76 +352,40 @@ export type SendMessageOptions = {
 };
 
 /**
- * Send a message. For student-student, first message becomes a request (conversation set to PENDING).
+ * Send a message through send_message (migration 292): one database call that
+ * checks the sender may post here (participant, request rules, not a parent
+ * reading a child's thread), validates the attachment, applies the rate limit,
+ * saves the row, updates the preview and delivers it live — or does nothing.
+ * `senderId` is kept for callers; the database uses the signed-in user.
  */
 export async function sendMessage(
   conversationId: string,
-  senderId: string,
+  _senderId: string,
   content: string,
   options?: SendMessageOptions
 ): Promise<Message> {
-  const canSend = await canSendMessageInConversation(conversationId, senderId);
-  if (!canSend.allowed) {
-    throw new Error(canSend.reason ?? 'You cannot send a message in this conversation.');
-  }
-
   const text = content.trim();
-  const hasAttachment = options?.attachmentPath?.trim();
-  if (!text && !hasAttachment) {
+  const path = options?.attachmentPath?.trim() || null;
+  if (!text && !path) {
     throw new Error('Message must have text or an attachment.');
   }
 
-  const { data, error } = await supabase
-    .from('messages')
-    .insert({
-      conversation_id: conversationId,
-      sender_id: senderId,
-      content: text || null,
-      attachment_path: options?.attachmentPath ?? null,
-      attachment_type: options?.attachmentType ?? null,
-      attachment_name: options?.attachmentName ?? null,
-      attachment_mime: options?.attachmentMime ?? null,
-      attachment_size: options?.attachmentSize ?? null,
-    })
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc('send_message', {
+    p_conversation_id: conversationId,
+    p_content: text || null,
+    p_attachment_path: path,
+    p_attachment_type: path ? options?.attachmentType ?? null : null,
+    p_attachment_name: path ? options?.attachmentName ?? null : null,
+  });
 
-  if (error) {
+  if (error || !data) {
     console.error('Error sending message:', error);
-    throw error;
+    throw new Error(error?.message || 'That did not send. Try again.');
   }
 
-  const preview = (text || (hasAttachment ? (options?.attachmentType === 'voice' ? '🎤 Voice note' : '📎 Attachment') : '')).substring(0, 100);
-  const now = new Date().toISOString();
-
-  const { count } = await supabase
-    .from('messages')
-    .select('*', { count: 'exact', head: true })
-    .eq('conversation_id', conversationId);
-  const messageCount = count ?? 0;
-
-  const conv = await getConversationWithStatus(conversationId);
-  const isStudentStudent =
-    conv &&
-    (conv.participant_1_role ?? '').toLowerCase() === 'student' &&
-    (conv.participant_2_role ?? '').toLowerCase() === 'student';
-
-  const updates: Record<string, unknown> = {
-    last_message_at: now,
-    last_message_preview: preview,
-  };
-  if (messageCount === 1 && isStudentStudent && conv && (conv.status ?? null) === null) {
-    updates.status = 'PENDING';
-    updates.initiated_by_id = senderId;
-  }
-
-  await supabase
-    .from('conversations')
-    .update(updates)
-    .eq('id', conversationId);
-
-  emitLocalSent(data as Message);
-  return data as Message;
+  const row = (Array.isArray(data) ? data[0] : data) as Message;
+  emitLocalSent(row);
+  return row;
 }
 
 /**
