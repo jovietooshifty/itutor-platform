@@ -362,9 +362,12 @@ export async function getMessages(
 }
 
 export type SendMessageOptions = {
-  attachmentUrl?: string | null;
+  /** Path returned by uploadMessageAttachment (private bucket, migration 290). */
+  attachmentPath?: string | null;
   attachmentType?: 'image' | 'file' | 'voice' | null;
   attachmentName?: string | null;
+  attachmentMime?: string | null;
+  attachmentSize?: number | null;
 };
 
 /**
@@ -382,7 +385,7 @@ export async function sendMessage(
   }
 
   const text = content.trim();
-  const hasAttachment = options?.attachmentUrl?.trim();
+  const hasAttachment = options?.attachmentPath?.trim();
   if (!text && !hasAttachment) {
     throw new Error('Message must have text or an attachment.');
   }
@@ -393,9 +396,11 @@ export async function sendMessage(
       conversation_id: conversationId,
       sender_id: senderId,
       content: text || null,
-      attachment_url: options?.attachmentUrl ?? null,
+      attachment_path: options?.attachmentPath ?? null,
       attachment_type: options?.attachmentType ?? null,
       attachment_name: options?.attachmentName ?? null,
+      attachment_mime: options?.attachmentMime ?? null,
+      attachment_size: options?.attachmentSize ?? null,
     })
     .select()
     .single();

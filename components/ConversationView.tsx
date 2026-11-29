@@ -160,19 +160,19 @@ export default function ConversationView({
       if (hasFile) {
         const f = attachmentDraft!.file!;
         const isImage = f.type.startsWith('image/');
-        const { url, name } = await uploadMessageAttachment(currentUserId, f, isImage ? 'image' : 'file', f.name);
+        const { path: url, name } = await uploadMessageAttachment(currentUserId, f, isImage ? 'image' : 'file', f.name);
         attachmentUrl = url;
         attachmentType = isImage ? 'image' : 'file';
         attachmentName = name;
       } else if (hasVoice) {
-        const { url, name } = await uploadMessageAttachment(currentUserId, attachmentDraft!.voiceBlob!, 'voice');
+        const { path: url, name } = await uploadMessageAttachment(currentUserId, attachmentDraft!.voiceBlob!, 'voice');
         attachmentUrl = url;
         attachmentType = 'voice';
         attachmentName = name;
       }
 
       await sendMessage(conversationId, currentUserId, newMessage.trim() || '', {
-        attachmentUrl: attachmentUrl || undefined,
+        attachmentPath: attachmentUrl || undefined,
         attachmentType: attachmentType || undefined,
         attachmentName: attachmentName || undefined,
       });
@@ -191,9 +191,9 @@ export default function ConversationView({
     if (sending) return;
     setSending(true);
     try {
-      const { url, name } = await uploadMessageAttachment(currentUserId, blob, 'voice');
+      const { path: url, name } = await uploadMessageAttachment(currentUserId, blob, 'voice');
       await sendMessage(conversationId, currentUserId, '', {
-        attachmentUrl: url,
+        attachmentPath: url,
         attachmentType: 'voice',
         attachmentName: name,
       });

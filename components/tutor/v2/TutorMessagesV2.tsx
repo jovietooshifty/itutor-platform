@@ -65,7 +65,13 @@ import {
 import type { ConversationWithParticipant, Message } from '@/lib/types/notifications';
 import { getDisplayName } from '@/lib/utils/displayName';
 import { getRelativeTime } from '@/lib/utils/calendar';
-import { uploadMessageAttachment } from '@/lib/utils/messageAttachments';
+import {
+  attachmentKindOf,
+  attachmentProblem,
+  MESSAGE_ATTACHMENT_ACCEPT,
+  uploadMessageAttachment,
+} from '@/lib/utils/messageAttachments';
+import MessageAttachment from '@/components/messaging/MessageAttachment';
 import { useWide } from '@/components/parent/v2/useWide';
 import type { MessageContext, MessagePerson } from '@/lib/tutor/messageContext';
 import TutorV2Shell from './TutorV2Shell';
@@ -179,32 +185,6 @@ function CenterNote({ icon, title, body, action }: { icon?: ReactNode; title: st
   );
 }
 
-function Attachment({ m }: { m: Message }) {
-  const url = safeUrl(m.attachment_url);
-  if (!url) return null;
-  if (m.attachment_type === 'image') {
-    return (
-      <a href={url} target="_blank" rel="noreferrer" className="block">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt={m.attachment_name ?? 'Image'} className="max-h-60 max-w-full rounded-ds-sm object-cover" />
-      </a>
-    );
-  }
-  if (m.attachment_type === 'voice') {
-    return <audio controls preload="none" src={url} className="h-10 w-[240px] max-w-full" />;
-  }
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noreferrer"
-      className="flex min-w-0 items-center gap-ds-2 font-extrabold text-ink underline underline-offset-2"
-    >
-      <Paperclip size={16} weight="bold" aria-hidden className="shrink-0" />
-      <span className="min-w-0 [overflow-wrap:anywhere]">{m.attachment_name || 'Attachment'}</span>
-    </a>
-  );
-}
 
 function fmtSecs(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -388,13 +368,19 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     try {
       let opts: Parameters<typeof sendMessage>[3];
       if (attachment) {
-        const { url, name } = await uploadMessageAttachment(
+        const up = await uploadMessageAttachment(
           me,
           attachment.blob,
           attachment.kind,
           attachment.blob instanceof File ? attachment.blob.name : undefined
         );
-        opts = { attachmentUrl: url, attachmentType: attachment.kind, attachmentName: name };
+        opts = {
+          attachmentPath: up.path,
+          attachmentType: attachment.kind,
+          attachmentName: up.name,
+          attachmentMime: up.mime,
+          attachmentSize: up.size,
+        };
       }
       const row = await sendMessage(id, me, text, opts);
       setMessages((prev) => (prev.some((x) => x.id === row.id) ? prev : [...prev, row]));
@@ -420,7 +406,12 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   const send = () => {
     const text = draft.trim();
     if (!text && !file) return;
-    void deliver(text, file ? { blob: file, kind: file.type.startsWith('image/') ? 'image' : 'file' } : undefined);
+    const kind = file ? attachmentKindOf(file) : null;
+    if (file && (!kind || kind === 'voice')) {
+      setSendError('You can send photos, PDFs and voice notes only.');
+      return;
+    }
+    void deliver(text, file && kind ? { blob: file, kind } : undefined);
   };
 
   const startRecording = async () => {
@@ -701,7 +692,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
                       mine ? 'rounded-br-ds-sm bg-brand' : 'rounded-bl-ds-sm bw-hair border-border bg-surface-card'
                     )}
                   >
-                    <Attachment m={m} />
+                    <MessageAttachment m={m} />
                     {m.content ? (
                       <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.content}</p>
                     ) : null}
@@ -783,11 +774,20 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
           ref={fileInput}
           type="file"
           className="hidden"
-          accept="image/*,.pdf,.doc,.docx,.txt"
+          accept={MESSAGE_ATTACHMENT_ACCEPT}
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) setFile(f);
             e.target.value = '';
+            if (!f) return;
+            // Images are shrunk before upload, so only a non-image is held to
+            // the 10 MB cap here; the bucket and send_message check again.
+            const problem = f.type.startsWith('image/') ? (attachmentKindOf(f) ? null : attachmentProblem(f)) : attachmentProblem(f);
+            if (problem) {
+              setSendError(problem);
+              return;
+            }
+            setSendError(null);
+            setFile(f);
           }}
         />
         <button
