@@ -120,6 +120,12 @@ type GroupLesson = {
    */
   tutorRating: number | null;
   tutorReviews: number;
+  /**
+   * The class's OWN rating (group_reviews, the 3-category class ratings), from
+   * /api/groups/ratings. The new-UI card shows this; null with no ratings.
+   */
+  classRating: number | null;
+  classReviews: number;
   tags: string[];
   color: string;
   description?: string | null;
@@ -663,7 +669,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
 
       // Fetch tutor names, tutor ratings, enrollment status, server-side member
       // counts and the marketplace ranking in parallel
-      const [{ data: tutorProfiles }, { data: tutorRatingRows }, { data: memberRows }, { data: subEnrollments }, countsRes, { data: rankRows }] = await Promise.all([
+      const [{ data: tutorProfiles }, { data: tutorRatingRows }, { data: memberRows }, { data: subEnrollments }, countsRes, { data: rankRows }, classRatingsRes] = await Promise.all([
         tutorIds.length
           ? supabase.from('profiles').select('id, full_name, display_name, avatar_url, is_dev_account').in('id', tutorIds)
           : Promise.resolve({ data: [] as any[] }),
@@ -690,7 +696,12 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           .from('group_marketplace_rankings')
           .select('group_id, pin_rank, tutor_pin_rank, ranking_score')
           .in('group_id', groupIds),
+        // Each class's own rating for the card. A failure only drops the stars.
+        fetch(`/api/groups/ratings?ids=${groupIds.join(',')}`, { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : { ratings: {} }))
+          .catch(() => ({ ratings: {} })),
       ]);
+      const classRatings: Record<string, { average: number; count: number }> = classRatingsRes?.ratings ?? {};
 
       // Remove groups owned by dev-account tutors — but dev-account viewers
       // (test/QA students) still see them, mirroring the viewer is_dev_account
@@ -809,6 +820,8 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
             const tally = ratingTally.get(g.tutor_id);
             return { tutorRating: tally ? tally.sum / tally.n : null, tutorReviews: tally?.n ?? 0 };
           })(),
+          classRating: classRatings[g.id]?.average ?? null,
+          classReviews: classRatings[g.id]?.count ?? 0,
           tags: [],
           color,
           description: g.description ?? null,

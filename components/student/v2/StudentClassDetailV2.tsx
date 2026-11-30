@@ -43,6 +43,7 @@ import { ClassCover } from '@/components/parent/v2/ClassCover';
 import { preorderFor, type GroupData, type ParentGate, type SessionRow } from '@/components/classes/ClassDetailView';
 import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
 import { classCta, type ClassCta } from '@/lib/classes/classCta';
+import MessageTutorButton from '@/components/messages/MessageTutorButton';
 import { formatLevel } from '@/lib/utils/formatLevel';
 
 const TZ = 'America/Port_of_Spain';
@@ -328,6 +329,10 @@ export function StudentClassDetailV2({ group, parentGate, onJoin }: StudentClass
             </span>
             <CaretRight size={20} weight="bold" className="shrink-0 text-ink" aria-hidden />
           </Link>
+        ) : null}
+        {/* Ask before joining (owner, 30 Nov 2026). */}
+        {group.tutor ? (
+          <MessageTutorButton tutorId={group.tutor.id} tutorName={tutorName} audience="student" />
         ) : null}
 
         <div className="lg:hidden">{basics}</div>

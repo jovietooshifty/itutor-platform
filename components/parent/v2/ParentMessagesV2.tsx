@@ -13,13 +13,12 @@
  * the list (QA 10 Nov: the thread had no way back). From lg up the list and the
  * thread sit side by side and only the Settings link is needed.
  *
- * WHO A PARENT CAN MESSAGE. Only tutors who teach one of their children
- * (/api/parent/tutors — "a parent cannot open a thread with an arbitrary
- * tutor"). Row-level security on `conversations` would let any account open a
- * conversation with anyone; the relationship rule is the product's, enforced
- * here and on the tutor profile, which no longer offers "Message" to a tutor
- * with no relationship. A deep link (?tutor=) to such a tutor says why rather
- * than leaving "Pick a tutor" on screen.
+ * WHO A PARENT CAN MESSAGE. Any tutor (owner, 30 Nov 2026), so a parent can
+ * ask before a child is taught. The list is the tutors who teach one of their
+ * children, then every other tutor they already have a conversation with
+ * (/api/parent/tutors `tutors` + `contacts`). A deep link (?tutor=) from a
+ * tutor profile or class page is passed to that API so a first conversation
+ * opens too. Only an id that is not a tutor shows "can't message".
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -94,15 +93,24 @@ export default function ParentMessagesV2() {
   const [unreachable, setUnreachable] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
+  // Read once, before the effect below: the API needs it to include a tutor
+  // this parent has never messaged.
+  const deepLinkTutor = searchParams.get('tutor');
+
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch('/api/parent/tutors', { cache: 'no-store' });
-        if (res.ok) setTutors((await res.json()).tutors ?? []);
+        const qs = deepLinkTutor ? `?tutor=${encodeURIComponent(deepLinkTutor)}` : '';
+        const res = await fetch(`/api/parent/tutors${qs}`, { cache: 'no-store' });
+        if (res.ok) {
+          const j = await res.json();
+          setTutors([...(j.tutors ?? []), ...(j.contacts ?? [])]);
+        }
       } finally {
         setLoading(false);
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- first load only
   }, []);
 
   const openThread = useCallback(
@@ -130,7 +138,6 @@ export default function ParentMessagesV2() {
 
   // ?tutor=<id> opens that thread directly ("Message tutor" on a profile, or
   // the link under a child's read-only thread).
-  const deepLinkTutor = searchParams.get('tutor');
   const deepLinked = useRef(false);
   useEffect(() => {
     if (deepLinked.current || !deepLinkTutor || loading || !profile?.id) return;
@@ -179,14 +186,14 @@ export default function ParentMessagesV2() {
     <div className="flex min-w-0 flex-col gap-ds-2">
       {unreachable ? (
         <EmptyCard
-          title="You can’t message this tutor yet"
-          body="You can message a tutor once one of your children is taught by them. Until then, your child can ask them anything from their own account."
+          title="This conversation can’t be opened"
+          body="That link does not lead to a tutor. Open the tutor’s profile and press Message there."
         />
       ) : null}
       {tutors.length === 0 ? (
         <EmptyCard
-          title="No tutors yet"
-          body="Once one of your children is taught by a tutor, you can message them here."
+          title="No conversations yet"
+          body="Press Message on a tutor’s profile or a class page to ask them anything. Tutors who teach your children are listed here too."
         />
       ) : (
         tutors.map((t) => (

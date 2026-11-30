@@ -60,9 +60,8 @@ type Tutor = {
   /** From /api/parent/tutors: which of YOUR children this tutor teaches. */
   teaches: string[];
   /**
-   * One of your children is taught by this tutor. That relationship is what
-   * lets a parent open a thread (/api/parent/tutors: "a parent cannot open a
-   * thread with an arbitrary tutor") — without it there is no Message button.
+   * One of your children is taught by this tutor. It no longer gates the
+   * Message button: since 30 Nov 2026 a parent can message any tutor.
    */
   related: boolean;
 };
@@ -426,20 +425,18 @@ export default function ParentTutorProfileV2() {
         className="gap-ds-2"
       />
 
-      {canBook || tutor.related ? (
+      {/* Message is offered for every tutor (owner, 30 Nov 2026): a parent
+          should be able to ask a question before a child is taught. */}
       <div className="sticky bottom-0 -mx-ds-4 flex flex-col gap-ds-2 bw-t-hair border-line-soft bg-surface-page px-ds-4 pb-ds-4 pt-ds-3 md:static md:mx-0 md:flex-row md:border-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0">
         {canBook ? (
           <Button block size="lg" variant="primary" onClick={() => setSheet('book')}>
             Book a 1:1
           </Button>
         ) : null}
-        {tutor.related ? (
-          <Button block size="lg" variant={canBook ? 'outline' : 'dark'} onClick={() => router.push(messageHref)}>
-            Message {first}
-          </Button>
-        ) : null}
+        <Button block size="lg" variant={canBook ? 'outline' : 'dark'} onClick={() => router.push(messageHref)}>
+          Message {first}
+        </Button>
       </div>
-      ) : null}
 
       {/* Verified by iTutor — 160:6638. Content is what iTutor actually checks. */}
       <Sheet
@@ -484,7 +481,7 @@ export default function ParentTutorProfileV2() {
               ? `${first} has sent in their results and an iTutor reviewer has not finished checking them.`
               : `iTutor has not checked ${first}’s results yet.`}{' '}
             They can still teach on iTutor, so this is worth knowing before you approve a booking.
-            {tutor.related ? ` You can ask ${first} anything first in Messages.` : ''}
+            {` You can ask ${first} anything first in Messages.`}
           </p>
         )}
       </Sheet>

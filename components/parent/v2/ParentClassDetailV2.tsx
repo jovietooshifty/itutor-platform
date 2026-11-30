@@ -41,6 +41,7 @@ import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
 import { formatAstTimeRange } from '@/lib/utils/scheduleFormat';
 import { formatLevelShort } from '@/lib/utils/formatLevel';
 import { calculateGrossAmountForProvider } from '@/lib/payments/grossUp';
+import MessageTutorButton from '@/components/messages/MessageTutorButton';
 
 /** "Sat 7 Nov", in the class's own timezone (AST), per the system's date format. */
 export const formatAstDate = (d: Date, o: Intl.DateTimeFormatOptions) =>
@@ -264,6 +265,9 @@ function EnrolledView({ group, enrolments, canAddChild, onJoin, layout = 'page' 
       <DsIcon name="chevron" size={20} className="flex-none text-ink" />
     </Link>
   ) : null;
+  const messageButton = group.tutor ? (
+    <MessageTutorButton tutorId={group.tutor.id} tutorName={tutorName} audience="parent" />
+  ) : null;
 
   const scheduleCard =
     patterns.length > 0 ? (
@@ -360,6 +364,7 @@ function EnrolledView({ group, enrolments, canAddChild, onJoin, layout = 'page' 
           <h1 className="ds-page-title">{group.name}</h1>
         </div>
         {tutorRow}
+        {messageButton}
         {scheduleCard}
         {group.description ? (
           <p className="max-w-[68ch] whitespace-pre-line font-body text-[14px] leading-[20.3px] text-ink">{group.description}</p>
@@ -486,6 +491,9 @@ function BrowseView({
       meta={group.tutor.verified ? 'Verified tutor · See profile' : 'See profile'}
     />
   ) : null;
+  const messageButton = group.tutor ? (
+    <MessageTutorButton tutorId={group.tutor.id} tutorName={tutorName} audience="parent" />
+  ) : null;
 
   const linkChild = (
     <Card
@@ -557,6 +565,7 @@ function BrowseView({
       <div className={cn('flex flex-col gap-ds-4', !pane && 'lg:hidden')}>
         {facts}
         {tutorRow}
+        {messageButton}
       </div>
 
       {/* The side panel, lg up on the full page only. */}
@@ -574,6 +583,7 @@ function BrowseView({
           {facts}
           {!hasChildren ? linkChild : canAddChild ? <div>{joinButton(true)}</div> : null}
           {tutorRow}
+          {messageButton}
         </aside>
       ) : null}
 

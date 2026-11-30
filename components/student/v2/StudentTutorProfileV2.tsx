@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils';
 import { ClassRatingsSection } from '@/components/ratings/v2/ClassRating';
 import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
 import { scheduleLine } from '@/components/parent/v2/ParentClassDetailV2';
+import MessageTutorButton from '@/components/messages/MessageTutorButton';
 
 const TT = new Intl.NumberFormat('en-TT', { maximumFractionDigits: 2 });
 
@@ -173,6 +174,10 @@ export function StudentTutorProfileV2({
               </div>
             ))}
           </div>
+
+          {/* Ask the tutor anything, booked or not (owner, 30 Nov 2026). Hidden
+              on the tutor's own family preview (it is their own id). */}
+          <MessageTutorButton tutorId={tutor.id} tutorName={tutor.name} audience="student" />
 
           {tutor.bio ? (
             <section className="flex flex-col gap-ds-2">

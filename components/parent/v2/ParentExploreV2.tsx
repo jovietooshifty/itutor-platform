@@ -48,6 +48,9 @@ export interface ExploreLesson {
   coverImage?: string | null;
   /** Tailwind gradient pair, used when a class has no cover image. */
   color?: string;
+  /** The class's own average rating, null when nobody has rated it. */
+  classRating?: number | null;
+  classReviews?: number;
 }
 
 /** What a tutor card needs. A structural subset of the marketplace's Tutor. */
@@ -304,10 +307,22 @@ function LessonCard({
               {lesson.tutor.slice(0, 1).toUpperCase()}
             </span>
           )}
-          <p className="truncate font-body text-[13px] text-ink-muted">
+          <p className="min-w-0 flex-1 truncate font-body text-[13px] text-ink-muted">
             {lesson.tutor}
             {schedule ? <span> · {schedule}</span> : null}
           </p>
+          {/* The class's own rating, the same number its page shows. Kept out
+              of the truncated line so a long schedule can never hide it. */}
+          {lesson.classRating != null && (lesson.classReviews ?? 0) > 0 ? (
+            <span
+              className="inline-flex shrink-0 items-center gap-[3px] font-body text-[13px] font-extrabold text-ink"
+              aria-label={`Rated ${lesson.classRating.toFixed(1)} out of 5 by ${lesson.classReviews} student${lesson.classReviews === 1 ? '' : 's'}`}
+            >
+              <span aria-hidden className="text-accent-orange">★</span>
+              {lesson.classRating.toFixed(1)}
+              <span aria-hidden className="font-normal text-ink-muted">({lesson.classReviews})</span>
+            </span>
+          ) : null}
         </div>
       </div>
     </Link>
