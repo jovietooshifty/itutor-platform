@@ -217,7 +217,7 @@ export default function ClassCard({
             </div>
           )}
           {/* Recurring schedule — days and time on one line, e.g.
-              "Recurring every Monday and Wednesday · 5:00–7:00 PM AST".
+              "Mon • Wed • 5:00–7:00 PM AST".
               Renders nothing when the class has no recurring
               schedule, rather than a "Schedule TBD" placeholder —
               `day` is '' in that case, not the placeholder string. */}
