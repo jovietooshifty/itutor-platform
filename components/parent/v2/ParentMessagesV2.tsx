@@ -26,6 +26,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useProfile } from '@/lib/hooks/useProfile';
 import {
+  getConversations,
   getMessagePage,
   getOrCreateConversation,
   markMessagesAsRead,
@@ -106,8 +107,26 @@ export default function ParentMessagesV2() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch('/api/parent/tutors', { cache: 'no-store' });
-        if (res.ok) setTutors((await res.json()).tutors ?? []);
+        // Tutors who teach a child, plus any tutor the parent already has a
+        // thread with — e.g. one opened with "Message teacher" on a class page
+        // before joining (migration 295). The database decides who may be
+        // messaged; this list only shows who already can be.
+        const [res, inbox] = await Promise.all([
+          fetch('/api/parent/tutors', { cache: 'no-store' }),
+          getConversations('').catch(() => []),
+        ]);
+        const connected: Tutor[] = res.ok ? (await res.json()).tutors ?? [] : [];
+        const extra: Tutor[] = inbox
+          .filter((c) => c.other_participant?.role === 'tutor' && !connected.some((t) => t.id === c.other_participant.id))
+          .map((c) => ({
+            id: c.other_participant.id as string,
+            name: c.other_participant.display_name || c.other_participant.full_name || 'Tutor',
+            avatar: c.other_participant.avatar_url ?? null,
+            verified: false,
+            teaches: [],
+            via: 'Your conversation',
+          }));
+        setTutors([...connected, ...extra]);
       } finally {
         setLoading(false);
       }

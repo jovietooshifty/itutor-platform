@@ -29,6 +29,7 @@
  *   price card, from the same gross-up the checkout charges.
  */
 
+import MessageTeacherButton from '@/components/messaging/MessageTeacherButton';
 import Link from 'next/link';
 import { Check, ShieldCheck } from '@phosphor-icons/react';
 import { Button, Card, NavRow, SummaryRow, Tag } from '@/components/ui';
@@ -472,7 +473,10 @@ function BrowseView({
     </div>
   );
 
+  // "Message teacher" before joining (migration 295): opens the parent's own
+  // thread with this tutor in Messages.
   const tutorRow = group.tutor ? (
+    <div className="flex flex-col gap-ds-2">
     <NavRow
       href={`/parent/tutors/${group.tutor.id}`}
       tile={
@@ -488,6 +492,8 @@ function BrowseView({
       title={tutorName}
       meta={group.tutor.verified ? 'Verified tutor · See profile' : 'See profile'}
     />
+    <MessageTeacherButton tutorId={group.tutor.id} tutorName={tutorName} audience="parent" />
+    </div>
   ) : null;
 
   const linkChild = (
