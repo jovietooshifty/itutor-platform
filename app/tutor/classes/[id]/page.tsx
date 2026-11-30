@@ -123,7 +123,7 @@ const URL_LINE_RE = /^https?:\/\/\S+$/;
 // The seat-type rules live in one place. seatCapacity.ts holds the one that
 // matters — a class is not full until every seat type it offers is full — and
 // this page is one of the two callers it was written for.
-import { formatOffersSeat, seatTypesFor, type ClassFormat } from '@/lib/utils/seatCapacity';
+import { formatOffersSeat, seatTypesFor, CLASS_SEAT_MINIMUM, type ClassFormat } from '@/lib/utils/seatCapacity';
 import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/InPersonSection';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import ClassPayments from '@/components/tutor/classes/ClassPayments';
@@ -2372,7 +2372,12 @@ function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enrolledCount
   // Capacity can be raised or lowered at any time, including on a class that
   // has already started — but never below the seats already taken, since there
   // is no rule for who would be dropped.
-  const capacityFloor = Math.max(2, enrolledCount);
+  //
+  // Any class (online, in person or hybrid) may go down to a single seat: one
+  // student and one tutor, meeting on a schedule, is a real class. Capacity 1
+  // is also what marks a class as 1:1 elsewhere on this page.
+  const minSeats = CLASS_SEAT_MINIMUM;
+  const capacityFloor = Math.max(minSeats, enrolledCount);
 
   const gradients = [
     'from-orange-500 to-amber-400', 'from-fuchsia-500 to-purple-500', 'from-sky-500 to-cyan-400',
@@ -2805,11 +2810,10 @@ function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enrolledCount
           {section === 'capacity' && (
             <>
               <SettingsHead title="Capacity" desc="Control how many students can be in this class." />
-              {isOneOnOne ? (
-                <div className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-                  This is a 1-on-1 class — capacity is fixed at 1.
-                </div>
-              ) : hybridCapsSetTotal ? (
+              {/* No fixed-at-1 note for 1:1 any more: capacity 1 is now also a
+                  group class taken down to one student, and a class at 1 must
+                  be able to come back up. */}
+              {hybridCapsSetTotal ? (
                 // Two kinds of seat, at least one capped: the total is derived
                 // from them and nothing typed here would survive the trigger,
                 // so the seat limits are shown, not a third number offered.
@@ -2825,9 +2829,9 @@ function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enrolledCount
                   label="Student limit"
                   // The floor is the seats already taken — the server enforces
                   // the same rule, so saying it here saves a rejected save.
-                  hint={capacityFloor > 2
+                  hint={capacityFloor > minSeats
                     ? `Min ${capacityFloor} (students already enrolled) · Max 500.`
-                    : 'Min 2 · Max 500.'}
+                    : `Min ${minSeats} · Max 500.${draft.capacity === 1 ? ' With 1 seat this runs as a 1:1 class.' : ''}`}
                 >
                   <div className="inline-flex items-center gap-2">
                     <button onClick={() => setCapacity(Math.max(capacityFloor, draft.capacity - 1))}
@@ -2841,7 +2845,7 @@ function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enrolledCount
                     <button onClick={() => setCapacity(Math.min(500, draft.capacity + 1))}
                       className="size-9 grid place-items-center rounded-lg border border-border hover:bg-muted text-lg font-semibold">+</button>
                   </div>
-                  {capacityFloor > 2 && (
+                  {capacityFloor > minSeats && (
                     <p className="mt-2 text-xs text-muted-foreground">
                       To go below {capacityFloor}, remove a student from the Students tab first.
                     </p>
@@ -2857,7 +2861,9 @@ function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enrolledCount
                 title="Class type"
                 desc="Run this class at a venue, online, or both."
               />
-              {isOneOnOne ? (
+              {/* Only an ONLINE 1:1 arranges format per session. An in-person or
+                  hybrid class with one seat keeps its venue and seat editor. */}
+              {isOneOnOne && group.classFormat === 'online' ? (
                 <div className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
                   1-on-1 sessions are arranged directly with the student, so this
                   is set per session rather than on the class.

@@ -14,6 +14,7 @@ import TutorShell from '@/components/tutor/TutorShell';
 import { LEVEL_LABELS } from '@/lib/utils/formatLevel';
 import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/InPersonSection';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
+import { CLASS_SEAT_MINIMUM } from '@/lib/utils/seatCapacity';
 import {
   trinidadToday,
   suggestEndDate,
@@ -476,10 +477,10 @@ function CreateClassContent() {
                 // In-person classes are off here, so there is only one place
                 // this class can meet — the format picker and seat split in
                 // InPersonSection would offer choices the API refuses anyway.
-                <Field label="Student limit" hint="Min 2 · Max 500. Everyone joins online.">
+                <Field label="Student limit" hint={`Min ${CLASS_SEAT_MINIMUM} · Max 500. Everyone joins online.`}>
                   <div className="inline-flex items-center gap-2">
-                    <button onClick={() => setStudentLimit(Math.max(2, studentLimit - 1))} className="size-9 grid place-items-center rounded-lg border border-border hover:bg-muted text-lg font-semibold">−</button>
-                    <input type="number" value={studentLimit} onChange={(e) => setStudentLimit(Math.max(2, Math.min(500, Number(e.target.value))))}
+                    <button onClick={() => setStudentLimit(Math.max(CLASS_SEAT_MINIMUM, studentLimit - 1))} disabled={studentLimit <= CLASS_SEAT_MINIMUM} className="size-9 grid place-items-center rounded-lg border border-border hover:bg-muted text-lg font-semibold disabled:opacity-40 disabled:hover:bg-transparent">−</button>
+                    <input type="number" value={studentLimit} min={CLASS_SEAT_MINIMUM} max={500} onChange={(e) => setStudentLimit(Math.max(CLASS_SEAT_MINIMUM, Math.min(500, Number(e.target.value) || CLASS_SEAT_MINIMUM)))}
                       className="w-20 text-center px-3 py-2 rounded-lg border border-border bg-background text-sm" />
                     <button onClick={() => setStudentLimit(Math.min(500, studentLimit + 1))} className="size-9 grid place-items-center rounded-lg border border-border hover:bg-muted text-lg font-semibold">+</button>
                   </div>
