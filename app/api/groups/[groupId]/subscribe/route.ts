@@ -48,6 +48,8 @@ export async function POST(req: NextRequest, { params }: Params) {
         groupId,
         studentId: user.id,
         parentId: gate.parentId,
+        // The link's coupon rides on the request to the parent's pay step.
+        couponCode: typeof body.couponCode === 'string' ? body.couponCode : null,
       });
       return NextResponse.json(
         {

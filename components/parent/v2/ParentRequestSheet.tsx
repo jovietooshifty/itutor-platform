@@ -56,6 +56,8 @@ export type ClassRequest = {
   isFree: boolean;
   scheduleLabel: string | null;
   requiresTutorApproval?: boolean;
+  /** The coupon the child's link carried; the class page applies it at checkout. */
+  couponCode?: string | null;
 };
 
 export type AnyRequest = SessionRequest | ClassRequest;
@@ -119,15 +121,19 @@ export function ParentRequestSheet({
         return;
       }
 
+      // The pay step: the class page, with the child's coupon when there is one.
+      const coupon = request.couponCode;
+      const payHref = (groupId: string) =>
+        `/parent/classes/${groupId}${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ''}`;
       if (!free) {
-        router.push(`/parent/classes/${request.groupId}`);
+        router.push(payHref(request.groupId));
         return;
       }
       const res = await fetch(`/api/parent/class-requests/${request.id}/approve`, { method: 'POST' });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (json.reason === 'payment_required' && json.groupId) {
-          router.push(`/parent/classes/${json.groupId}`);
+          router.push(payHref(json.groupId as string));
           return;
         }
         setError(json.error ?? 'That could not be answered.');
