@@ -15,6 +15,7 @@ import { classSettingsSchema } from '@/lib/validation/classSettings';
 import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { syncProfileNow } from '@/lib/customerio/sync';
+import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
 
 function isSchemaMismatch(error: any) {
   const code = String(error?.code ?? '');
@@ -501,23 +502,19 @@ export async function GET(request: NextRequest) {
         // Service client, so RLS does not scope this.
         const { data: promos } = await service
           .from('group_promotions')
-          .select('id, group_id, kind, discount, student_cap, duration_days, created_at')
+          .select('id, group_id, kind, discount, student_cap, duration_days, created_at, expires_at')
           .in('group_id', paginatedGroupIds)
           .eq('active', true)
           .is('user_id', null)
+          // Never a code coupon (migration 300).
+          .in('kind', CLASS_WIDE_KINDS as string[])
           .order('created_at', { ascending: false });
         const now = new Date();
         for (const promo of promos ?? []) {
           if (promotionsByGroupId.has(promo.group_id)) continue;
           const enrollmentCount = paginated.find((g: any) => g.id === promo.group_id)?.member_count ?? 0;
-          let valid = false;
-          if (promo.kind === 'open-ended') valid = true;
-          else if (promo.kind === 'early-bird' && promo.student_cap && enrollmentCount < promo.student_cap) valid = true;
-          else if (promo.kind === 'time-limited' && promo.duration_days) {
-            const exp = new Date(promo.created_at);
-            exp.setDate(exp.getDate() + promo.duration_days);
-            if (now < exp) valid = true;
-          }
+          let valid = isPromotionLive(promo as any, now);
+          if (valid && promo.kind === 'early-bird') valid = Boolean(promo.student_cap && enrollmentCount < promo.student_cap);
           if (valid) promotionsByGroupId.set(promo.group_id, promo);
         }
       } catch { /* non-fatal */ }

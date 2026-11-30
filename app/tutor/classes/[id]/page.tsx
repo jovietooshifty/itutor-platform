@@ -279,7 +279,7 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange }: 
         // coupons (migration 231) belong to one attendee; with `.limit(1)` here
         // an unfiltered read could return a coupon instead of the real class
         // promotion and misreport the class's own discount to its tutor.
-        supabase.from('group_promotions').select('*').eq('group_id', groupId).eq('active', true).is('user_id', null).limit(1),
+        supabase.from('group_promotions').select('*').eq('group_id', groupId).eq('active', true).is('user_id', null).in('kind', ['early-bird', 'time-limited', 'open-ended']).limit(1),
       ]);
       if (superseded()) return;
       const g = (groupRes as { data: any }).data;

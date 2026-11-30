@@ -24,7 +24,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
 
     const { data: enrollment, error: enrErr } = await admin
       .from('group_enrollments')
-      .select('id, student_id, group_id, status, payment_status, cancel_at_period_end, current_period_end')
+      .select('id, student_id, group_id, status, payment_status, cancel_at_period_end, current_period_end, billing_provider')
       .eq('id', enrollmentId)
       .single();
 
@@ -51,6 +51,11 @@ export async function POST(_req: NextRequest, { params }: Params) {
       .update({
         cancel_at_period_end: true,
         cancelled_at: now,
+        // A free scholarship place (migration 301) has no paid period to run
+        // out, so it ends now; the daily cron's task 1 then finalises it.
+        ...((enrollment as any).billing_provider === 'scholarship' && !enrollment.current_period_end
+          ? { current_period_end: now }
+          : {}),
       })
       .eq('id', enrollmentId);
 

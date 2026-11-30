@@ -20,6 +20,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { supabase } from '@/lib/supabase/client';
+import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
 import { getDisplayName } from '@/lib/utils/displayName';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import UserAvatar from '@/components/UserAvatar';
@@ -837,10 +838,12 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           // classes generically — a coupon belongs on the campaign surfaces.
           supabase
             .from('group_promotions')
-            .select('id, group_id, kind, discount, student_cap, duration_days, created_at')
+            .select('id, group_id, kind, discount, student_cap, duration_days, created_at, expires_at')
             .in('group_id', groupIds)
             .eq('active', true)
             .is('user_id', null)
+            // Class-wide kinds only; coupon rows are also hidden by RLS (migration 300).
+            .in('kind', CLASS_WIDE_KINDS as string[])
             .order('created_at', { ascending: false }),
           supabase
             .from('group_enrollments')
@@ -860,14 +863,8 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
         for (const promo of promos ?? []) {
           if (bestPromoByGroup.has(promo.group_id)) continue;
           const usedCount = usageByPromoId.get(promo.id) ?? 0;
-          let valid = false;
-          if (promo.kind === 'open-ended') valid = true;
-          else if (promo.kind === 'early-bird' && promo.student_cap && usedCount < promo.student_cap) valid = true;
-          else if (promo.kind === 'time-limited' && promo.duration_days) {
-            const exp = new Date(promo.created_at);
-            exp.setDate(exp.getDate() + promo.duration_days);
-            if (now < exp) valid = true;
-          }
+          let valid = isPromotionLive(promo, now);
+          if (valid && promo.kind === 'early-bird') valid = Boolean(promo.student_cap && usedCount < promo.student_cap);
           if (valid) bestPromoByGroup.set(promo.group_id, { ...promo, used_count: usedCount });
         }
         mapped.forEach((g) => { g.activePromotion = bestPromoByGroup.get(g.id) ?? null; });

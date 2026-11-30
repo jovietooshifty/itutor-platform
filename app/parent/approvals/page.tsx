@@ -64,7 +64,12 @@ type PendingClassRequest = {
   isFree: boolean;
   scheduleLabel: string | null;
   requiresTutorApproval: boolean;
+  couponCode?: string | null;
 };
+
+// The class page to enrol and pay from, carrying the child's coupon link.
+const payHref = (groupId: string, coupon?: string | null) =>
+  `/parent/classes/${groupId}${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ''}`;
 
 /**
  * With the new UI on, requests are answered in a bottom sheet on the Classes
@@ -233,7 +238,7 @@ function ApprovalsContent() {
         // seat is granted by paying for it. Send them to the page that does
         // both rather than leaving a refusal on screen.
         if (json.reason === 'payment_required' && json.groupId) {
-          router.push(`/parent/classes/${json.groupId}`);
+          router.push(payHref(json.groupId, classPending.find((c) => c.id === id)?.couponCode));
           return;
         }
         setError(json.error ?? 'That could not be answered.');
@@ -412,7 +417,7 @@ function ApprovalsContent() {
                 </button>
               ) : (
                 <Link
-                  href={`/parent/classes/${r.groupId}`}
+                  href={payHref(r.groupId, r.couponCode)}
                   className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-[#0d2318]"
                 >
                   <Check className="h-4 w-4" />

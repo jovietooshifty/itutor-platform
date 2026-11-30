@@ -14,6 +14,7 @@ import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { recordQualifyingPayment } from '@/lib/credits/qualifyingPayment';
 import { withOptionalCredits } from '@/lib/credits/cash';
 import { commitCredits, releaseCredits, safely } from '@/lib/credits/wallet';
+import { redeemPromotion } from '@/lib/promotions/resolve';
 
 export interface CreatePendingPaymentParams {
   enrollmentId: string;
@@ -212,6 +213,9 @@ export async function handleSubscriptionPayment(
 
   // Idempotency: already activated
   if (sp.status === 'PAID') {
+    // A redelivery re-runs the (idempotent) redemption, in case the first
+    // attempt activated and then failed to record the coupon use.
+    await redeemPromotionForPayment(admin, sp);
     const group = (sp as any).enrollment?.group as any;
     return {
       ok: true, idempotent: true, enrollmentId: sp.enrollment_id,
@@ -362,6 +366,11 @@ export async function handleSubscriptionPayment(
     })
     .eq('id', subscriptionPaymentId)
     .neq('status', 'PAID'); // no-op if already set
+
+  // The discount this payment used is now spent: a code coupon's use is
+  // counted, a scholarship or campaign coupon is marked redeemed so it cannot
+  // be used again (migration 300). Non-fatal.
+  await redeemPromotionForPayment(admin, sp);
 
   // A credit month just converted to a paid subscription: from now on Stripe
   // bills it. Left as 'credits' until this moment so an abandoned checkout
@@ -571,6 +580,30 @@ async function markActivationFailed(
   }).then(({ error: xe }) => {
     if (xe) console.warn('[handleSubscriptionPayment] exception insert failed:', xe);
   });
+}
+
+/**
+ * Record that an initial/reactivation payment used its promotion. Reads
+ * promotion_id separately rather than widening the activation select, so a
+ * schema gap here can never block an activation.
+ */
+async function redeemPromotionForPayment(
+  admin: SupabaseClient,
+  sp: { id: string; type: string; student_id: string }
+): Promise<void> {
+  if (sp.type !== 'subscription_initial' && sp.type !== 'subscription_reactivation') return;
+  try {
+    const { data } = await admin
+      .from('subscription_payments')
+      .select('promotion_id')
+      .eq('id', sp.id)
+      .maybeSingle();
+    const promotionId = (data as { promotion_id: string | null } | null)?.promotion_id;
+    if (!promotionId) return;
+    await redeemPromotion(admin, { promotionId, studentId: sp.student_id, subscriptionPaymentId: sp.id });
+  } catch (e) {
+    console.error('[handleSubscriptionPayment] promotion redemption failed:', e);
+  }
 }
 
 export async function countActiveSubscriptions(
