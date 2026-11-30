@@ -191,22 +191,18 @@ export default function ExploreClassDetailPage() {
 
   return (
     <>
+      {couponCode && couponQuote ? (
+        <div className="mx-auto max-w-3xl px-4 pt-4">
+          <CouponPriceNote quote={couponQuote} />
+        </div>
+      ) : null}
       <Detail
         group={group}
         parentGate={parentGate}
-        onJoin={() => {
-          // The page itself is public so a QR code or shared link opens for
-          // anyone. Joining is where an account becomes necessary — send them
-          // to sign in with `next` set, so they land back on this class and can
-          // finish joining instead of being dumped on a dashboard.
-          // `redirect` (not `next`) — that is the param the login page reads
-          // when deciding where to send someone after sign-in.
-          if (!profile?.id) {
-            router.push(`/login?redirect=${encodeURIComponent(`/student/explore/${groupId}`)}`);
-            return;
-          }
-          setStep('join');
-        }}
+        // The page itself is public so a QR code or shared link opens for
+        // anyone. Joining is where an account becomes necessary: startJoin
+        // sends them to sign in (carrying the coupon) and back to this class.
+        onJoin={startJoin}
       />
       {step !== 'detail' && (
         <Modal onClose={() => setStep('detail')}>
@@ -216,10 +212,17 @@ export default function ExploreClassDetailPage() {
               onBack={() => setStep('detail')}
               // Re-read membership so dismissing the modal leaves the CTA showing
               // "Open class" / "Request pending" rather than the stale join label.
-              onSuccess={(s) => { setStep(s); void fetchGroup(); }}
+              onSuccess={(s) => {
+                setStep(s);
+                // A used coupon is not offered again on this device.
+                if (s === 'joined') clearCoupon();
+                void fetchGroup();
+              }}
               profile={profile}
               hasLinkedParent={hasLinkedParent}
               parentGate={parentGate}
+              couponCode={couponCode}
+              onCouponRejected={clearCoupon}
             />
           )}
           {step === 'joined' && <JoinedScreen group={group} kind="enrolled" />}
