@@ -28,6 +28,7 @@ import {
   MagnifyingGlass,
   Play,
   SlidersHorizontal,
+  Ticket,
   User,
   Users,
   Wallet,
@@ -54,7 +55,8 @@ export type IconName =
   | 'messages'
   | 'wallet'
   | 'insights'
-  | 'settings';
+  | 'settings'
+  | 'coupon';
 
 const ICONS: Record<IconName, PhosphorIcon> = {
   home: House,
@@ -77,6 +79,7 @@ const ICONS: Record<IconName, PhosphorIcon> = {
   wallet: Wallet,
   insights: ChartLine,
   settings: Gear,
+  coupon: Ticket,
 };
 
 export interface DsIconProps {

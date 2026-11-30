@@ -29,6 +29,7 @@ import {
   PencilSimple,
   Check,
   GearSix,
+  Ticket,
   Lifebuoy,
   SealCheck,
   SignOut,
@@ -281,6 +282,10 @@ function ProfileBody() {
         title="Reviews"
         detail={reviews ? (reviews.count ? `${reviews.avg.toFixed(1)} from ${reviews.count} review${reviews.count === 1 ? '' : 's'}` : 'No reviews yet') : '…'}
       />
+      {/* The phone's way in to Coupons & promotions (a sidebar item on desktop). */}
+      {desktop ? null : (
+        <Row href="/tutor/coupons" icon={<Ticket size={20} weight="bold" />} title="Coupons & promotions" detail="Coupons, scholarships and class offers" />
+      )}
       <Row href="/tutor/settings" icon={<GearSix size={20} weight="bold" />} title="Settings" detail="Notifications, account and password" />
       <Row href="/help" icon={<Lifebuoy size={20} weight="bold" />} title="Help and support" />
       <button
