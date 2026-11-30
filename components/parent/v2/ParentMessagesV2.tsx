@@ -1,5 +1,7 @@
 'use client';
 
+import MessageThread from '@/components/messaging/MessageThread';
+
 /**
  * Messages, new UI — the parent's OWN thread with each tutor who teaches one of
  * their children (decision 19 / decision 24: separate from the child's thread,
@@ -308,32 +310,7 @@ export default function ParentMessagesV2() {
               </Button>
             </div>
           ) : null}
-          {messages.map((m) => {
-            const mine = m.sender_id === profile?.id;
-            return (
-              <div key={m.id} className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
-                <div className="max-w-[82%]">
-                  <div
-                    className={cn(
-                      'whitespace-pre-line rounded-ds-card px-ds-3 py-ds-2 font-body text-[14px] leading-[20px] text-ink',
-                      mine ? 'bg-brand' : 'bw-hair border-border bg-surface-card'
-                    )}
-                  >
-                    {m.content}
-                  </div>
-                  <p className={cn('mt-[2px] font-body text-[12px] text-ink-muted', mine ? 'text-right' : 'text-left')}>
-                    {new Date(m.created_at).toLocaleString('en-TT', {
-                      day: 'numeric',
-                      month: 'short',
-                      hour: 'numeric',
-                      minute: '2-digit',
-                      timeZone: TZ,
-                    })}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
+          <MessageThread messages={messages} isMine={(m) => m.sender_id === profile?.id} />
           </>
         )}
         <div ref={bottomRef} />

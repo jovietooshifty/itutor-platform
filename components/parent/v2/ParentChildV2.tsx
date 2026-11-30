@@ -21,8 +21,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import MessageAttachment from '@/components/messaging/MessageAttachment';
-import { threadStamp, useReadOnlyThread } from '@/components/messaging/useReadOnlyThread';
+import MessageThread from '@/components/messaging/MessageThread';
+import { useReadOnlyThread } from '@/components/messaging/useReadOnlyThread';
 import { useParams, useRouter } from 'next/navigation';
 import { Button, NavRow, SubjectTile, Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -434,27 +434,12 @@ function ChildThreadV2({ thread, childId, first }: { thread: Thread; childId: st
       {messages.length === 0 ? (
         <p className="font-body text-[14px] text-ink-muted">Nothing since you were linked.</p>
       ) : (
-        messages.map((m) => {
-          const fromChild = m.sender_id === childId;
-          return (
-            <div key={m.id} className={cn('flex', fromChild ? 'justify-end' : 'justify-start')}>
-              <div className="max-w-[82%]">
-                <div
-                  className={cn(
-                    'flex flex-col gap-ds-2 rounded-ds-card px-ds-3 py-ds-2 font-body text-[14px] leading-[20px] text-ink',
-                    fromChild ? 'bg-brand' : 'bw-hair border-border bg-surface-sunken'
-                  )}
-                >
-                  <MessageAttachment m={m} />
-                  {m.content ? <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.content}</p> : null}
-                </div>
-                <p className={cn('mt-[2px] font-body text-[12px] text-ink-muted', fromChild ? 'text-right' : 'text-left')}>
-                  {fromChild ? first : thread.tutorName} · {threadStamp(m.created_at)}
-                </p>
-              </div>
-            </div>
-          );
-        })
+        <MessageThread
+          messages={messages}
+          isMine={(m) => m.sender_id === childId}
+          otherTone="sunken"
+          metaPrefix={(m) => (m.sender_id === childId ? first : thread.tutorName)}
+        />
       )}
       <div ref={endRef} />
     </>

@@ -72,13 +72,12 @@ import {
   MESSAGE_ATTACHMENT_ACCEPT,
   uploadMessageAttachment,
 } from '@/lib/utils/messageAttachments';
-import MessageAttachment from '@/components/messaging/MessageAttachment';
+import MessageThread from '@/components/messaging/MessageThread';
 import { compressImage, createVoiceRecorder, voiceBlob, VOICE_NOTE_MAX_SECONDS } from '@/lib/messaging/media';
 import { parentInitials } from '@/components/parent/v2/initials';
 import { useWide } from '@/components/parent/v2/useWide';
 import StudentV2Shell from './StudentV2Shell';
 
-const TZ = 'America/Port_of_Spain';
 const LIST_PATH = '/student/messages';
 
 type Conv = ConversationWithParticipant;
@@ -102,16 +101,6 @@ function initialsOf(name: string): string {
       .join('')
       .toUpperCase() || '?'
   );
-}
-
-function stamp(iso: string): string {
-  return new Date(iso).toLocaleString('en-TT', {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: TZ,
-  });
 }
 
 /** Only render storage URLs we can trust to be a plain https link. */
@@ -696,29 +685,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
             </Button>
           </div>
         ) : null}
-        <ol className="flex flex-col gap-ds-2">
-          {messages.map((m) => {
-            const mine = m.sender_id === me;
-            return (
-              <li key={m.id} className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
-                <div className={cn('flex max-w-[82%] min-w-0 flex-col', mine ? 'items-end' : 'items-start')}>
-                  <div
-                    className={cn(
-                      'flex min-w-0 max-w-full flex-col gap-ds-2 rounded-ds-card px-ds-3 py-ds-2 font-body text-[14px] leading-[20px] text-ink',
-                      mine ? 'rounded-br-ds-sm bg-brand' : 'rounded-bl-ds-sm bw-hair border-border bg-surface-card'
-                    )}
-                  >
-                    <MessageAttachment m={m} />
-                    {m.content ? (
-                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.content}</p>
-                    ) : null}
-                  </div>
-                  <p className="mt-[2px] px-[2px] font-body text-[12px] text-ink-muted">{stamp(m.created_at)}</p>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+        <MessageThread messages={messages} isMine={(m) => m.sender_id === me} />
         </>
       )}
       <div ref={bottomRef} />
