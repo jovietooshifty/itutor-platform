@@ -17,6 +17,7 @@ import CampaignDashboardBanner from '@/components/classMatchWeek/CampaignDashboa
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import TutorV2Shell from '@/components/tutor/v2/TutorV2Shell';
 import TutorHomeV2 from '@/components/tutor/v2/TutorHomeV2';
+import VerificationStatusCard from '@/components/tutor/verificationV2/VerificationStatusCard';
 
 type DashboardStats = {
   activeStudents: number;
@@ -265,6 +266,9 @@ function DashboardContent() {
           </Link>
         </div>
       </header>
+
+      {/* Shows only when teacher verification is on and set up; invisible otherwise. */}
+      <VerificationStatusCard />
 
       <section>
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
