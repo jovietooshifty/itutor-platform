@@ -109,6 +109,7 @@ export default function PaymentCheckout() {
           amount: d.amount,
           creditsApplied: Number(d.creditsApplied ?? 0),
           oneMonth: d.oneMonth === true,
+          oneTime: d.oneTime === true,
           processingFee: d.processingFee,
           total: d.total,
           currency: d.currency,
@@ -330,7 +331,8 @@ export default function PaymentCheckout() {
   // Billing stops on the month boundary after the end date (endDateToCancelAt),
   // so this is the student's only charge.
   const classEndsSoon = (() => {
-    if (!summary.isSubscription || !summary.endDate) return false;
+    // A crash course is paid once by design and has its own notice.
+    if (!summary.isSubscription || summary.oneTime || !summary.endDate) return false;
     const endsAt = Date.parse(`${summary.endDate}T23:59:59-04:00`);
     if (!Number.isFinite(endsAt)) return false;
     const oneMonthOut = new Date();
@@ -377,9 +379,13 @@ export default function PaymentCheckout() {
             </>
           ) : summary.isSubscription ? (
             <>
-              {summary.forStudent
-                ? `Subscribe ${summary.forStudent.split(' ')[0]} to `
-                : 'Subscribe to '}
+              {summary.oneTime
+                ? summary.forStudent
+                  ? `Enrol ${summary.forStudent.split(' ')[0]} in `
+                  : 'Enrol in '
+                : summary.forStudent
+                  ? `Subscribe ${summary.forStudent.split(' ')[0]} to `
+                  : 'Subscribe to '}
               <span className="text-itutor-green">{summary.subject}</span>
             </>
           ) : (
@@ -557,7 +563,9 @@ export default function PaymentCheckout() {
                   <div className="flex justify-between">
                     <span className="text-gray-600">Plan</span>
                     <span className="font-semibold text-gray-900">
-                      Monthly · billed every 30 days
+                      {summary.oneTime
+                        ? `${money(summary.amount)} total · Pay once`
+                        : 'Monthly · billed every 30 days'}
                     </span>
                   </div>
                   {summary.durationMinutes ? (
@@ -587,7 +595,21 @@ export default function PaymentCheckout() {
                       pays a full month for less class than that, and there is
                       no second charge. Saying "then every month" there would
                       be false, so it gets its own notice. */}
-                  {classEndsSoon ? (
+                  {summary.oneTime ? (
+                    <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                      <p className="text-xs leading-relaxed text-emerald-900">
+                        <strong>This is a one-time payment, not a subscription.</strong>{' '}
+                        You&apos;re charged{' '}
+                        <strong>
+                          ${summary.total.toFixed(2)} {summary.currency}
+                        </strong>{' '}
+                        once for the whole course, and{' '}
+                        <strong>never charged again</strong>. If the tutor cancels
+                        the course or removes you before it ends, you&apos;re
+                        refunded in full.
+                      </p>
+                    </div>
+                  ) : classEndsSoon ? (
                     <div className="mt-2 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3">
                       <p className="text-xs leading-relaxed text-orange-900">
                         <strong>This class ends soon.</strong> It finishes on{' '}
@@ -678,6 +700,8 @@ export default function PaymentCheckout() {
                   <span className="text-gray-600">
                     {summary.isSecureSpot
                       ? `${summary.subject} — ${summary.shortClass ? 'full class' : 'first month'}`
+                      : summary.oneTime
+                        ? `${summary.subject} — whole course`
                       : summary.oneMonth
                         ? `${summary.subject} — one month`
                         : summary.isSubscription

@@ -36,7 +36,7 @@ export async function GET() {
     const [{ data: groups }, { data: enrolments }] = await Promise.all([
       admin
         .from('groups')
-        .select('id, name, subject, pricing_model, price_monthly')
+        .select('id, name, subject, pricing_model, price_monthly, price_per_course')
         .in('id', groupIds)
         .is('archived_at', null),
       admin

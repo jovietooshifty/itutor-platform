@@ -542,7 +542,7 @@ export async function isEnrolledInGroup(
   // than locking a free class's members out.
   const { data: pricing } = await admin
     .from('groups')
-    .select('pricing_model, price_monthly')
+    .select('pricing_model, price_monthly, price_per_course')
     .eq('id', groupId)
     .maybeSingle();
   if (isPaidGroup(pricing as any)) return false;

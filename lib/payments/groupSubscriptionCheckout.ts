@@ -43,6 +43,7 @@ import { cancelIncompleteSubscription } from '@/lib/credits/stripeCoupon';
 import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { performGroupJoin } from '@/lib/server/classJoinRequests';
+import { createCourseFeeCheckout } from '@/lib/payments/courseFeeCheckout';
 
 const SEAT_RESERVATION_MS = 30 * 60 * 1000; // 30 minutes
 
@@ -70,6 +71,22 @@ export async function createGroupSubscriptionCheckout(params: {
   // whole renewal only, and a subscription's first invoice must be a real
   // card payment (lib/credits/quote.ts).
   const { admin, groupId, studentId, payerId, payerEmail, seatType } = params;
+
+  // A crash course (pricing_model 'ONE_TIME') is paid once, never by
+  // subscription. Handed off here so the student and parent subscribe routes —
+  // and every client that calls them — buy it without a separate endpoint.
+  // A failed read falls through to the monthly checkout, which refuses a
+  // ONE_TIME class in loadCheckoutContext anyway.
+  {
+    const { data: model } = await admin
+      .from('groups')
+      .select('pricing_model')
+      .eq('id', groupId)
+      .maybeSingle();
+    if ((model as { pricing_model?: string | null } | null)?.pricing_model === 'ONE_TIME') {
+      return createCourseFeeCheckout(params);
+    }
+  }
 
   const now = new Date();
 
