@@ -1,6 +1,7 @@
 'use client';
 
 import { Users, Video, Calendar, Check } from 'lucide-react';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 
 export type PublicClass = {
   id: string;
@@ -46,15 +47,11 @@ export default function PublicClassCard({
     <article className="group relative flex flex-col overflow-hidden rounded-3xl border border-border bg-white transition hover:border-brand hover:shadow-[0_8px_24px_-12px_oklch(0.62_0.16_150/0.35)]">
       <div className="flex items-start justify-between gap-2 p-4 pb-2">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${accent}`}>
-              {c.kind === 'group' ? <Users className="size-2.5" /> : <Video className="size-2.5" />}
-              {c.kind === 'group' ? 'Group' : '1:1'}
-            </span>
-            <span className="text-[10px] font-medium text-ink-muted">{c.level}</span>
-          </div>
-          <h3 className="mt-1.5 truncate text-sm font-bold text-ink">{c.name}</h3>
-          <p className="truncate text-[11px] text-ink-muted">{c.subject}</p>
+          <h3 className="truncate text-sm font-bold text-ink">{c.name}</h3>
+          {/* One plain line: level and type. No type / subject badges. */}
+          <p className="truncate text-[11px] font-medium text-ink-muted">
+            {classTypeLine({ level: c.level, capacity: c.kind === '1:1' ? 1 : null })}
+          </p>
         </div>
         <div className="shrink-0 text-right">
           <div className="text-sm font-bold text-ink">{priceMain}</div>

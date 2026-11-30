@@ -50,7 +50,14 @@ export default function TutorVerificationV2({ legacy }: { legacy: ReactNode }) {
   const openApply = () => {
     window.history.pushState(null, '', '/tutor/verification?apply=1');
     setApply(true);
-    window.scrollTo(0, 0);
+    // Land on the upload form itself, not the top of the swapped-in page
+    // (scrollTo(0, 0) left the tutor at a header with the form below the fold,
+    // which read as "Apply just scrolls back to the top"). Top only as fallback.
+    window.setTimeout(() => {
+      const target = document.getElementById('tutor-verification-upload');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      else window.scrollTo(0, 0);
+    }, 150);
   };
 
   if (apply === null) return <TutorV2Shell title="Verification">{null}</TutorV2Shell>;

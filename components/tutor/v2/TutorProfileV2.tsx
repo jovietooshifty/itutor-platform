@@ -44,8 +44,9 @@ import { parentInitials } from '@/components/parent/v2/initials';
 import type { Area } from '@/lib/utils/imageCrop';
 import AvatarUploadSheetV2 from './AvatarUploadSheetV2';
 import TutorV2Shell from './TutorV2Shell';
+import type { TutorSetup } from '@/lib/tutor/setupChecklist';
 import { StepList } from './TutorVerificationV2';
-import { fetchVerification, verifyChip, verifyStep, verifyTone, type VerificationState } from './verificationSteps';
+import { fetchVerification, verifyChip, verifyLabel, verifyReason, verifyStep, verifyTone, type VerificationState } from './verificationSteps';
 
 type Account = { bank_name: string | null; payout_account_identifier: string | null } | null;
 
@@ -84,6 +85,8 @@ function ProfileBody() {
   const [account, setAccount] = useState<Account | undefined>(undefined);
   const [published, setPublished] = useState<number | null>(null);
   const [reviews, setReviews] = useState<{ count: number; avg: number } | null>(null);
+  // The same server-computed checklist Home uses (lib/tutor/setupChecklist.ts).
+  const [setup, setSetup] = useState<TutorSetup | null>(null);
 
   useEffect(() => {
     if (loading) return;
@@ -95,7 +98,7 @@ function ProfileBody() {
     let cancelled = false;
     const id = profile.id;
     (async () => {
-      const [subs, user, groups, ratings, v, acct] = await Promise.all([
+      const [subs, user, groups, ratings, v, acct, setupJson] = await Promise.all([
         supabase.from('tutor_subjects').select('subjects(name, label)').eq('tutor_id', id).limit(1),
         supabase.auth.getUser(),
         supabase.from('groups').select('id', { count: 'exact', head: true }).eq('tutor_id', id).eq('status', 'PUBLISHED'),
@@ -104,7 +107,11 @@ function ProfileBody() {
         fetch('/api/tutor/payout-account', { cache: 'no-store' })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
+        fetch('/api/tutor/setup', { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
       ]);
+      setSetup(setupJson?.success ? (setupJson.data as TutorSetup) : null);
       if (cancelled) return;
       const s: any = subs.data?.[0]?.subjects;
       const one = Array.isArray(s) ? s[0] : s;
@@ -250,12 +257,14 @@ function ProfileBody() {
   );
 
   const steps: { step: string; provide: string; result: string; done: boolean | null; href: string }[] = [
-    { step: 'Account', provide: 'Name and email', result: 'Account with confirmed contact', done: emailConfirmed, href: '/tutor/settings?section=profile' },
-    { step: 'Public profile', provide: 'Photo and bio', result: 'Families see who is teaching', done: completion.avatar && completion.bio, href: '/tutor/profile/edit' },
-    { step: 'Group class', provide: 'Details and schedule', result: 'Class goes live', done: published === null ? null : published > 0, href: '/tutor/classes' },
-    { step: 'One-on-one', provide: 'Times and price', result: 'Families book a valid slot', done: completion.loading ? null : completion.availability && completion.rate, href: '/tutor/availability' },
+    // Done flags for profile / class / 1:1 / payouts come from the server
+    // checklist Home uses, so the two screens always agree. The local reads
+    // are only a fallback while it loads or if it fails.
+    { step: 'Public profile', provide: 'Photo and bio', result: 'Families see who is teaching', done: setup ? setup.done.profile : completion.avatar && completion.bio, href: '/tutor/profile/edit' },
+    { step: 'Group class', provide: 'Details and schedule', result: 'Class goes live', done: setup ? setup.done.class : published === null ? null : published > 0, href: '/tutor/classes' },
+    { step: 'One-on-one', provide: 'Times and price (or 1:1 turned off)', result: 'Families book a valid slot', done: setup ? setup.done.oneOnOne : completion.loading ? null : completion.availability && completion.rate, href: '/tutor/availability' },
     { step: 'Verification', provide: 'One qualification document', result: 'Optional badge', done: step === null ? null : step === 'Approved', href: '/tutor/verification' },
-    { step: 'Payouts', provide: 'Bank details', result: 'You get paid out', done: account === undefined ? null : Boolean(account), href: '/tutor/wallet?payout=1' },
+    { step: 'Payouts', provide: 'Bank details', result: 'You get paid out', done: setup ? setup.done.payouts : account === undefined ? null : Boolean(account), href: '/tutor/wallet?payout=1' },
   ];
 
   // Desktop shows the badge and payout account as cards above the list, so
@@ -270,7 +279,17 @@ function ProfileBody() {
     >
       {desktop ? null : (
         <>
-          <Row first href="/tutor/verification" icon={<SealCheck size={20} weight="bold" />} title="iTutor Verified" detail={step ? step : 'Needed for in-person classes'} />
+          <Row
+            first
+            href="/tutor/verification"
+            icon={<SealCheck size={20} weight="bold" />}
+            title="iTutor Verified"
+            detail={
+              verification === undefined
+                ? 'Needed for in-person classes'
+                : [verifyLabel(verification), verifyReason(verification)].filter(Boolean).join(' · ')
+            }
+          />
           <Row href="/tutor/wallet?payout=1" icon={<Bank size={20} weight="bold" />} title="Payout account" detail={accountLine} />
         </>
       )}
@@ -406,10 +425,21 @@ function ProfileBody() {
             <p className="m-0 mt-ds-1 text-[14px] text-ink-muted">
               Only an approved review shows the badge. Documents are seen only by the review team. Separate from payouts.
             </p>
+            {verification !== undefined ? (
+              <div className="mt-ds-3 flex flex-col gap-ds-1">
+                <span className="text-[14px] font-extrabold text-ink">Status: {verifyLabel(verification)}</span>
+                {verifyReason(verification) ? (
+                  <span className="text-[13px] text-ink-muted">Reason: {verifyReason(verification)}</span>
+                ) : null}
+              </div>
+            ) : null}
             {step ? <StepList current={step} /> : <div className="mt-ds-3 h-[150px] animate-pulse rounded-ds-card bg-surface-sunken" />}
             {step === 'Not applied' || step === 'Changes requested' ? (
               <div className="mt-ds-4">
-                <Button onClick={() => router.push('/tutor/verification')}>Apply for the badge</Button>
+                {/* /tutor/verification goes to the v2 flow when it is on (middleware). */}
+                <Button onClick={() => router.push('/tutor/verification')}>
+                  {verification?.v2?.status === 'IN_PROGRESS' && !verification.v2.reason ? 'Continue verification' : 'Apply for verification'}
+                </Button>
               </div>
             ) : null}
           </section>

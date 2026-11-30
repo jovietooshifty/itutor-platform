@@ -48,6 +48,7 @@ import {
   type TimeBand,
 } from '@/lib/utils/scheduleFormat';
 import { formatLevel } from '@/lib/utils/formatLevel';
+import { classBreakState } from '@/lib/classes/classBreak';
 import { classCapacityDisplay, capacityLabel } from '@/lib/utils/classCapacity';
 import {
   ANY_PRICE,
@@ -133,6 +134,8 @@ type GroupLesson = {
   feedbackMode?: string | null;
   parentFeedbackPrice?: number | null;
   activePromotion?: { id: string; kind: string; discount: number; student_cap: number | null; duration_days: number | null } | null;
+  /** Tutor break: listed, but not taking new students. */
+  classBreak?: { closedToNewStudents: boolean; until: string | null } | null;
   /** Set when the class hasn't started and the tutor has opened preorders. */
   preorder?: { firstSession: string; releaseDate: string; shortClass: boolean } | null;
 };
@@ -826,6 +829,11 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           feedbackMode: g.feedback_mode ?? g.parent_feedback_mode ?? null,
           parentFeedbackPrice: g.parent_feedback_price ?? null,
           activePromotion: null,
+          // Tutor break: `select('*')` carries the break columns where they exist.
+          classBreak: (() => {
+            const b = classBreakState(g);
+            return b.closedToNewStudents ? { closedToNewStudents: true, until: b.until } : null;
+          })(),
         };
       });
 

@@ -44,6 +44,7 @@ import type { SessionPattern } from '@/lib/utils/scheduleFormat';
 import { notifySpotSecured } from '@/lib/services/secureSpotService';
 import { track, trackForUser } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
+import { classBreakRefusal } from '@/lib/server/classBreak';
 
 const SESSION_COLUMNS =
   'recurrence_type, recurrence_days, start_time, duration_minutes, starts_on, ends_on';
@@ -98,6 +99,10 @@ export async function createSecureSpotCheckout(params: {
   // buys a readable error instead of a bare reason code.
   if ((group as any).archived_at) {
     return { ok: false, status: 400, body: { error: CLAIM_MESSAGE.group_archived } };
+  }
+  {
+    const paused = await classBreakRefusal(admin, groupId);
+    if (paused) return { ok: false, status: paused.status, body: paused.body };
   }
   if (!(group as any).secure_spot_enabled) {
     return {

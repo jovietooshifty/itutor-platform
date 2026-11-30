@@ -9,8 +9,11 @@
  * Status is derived, not stored. `groups.status` only knows PUBLISHED / DRAFT /
  * ARCHIVED, so:
  *   - draft   — status DRAFT
- *   - paused  — a tutor break (`group_enrollments.pause_reason = 'tutor_break'`)
- *               covers today. That is what /api/tutor/pause-all writes.
+ *   - paused  — a tutor break covers today: the class's own window
+ *               (`groups.paused_from/paused_until`, migration 281, written by
+ *               Pause class) or `group_enrollments.pause_reason = 'tutor_break'`
+ *               (what /api/tutor/pause-all writes). An announced break that
+ *               has not started yet is reported in `pause` with active=false.
  *   - fix     — published, but no upcoming, uncancelled occurrence. Families
  *               could pay for a class that isn't running.
  *   - full    — published, upcoming, every seat taken
@@ -19,6 +22,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sessionPatternsToDisplay } from '@/lib/utils/scheduleFormat';
+import { classBreakState } from '@/lib/classes/classBreak';
 
 /** Enrolments that count as a student actually in the class. */
 export const SEATED_STATES = ['ACTIVE', 'SECURED', 'GRACE', 'COMPLETED'];
@@ -128,6 +132,25 @@ export async function loadTutorClasses(
     if (ended) continue;
     const started = Boolean(e.paused_at) || (e.pause_start != null && e.pause_start <= nowIso);
     pauseByGroup.set(e.group_id, { start: e.pause_start ?? null, end: e.pause_end ?? null, active: started });
+  }
+
+  // The class's own break record (migration 281; enrolment_closed_until from
+  // 228). Read on its own and tiered, so a schema without the newer columns
+  // degrades to the enrolment-based break above instead of losing the list.
+  for (const cols of ['id, paused_from, paused_until, enrolment_closed_until', 'id, enrolment_closed_until']) {
+    const { data, error } = await db.from('groups').select(cols).in('id', ids);
+    if (error) continue;
+    for (const row of (data ?? []) as any[]) {
+      const b = classBreakState(row, now);
+      if (b.state === 'none') continue;
+      const existing = pauseByGroup.get(row.id);
+      pauseByGroup.set(row.id, {
+        start: existing?.start ?? b.from,
+        end: b.until ?? existing?.end ?? null,
+        active: Boolean(existing?.active) || b.state === 'active',
+      });
+    }
+    break;
   }
 
   const summaries: ClassSummary[] = groups.map((g: any) => {

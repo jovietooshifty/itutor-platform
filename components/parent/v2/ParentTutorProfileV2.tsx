@@ -46,6 +46,7 @@ import { Sheet } from './Sheet';
 import { ParentBookOneToOneSheet } from './ParentBookOneToOneSheet';
 import { subjectCode, subjectColor } from './subjectTile';
 import { scheduleLine } from './ParentClassDetailV2';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 
 type Tutor = {
   id: string;
@@ -69,7 +70,7 @@ type Tutor = {
 type Subject = { id: string; label: string; rate: number | null };
 type VerifiedSubject = { id: string; label: string; exam: string; grade: string | null };
 type Review = { id: string; stars: number; comment: string | null; who: string; when: string };
-type ClassItem = { id: string; name: string; subject: string | null; price: number | null; schedule: string | null };
+type ClassItem = { id: string; name: string; subject: string | null; price: number | null; schedule: string | null; typeLine: string };
 
 const TT = new Intl.NumberFormat('en-TT', { maximumFractionDigits: 2 });
 const ttd = (n: number) => `TT$${TT.format(n)}`;
@@ -258,6 +259,7 @@ export default function ParentTutorProfileV2() {
             subject: g.subject,
             price: g.price_monthly ?? null,
             schedule: scheduleLine({ sessions: g.sessions ?? [], schedule_display: g.schedule_display ?? null }),
+            typeLine: classTypeLine({ level: g.form_level ?? null, capacity: g.max_students ?? null }),
           }))
         );
       } finally {
@@ -370,7 +372,7 @@ export default function ParentTutorProfileV2() {
                   code={subjectCode(label)}
                   color={subjectColor(label)}
                   title={c.name}
-                  meta={c.schedule ?? undefined}
+                  meta={[c.typeLine, c.schedule].filter(Boolean).join(' · ')}
                   price={c.price ? ttd(c.price) : 'Free'}
                   unit={c.price ? '/month' : ''}
                 />

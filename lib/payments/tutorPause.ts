@@ -19,6 +19,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getStripeClient } from './stripeClient';
 import { removeCreditsFromRenewal } from '@/lib/credits/renewalCredits';
+import { loadClassBreak, writeClassBreakWindow } from '@/lib/server/classBreak';
 
 /** Minimum notice before a pause starts, extends, or ends early. */
 export const PAUSE_NOTICE_DAYS = 7;
@@ -196,6 +197,10 @@ export async function scheduleTutorPause(
     .from('groups')
     .update({ enrolment_closed_until: params.pauseEnd })
     .eq('id', params.groupId);
+  // The break itself, on the class (migration 281), so the class reads as
+  // paused with or without paying families. Separate write: a missing column
+  // must not undo the enrolment closure above.
+  await writeClassBreakWindow(admin, params.groupId, { paused_from: params.pauseStart, paused_until: params.pauseEnd });
 
   return { ok: true, affected: enrolments.length, adjustedRenewalByEnrolment: adjusted };
 }
@@ -216,7 +221,12 @@ export async function extendTutorPause(
 
   const enrolments = await loadClassEnrolments(admin, params.groupId);
   const paused = enrolments.filter((r) => r.pause_reason === 'tutor_break');
-  if (paused.length === 0) return { ok: false, reason: 'no_active_tutor_pause' };
+  // A class with no paying families still has its break on the class row.
+  const classBreak = await loadClassBreak(admin, params.groupId, now);
+  if (paused.length === 0 && classBreak.state === 'none') return { ok: false, reason: 'no_active_tutor_pause' };
+  if (classBreak.from && new Date(params.newPauseEnd).getTime() <= new Date(classBreak.from).getTime()) {
+    return { ok: false, reason: 'pause_end_must_be_after_start' };
+  }
 
   const adjusted: Record<string, string | null> = {};
 
@@ -259,6 +269,7 @@ export async function extendTutorPause(
     .from('groups')
     .update({ enrolment_closed_until: params.newPauseEnd })
     .eq('id', params.groupId);
+  await writeClassBreakWindow(admin, params.groupId, { paused_until: params.newPauseEnd });
 
   return { ok: true, affected: paused.length, adjustedRenewalByEnrolment: adjusted };
 }
@@ -283,7 +294,11 @@ export async function resumeTutorPauseEarly(
 
   const enrolments = await loadClassEnrolments(admin, params.groupId);
   const paused = enrolments.filter((r) => r.pause_reason === 'tutor_break');
-  if (paused.length === 0) return { ok: false, reason: 'no_active_tutor_pause' };
+  const classBreak = await loadClassBreak(admin, params.groupId, now);
+  if (paused.length === 0 && classBreak.state === 'none') return { ok: false, reason: 'no_active_tutor_pause' };
+  if (classBreak.until && new Date(params.newResumeAt).getTime() >= new Date(classBreak.until).getTime()) {
+    return { ok: false, reason: 'not_earlier_than_current_end' };
+  }
 
   const adjusted: Record<string, string | null> = {};
 
@@ -331,6 +346,7 @@ export async function resumeTutorPauseEarly(
     .from('groups')
     .update({ enrolment_closed_until: params.newResumeAt })
     .eq('id', params.groupId);
+  await writeClassBreakWindow(admin, params.groupId, { paused_until: params.newResumeAt });
 
   return { ok: true, affected: paused.length, adjustedRenewalByEnrolment: adjusted };
 }

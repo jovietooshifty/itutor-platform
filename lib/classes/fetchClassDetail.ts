@@ -118,6 +118,7 @@ export async function fetchClassDetail(
     cover_image: g.cover_image ?? null,
     schedule_display: g.schedule_display ?? null,
     schedule_data: g.schedule_data ?? null,
+    class_break: g.class_break ?? null,
     session_length_minutes: g.session_length_minutes ?? g.key_info?.session_length_minutes ?? null,
     session_frequency: g.session_frequency ?? g.recurrence_type ?? g.key_info?.session_frequency ?? null,
     whatsapp_link: g.whatsapp_link ?? g.whatsapp_url ?? null,

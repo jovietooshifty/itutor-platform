@@ -30,6 +30,8 @@ import { DsIcon } from '@/components/ui/icons';
 import { Tag } from '@/components/ui/Tag';
 import { Segmented } from '@/components/ui/Segmented';
 import { ClassCover } from './ClassCover';
+import { PAUSED_LISTING_LINE } from '@/lib/classes/classBreak';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 import '@/components/ui/ds-tokens.css';
 
 export type ExploreTab = 'lessons' | 'tutors';
@@ -48,6 +50,12 @@ export interface ExploreLesson {
   coverImage?: string | null;
   /** Tailwind gradient pair, used when a class has no cover image. */
   color?: string;
+  /** Tutor break (Pause class): listed, but not taking new students. */
+  classBreak?: { closedToNewStudents: boolean; until: string | null } | null;
+  /** Level, raw or formatted (the marketplace passes formatLevel's label). */
+  level?: string | null;
+  /** Seats; total 1 = a 1:1 class. */
+  seats?: { taken: number; total: number | null };
 }
 
 /** What a tutor card needs. A structural subset of the marketplace's Tutor. */
@@ -284,7 +292,12 @@ function LessonCard({
       <ClassCover image={lesson.coverImage} subject={lesson.subject || lesson.title} className="aspect-[4/1]" />
       <div className="flex flex-col gap-ds-2 p-ds-card">
         <div className="flex items-start justify-between gap-ds-3">
-          <h3 className="font-display text-[16px] font-extrabold leading-[20px] text-ink">{lesson.title}</h3>
+          <div className="min-w-0">
+            <h3 className="font-display text-[16px] font-extrabold leading-[20px] text-ink">{lesson.title}</h3>
+            <p className="m-0 mt-[2px] font-body text-[13px] font-bold text-ink-muted">
+              {classTypeLine({ level: lesson.level, capacity: lesson.seats?.total ?? null })}
+            </p>
+          </div>
           {enrolled ? (
             <Tag tone="brand">Enrolled</Tag>
           ) : (
@@ -309,6 +322,11 @@ function LessonCard({
             {schedule ? <span> · {schedule}</span> : null}
           </p>
         </div>
+        {lesson.classBreak?.closedToNewStudents && !enrolled ? (
+          <div>
+            <Tag tone="outline">{PAUSED_LISTING_LINE}</Tag>
+          </div>
+        ) : null}
       </div>
     </Link>
   );

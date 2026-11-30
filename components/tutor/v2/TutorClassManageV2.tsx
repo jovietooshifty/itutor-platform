@@ -39,6 +39,8 @@ import { parentInitials } from '@/components/parent/v2/initials';
 import { STATE_TAG, money, shortDate, type ClassItem } from './classState';
 import { shareOrCopy } from '@/components/tutor/classHub/shared';
 import { GoogleLogo, WhatsappLogo } from '@phosphor-icons/react';
+import ClassPausePanel from '@/components/tutor/ClassPausePanel';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 
 type RosterRow = {
   id: string;
@@ -133,6 +135,9 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
   const [data, setData] = useState<Overview | null>(null);
   const [isError, setError] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  // Pause opens the pause control directly (it used to open Settings on the
+  // Display section, where the control is not, so the button did nothing).
+  const [pauseOpen, setPauseOpen] = useState(false);
   const searchParams = useSearchParams();
   const { profile } = useProfile();
   // m11: straight after the create flow (form → scheduling pop-up).
@@ -340,9 +345,18 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
               <SubjectTile code={subjectCode(label)} color={subjectColor(label)} size={56} className="text-[16px] font-black" />
               <div className="min-w-0 flex-1">
                 <div className="font-display text-[18px] font-extrabold leading-6">{c.name}</div>
+                <div className="text-[14px] font-bold leading-5 text-ink-muted">
+                  {classTypeLine({ level: c.level ?? null, capacity: c.seats })}
+                </div>
                 <div className="text-[13px] leading-[18px] text-ink-muted">{metaLine}</div>
-                <div className="mt-ds-2">
-                  <Tag tone={tag.tone}>{tag.label}</Tag>
+                <div className="mt-ds-2 flex flex-wrap gap-ds-2">
+                  <Tag tone={tag.tone}>{c.state === 'paused' && c.pause?.end ? `Paused until ${shortDate(c.pause.end)}` : tag.label}</Tag>
+                  {c.state !== 'paused' && c.pause && !c.pause.active ? (
+                    <Tag tone="warning">
+                      {c.pause.start ? `Break from ${shortDate(c.pause.start)}` : 'Break booked'}
+                      {c.pause.end ? ` to ${shortDate(c.pause.end)}` : ''}
+                    </Tag>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -363,8 +377,8 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
               <Button variant="primary" size="md" onClick={() => setShareOpen(true)}>
                 Add students
               </Button>
-              <Button variant="outline" size="md" onClick={() => hub('settings')}>
-                {data.class.enrolmentClosedUntil || c.state === 'paused' ? 'Manage break' : 'Pause'}
+              <Button variant="outline" size="md" onClick={() => setPauseOpen(true)}>
+                {data.class.enrolmentClosedUntil || c.pause || c.state === 'paused' ? 'Manage break' : 'Pause'}
               </Button>
               {registerId && data.roster.length > 0 ? (
                 <Button variant="outline" size="md" onClick={() => router.push(`/tutor/classes/${classId}/sessions/${registerId}/attendance`)}>
@@ -546,6 +560,10 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
         </div>
         <div className="text-[14px] font-extrabold">Message to share</div>
         <ShareCard message={share.message} url={share.url} bare />
+      </Sheet>
+
+      <Sheet open={pauseOpen} onClose={() => setPauseOpen(false)} title={c.pause || c.state === 'paused' ? 'Class break' : 'Pause class'}>
+        <ClassPausePanel classId={classId} onChanged={() => void load()} />
       </Sheet>
 
       <Sheet open={shareOpen} onClose={() => setShareOpen(false)} title="Add students">

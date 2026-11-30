@@ -17,6 +17,7 @@ import CampaignDashboardBanner from '@/components/classMatchWeek/CampaignDashboa
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import TutorV2Shell from '@/components/tutor/v2/TutorV2Shell';
 import TutorHomeV2 from '@/components/tutor/v2/TutorHomeV2';
+import VerificationStatusCard from '@/components/tutor/verificationV2/VerificationStatusCard';
 
 type DashboardStats = {
   activeStudents: number;
@@ -67,6 +68,16 @@ function TutorDashboardPage() {
 function DashboardContent() {
   const { profile, loading } = useProfile();
   const completion = useTutorCompletion(profile);
+  const [serverSetup, setServerSetup] = useState<Record<string, boolean> | null>(null);
+  useEffect(() => {
+    if (!profile?.id) return;
+    let cancelled = false;
+    fetch('/api/tutor/setup', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (!cancelled && j?.success) setServerSetup(j.data.done); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [profile?.id]);
   const router = useRouter();
   const [stats, setStats] = useState<DashboardStats>({ activeStudents: 0, upcomingSessions: 0, monthEarnings: 0 });
   const [upcoming, setUpcoming] = useState<UpcomingSession[]>([]);
@@ -221,7 +232,12 @@ function DashboardContent() {
     }
   }
 
-  const listed = completion.listed;
+  // Real data, two ways to count as set up: the 1:1 listing (photo, bio,
+  // times, rate), or the server checklist's profile + (1:1 done or turned
+  // off, or a published class) — so a group-only teacher who has finished
+  // is not told to "finish setting up" forever.
+  const setupDone = Boolean(serverSetup && serverSetup.profile && (serverSetup.oneOnOne || serverSetup.class));
+  const listed = completion.listed || setupDone;
   const firstName = (profile?.display_name || profile?.full_name || 'there').split(' ')[0];
 
   return (
@@ -250,6 +266,9 @@ function DashboardContent() {
           </Link>
         </div>
       </header>
+
+      {/* Shows only when teacher verification is on and set up; invisible otherwise. */}
+      <VerificationStatusCard />
 
       <section>
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">

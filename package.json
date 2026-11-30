@@ -7,6 +7,7 @@
     "build": "cross-env NODE_OPTIONS=--max-old-space-size=6144 next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "vitest run",
     "staging:env:check": "npx ts-node scripts/validate-staging-env.ts",
     "communities:check": "npx ts-node scripts/check-subject-communities-migration.ts",
     "communities:migrate": "npx ts-node scripts/run-migration-088.ts",
@@ -68,6 +69,7 @@
     "postcss": "^8",
     "supabase": "^2.77.0",
     "tailwindcss": "^3.3.0",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }

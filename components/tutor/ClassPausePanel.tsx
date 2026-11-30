@@ -46,7 +46,7 @@ function fmt(iso: string | null): string {
   }
 }
 
-export default function ClassPausePanel({ classId }: { classId: string }) {
+export default function ClassPausePanel({ classId, onChanged }: { classId: string; onChanged?: () => void }) {
   const [state, setState] = useState<PauseState | null>(null);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'pause' | 'extend' | 'resume-early'>('pause');
@@ -98,13 +98,18 @@ export default function ClassPausePanel({ classId }: { classId: string }) {
         return;
       }
 
+      const sessionsLine =
+        typeof json.sessionsCancelled === 'number' && json.sessionsCancelled > 0
+          ? ` ${json.sessionsCancelled} session${json.sessionsCancelled === 1 ? '' : 's'} in the break ${json.sessionsCancelled === 1 ? 'was' : 'were'} cancelled and students told.`
+          : '';
       setNotice(
-        `${json.familiesNotified ?? 0} of ${json.familiesAffected ?? 0} ${
+        `${json.familiesNotified ?? 0} of ${json.familiesAffected ?? 0} paying ${
           (json.familiesAffected ?? 0) === 1 ? 'family has' : 'families have'
-        } been told.`
+        } been told about billing.${sessionsLine}`
       );
       setOpen(false);
       await load();
+      onChanged?.();
     } catch {
       setError('That could not be applied.');
     } finally {
@@ -143,9 +148,11 @@ export default function ClassPausePanel({ classId }: { classId: string }) {
           ) : (
             <div className="mt-0.5 text-xs text-muted-foreground">
               Stops billing for {state.familyCount}{' '}
-              {state.familyCount === 1 ? 'family' : 'families'} and shifts each renewal date by the
-              length of the break. Nobody is refunded and nobody loses a session — the dates move.
-              Places are held. <strong className="text-ink">This is reversible.</strong>
+              {state.familyCount === 1 ? 'family' : 'families'} and moves each renewal date forward by the
+              length of the break, so nobody pays for weeks without classes. Sessions during the break
+              are cancelled and students and parents are told; sessions after it stay. New students
+              can&rsquo;t join until it ends. Places are held.{' '}
+              <strong className="text-ink">This is reversible.</strong>
             </div>
           )}
 
