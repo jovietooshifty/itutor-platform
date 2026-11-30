@@ -8,7 +8,9 @@
  * Desktop sidebar: the same four main items, then "Grow" (Insights) and
  * "Account" (Profile, Settings), with the "me" card at the foot. The canvas
  * also draws "Coupons & scholarships" and "Invite a teacher" under Grow; the
- * owner hid both (2026-11-14) because neither has a backend yet.
+ * owner hid both (2026-11-14) because neither had a backend. Coupons came back
+ * with its backend (product sprint, "Coupons & promotions"); on the phone it
+ * is reached from Profile.
  *
  * TABS ARE ROUTES: `active` comes from the pathname. Sessions belongs to the
  * Classes tab (the canvas puts it in a Classes segment).
@@ -36,6 +38,7 @@ const TABS: Tab[] = [
   { id: 'messages', label: 'Messages', icon: 'messages', href: '/tutor/messages' },
   { id: 'wallet', label: 'Wallet', icon: 'wallet', href: '/tutor/wallet' },
   { id: 'insights', label: 'Insights', icon: 'insights', href: '/tutor/analytics', also: ['/tutor/reviews'], group: 'Grow', sideOnly: true },
+  { id: 'coupons', label: 'Coupons & promotions', icon: 'coupon', href: '/tutor/coupons', sideOnly: true },
   { id: 'profile', label: 'Profile', icon: 'profile', href: '/tutor/profile', group: 'Account' },
   { id: 'settings', label: 'Settings', icon: 'settings', href: '/tutor/settings', sideOnly: true },
 ];
