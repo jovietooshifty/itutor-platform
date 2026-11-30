@@ -3,6 +3,8 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { isVerificationV2Enabled } from '@/lib/featureFlags/verificationV2';
 import TutorShell from '@/components/tutor/TutorShell';
+import TutorV2Shell from '@/components/tutor/v2/TutorV2Shell';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import VerificationV2Flow from '@/components/tutor/verificationV2/VerificationV2Flow';
 
 // The flag is read per request, so flipping VERIFICATION_V2_ENABLED needs no rebuild.
@@ -26,6 +28,14 @@ export default async function TutorVerificationV2Page() {
   } = await supabase.auth.getSession();
   if (!session) redirect('/login');
 
+  // New UI: the same flow inside the new tutor shell.
+  if (isNewUiEnabled()) {
+    return (
+      <TutorV2Shell title="Verification" width="wide">
+        <VerificationV2Flow />
+      </TutorV2Shell>
+    );
+  }
   return (
     <TutorShell>
       <VerificationV2Flow />

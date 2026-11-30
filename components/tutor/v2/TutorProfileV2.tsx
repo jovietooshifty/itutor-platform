@@ -46,7 +46,7 @@ import AvatarUploadSheetV2 from './AvatarUploadSheetV2';
 import TutorV2Shell from './TutorV2Shell';
 import type { TutorSetup } from '@/lib/tutor/setupChecklist';
 import { StepList } from './TutorVerificationV2';
-import { fetchVerification, verifyChip, verifyStep, verifyTone, type VerificationState } from './verificationSteps';
+import { fetchVerification, verifyChip, verifyLabel, verifyReason, verifyStep, verifyTone, type VerificationState } from './verificationSteps';
 
 type Account = { bank_name: string | null; payout_account_identifier: string | null } | null;
 
@@ -279,7 +279,17 @@ function ProfileBody() {
     >
       {desktop ? null : (
         <>
-          <Row first href="/tutor/verification" icon={<SealCheck size={20} weight="bold" />} title="iTutor Verified" detail={step ? step : 'Needed for in-person classes'} />
+          <Row
+            first
+            href="/tutor/verification"
+            icon={<SealCheck size={20} weight="bold" />}
+            title="iTutor Verified"
+            detail={
+              verification === undefined
+                ? 'Needed for in-person classes'
+                : [verifyLabel(verification), verifyReason(verification)].filter(Boolean).join(' · ')
+            }
+          />
           <Row href="/tutor/wallet?payout=1" icon={<Bank size={20} weight="bold" />} title="Payout account" detail={accountLine} />
         </>
       )}
@@ -415,10 +425,21 @@ function ProfileBody() {
             <p className="m-0 mt-ds-1 text-[14px] text-ink-muted">
               Only an approved review shows the badge. Documents are seen only by the review team. Separate from payouts.
             </p>
+            {verification !== undefined ? (
+              <div className="mt-ds-3 flex flex-col gap-ds-1">
+                <span className="text-[14px] font-extrabold text-ink">Status: {verifyLabel(verification)}</span>
+                {verifyReason(verification) ? (
+                  <span className="text-[13px] text-ink-muted">Reason: {verifyReason(verification)}</span>
+                ) : null}
+              </div>
+            ) : null}
             {step ? <StepList current={step} /> : <div className="mt-ds-3 h-[150px] animate-pulse rounded-ds-card bg-surface-sunken" />}
             {step === 'Not applied' || step === 'Changes requested' ? (
               <div className="mt-ds-4">
-                <Button onClick={() => router.push('/tutor/verification')}>Apply for the badge</Button>
+                {/* /tutor/verification goes to the v2 flow when it is on (middleware). */}
+                <Button onClick={() => router.push('/tutor/verification')}>
+                  {verification?.v2?.status === 'IN_PROGRESS' && !verification.v2.reason ? 'Continue verification' : 'Apply for verification'}
+                </Button>
               </div>
             ) : null}
           </section>

@@ -61,6 +61,25 @@ export default function TutorProfileEditV2() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [avatarOpen, setAvatarOpen] = useState(false);
+  // Verification v2 (migration 278): once a teacher has a legal name, it IS
+  // the name families see and the database rewrites any edit back to it. So
+  // the field is shown locked, as in the old Settings page. Null = editable
+  // (v2 off, or no legal name yet).
+  const [legalName, setLegalName] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/tutor/verification-v2/state', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => {
+        if (cancelled || !s?.name) return;
+        const n = [s.name.firstName, s.name.lastName].filter(Boolean).join(' ').trim();
+        if (s.name.firstName && s.name.lastName && n) setLegalName(n);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (loading) return;
@@ -98,11 +117,11 @@ export default function TutorProfileEditV2() {
   const save = async () => {
     if (!profile) return;
     setError(null);
-    if (!displayName.trim()) return setError('Add the name families will see.');
+    if (!legalName && !displayName.trim()) return setError('Add the name families will see.');
     setSaving(true);
     const { error: err } = await supabase
       .from('profiles')
-      .update({ display_name: displayName.trim(), bio: bio.trim() || null })
+      .update(legalName ? { bio: bio.trim() || null } : { display_name: displayName.trim(), bio: bio.trim() || null })
       .eq('id', profile.id);
     setSaving(false);
     if (err) return setError(err.message);
@@ -177,14 +196,23 @@ export default function TutorProfileEditV2() {
               </div>
             </div>
 
-            <Field label="Display name" hint="Families see this on your profile and classes.">
-              <input
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className={cn(inputCls, 'h-[52px]')}
-                autoComplete="name"
-              />
-            </Field>
+            {legalName ? (
+              <Field label="Name on your ID" hint="This is the only name families see. It comes from your ID check.">
+                <div className={cn(inputCls, 'flex h-[52px] items-center bg-surface-sunken')}>{legalName}</div>
+                <Link href="/tutor/verification" className="ds-link self-start text-[14px] font-extrabold text-brand-edge">
+                  Go to verification
+                </Link>
+              </Field>
+            ) : (
+              <Field label="Display name" hint="Families see this on your profile and classes.">
+                <input
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className={cn(inputCls, 'h-[52px]')}
+                  autoComplete="name"
+                />
+              </Field>
+            )}
 
             <div className="flex flex-col gap-[6px]">
               <span className="font-body text-[15px] font-extrabold text-ink">Subjects</span>

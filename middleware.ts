@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { isVerificationV2Enabled } from '@/lib/featureFlags/verificationV2';
 import {
   ATTR_COOKIE,
   LAST_COOKIE,
@@ -179,6 +180,18 @@ export async function middleware(request: NextRequest) {
     const login = new URL('/login', request.url);
     login.searchParams.set('next', pathname);
     return NextResponse.redirect(login);
+  }
+
+  // One verification flow at a time, chosen by VERIFICATION_V2_ENABLED. Every
+  // "Apply for verification" / "Get verified" link in the app points at
+  // /tutor/verification; with v2 on it lands on the v2 flow, with v2 off the
+  // old flow keeps working and the v2 URL goes back to it instead of a 404.
+  if (pathname === '/tutor/verification' || pathname === '/tutor/verification/upload') {
+    if (isVerificationV2Enabled()) {
+      return NextResponse.redirect(new URL('/tutor/verification-v2', request.url));
+    }
+  } else if (pathname === '/tutor/verification-v2' && !isVerificationV2Enabled()) {
+    return NextResponse.redirect(new URL('/tutor/verification', request.url));
   }
 
   const attributionCookies = collectAttributionCookies(request);
