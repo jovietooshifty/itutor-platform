@@ -13,8 +13,9 @@
  * `paymentPending` answer stands.
  */
 
-import { needsTutorRequest, preorderFor, type GroupData, type ParentGate } from '@/components/classes/ClassDetailView';
+import { groupPrice, isCrashCourse, needsTutorRequest, preorderFor, type GroupData, type ParentGate } from '@/components/classes/ClassDetailView';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
+import { classPriceLabel } from '@/lib/classes/priceLabel';
 
 export type ClassCtaKind =
   | 'open'
@@ -42,7 +43,9 @@ export function classCta(group: GroupData, parentGate: ParentGate | null, now: n
   const spotsLeft = Math.max(0, group.max_students - group.member_count);
   const offeredSeats = (group.seat_availability ?? []).filter((s) => !s.unavailable);
   const isFull = offeredSeats.length > 0 ? offeredSeats.every((s) => s.full) : spotsLeft <= 0;
-  const price = group.price_monthly ?? group.price_per_session ?? 0;
+  // A crash course's price is its one-time course fee (migration 285).
+  const price = groupPrice(group);
+  const course = isCrashCourse(group);
   const preorder = preorderFor(group);
 
   const holdExpiresAt = group.paymentPendingExpiresAt ?? null;
@@ -97,7 +100,9 @@ export function classCta(group: GroupData, parentGate: ParentGate | null, now: n
                   ? 'Tutor approval required'
                   : group.require_join_requests
                     ? 'Approved by your tutor · complete payment to join'
-                    : 'Join instantly · cancel anytime';
+                    : course
+                      ? `${classPriceLabel(group)?.text ?? `${fmtTTD(price)} total · Pay once`} · never charged again`
+                      : 'Join instantly · cancel anytime';
 
   return {
     kind,

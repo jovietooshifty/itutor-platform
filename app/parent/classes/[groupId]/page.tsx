@@ -21,7 +21,7 @@ import Link from 'next/link';
 import { Check, Clock, Loader2, Users, X } from 'lucide-react';
 import ParentShell from '@/components/parent/ParentShell';
 import ChildPickerCheck from '@/components/parent/ChildPickerCheck';
-import { Detail, preorderFor, type GroupData } from '@/components/classes/ClassDetailView';
+import { Detail, isCrashCourse, preorderFor, type GroupData } from '@/components/classes/ClassDetailView';
 import { fetchClassDetail } from '@/lib/classes/fetchClassDetail';
 import { hasAnyPrice } from '@/lib/payments/groupPricing';
 import CheckoutCreditsChoice, { type CreditChoice } from '@/components/credits/CheckoutCreditsChoice';
@@ -206,7 +206,8 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
       // routing it to the plain join would give the child a roster row where the
       // student path gives them a held place. The direct route still refuses
       // anything priced, so a mistake here cannot hand out a paid seat.
-      const credits = isPaid && !isPreorder ? creditChoice : 'none';
+      // Credits buy months; a crash course (one-time fee) is not offered them.
+      const credits = isPaid && !isPreorder && !isCrashCourse(group) ? creditChoice : 'none';
       const endpoint = isPreorder
         ? '/api/parent/enroll-child/secure-spot'
         : credits === 'one_month'
@@ -336,7 +337,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
               {/* ChildPickerCheck runs the §5 checks (schedule clash, level)
                   before any card is entered. Reused as is. */}
               <ChildPickerCheck groupId={group.id} onReady={setReadyChildId} showHeading={false} variant="ds" />
-              {isPaid && !isPreorder ? (
+              {isPaid && !isPreorder && !isCrashCourse(group) ? (
                 <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} variant="ds" />
               ) : null}
               {/* Securing a spot: the terms again at the point of choosing,
@@ -423,7 +424,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
                 {/* The dialog's own h2 already asks it. */}
                 <ChildPickerCheck groupId={group.id} onReady={setReadyChildId} showHeading={false}/>
 
-                {isPaid && !isPreorder ? (
+                {isPaid && !isPreorder && !isCrashCourse(group) ? (
                   <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} />
                 ) : null}
 

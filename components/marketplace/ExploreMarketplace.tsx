@@ -111,6 +111,8 @@ type GroupLesson = {
   /** Structured weekly pattern — drives the day / time-of-day filters. */
   scheduleEntries: ScheduleEntry[];
   monthlyPrice: number;
+  /** A crash course's one-time fee (pricing_model 'ONE_TIME'); null otherwise. */
+  coursePrice?: number | null;
   seats: { taken: number; total: number | null };
   sessionLength: number | null;
   /**
@@ -802,7 +804,13 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
             };
           })(),
           time: '',
-          monthlyPrice: Number(g.price_monthly ?? g.price_per_session ?? g.price_per_course ?? 0),
+          // A crash course carries its fee in BOTH: monthlyPrice keeps the price
+          // filter and the "is this paid?" checks working, and coursePrice
+          // makes the card say "TT$X total · Pay once" instead of "/month".
+          monthlyPrice: g.pricing_model === 'ONE_TIME'
+            ? Number(g.price_per_course ?? 0)
+            : Number(g.price_monthly ?? g.price_per_session ?? g.price_per_course ?? 0),
+          coursePrice: g.pricing_model === 'ONE_TIME' ? Number(g.price_per_course ?? 0) : null,
           seats: { taken: memberCountMap.get(g.id) ?? 0, total: g.max_students ?? null },
           sessionLength: g.session_length_minutes ?? null,
           ...(() => {
@@ -1771,7 +1779,9 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
                     value: capacityLabel(joinLesson.seats.taken, joinLesson.seats.total),
                     show: capacityLabel(joinLesson.seats.taken, joinLesson.seats.total) !== null,
                   },
-                  { label: 'Price', value: joinLesson.monthlyPrice > 0
+                  { label: 'Price', value: (joinLesson.coursePrice ?? 0) > 0
+                    ? `${fmtTTD(Number(joinLesson.coursePrice))} total · Pay once`
+                    : joinLesson.monthlyPrice > 0
                     ? joinLesson.activePromotion
                       ? `${fmtTTD(Math.round(joinLesson.monthlyPrice * (1 - joinLesson.activePromotion.discount / 100)))}/month (${joinLesson.activePromotion.discount}% off)`
                       : `${fmtTTD(joinLesson.monthlyPrice)}/month`
@@ -1788,7 +1798,11 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
                   <span key={t} className="px-2.5 py-1 rounded-full bg-brand-soft text-forest text-xs font-medium">{t}</span>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground">You'll be charged monthly. Cancel anytime before the next billing cycle.</p>
+              <p className="text-xs text-muted-foreground">
+                {(joinLesson.coursePrice ?? 0) > 0
+                  ? 'One payment for the whole course. You won’t be charged again.'
+                  : 'You’ll be charged monthly. Cancel anytime before the next billing cycle.'}
+              </p>
               {enrolledLessonIds.has(joinLesson.id) ? (
                 <div className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-brand-soft text-forest font-semibold">
                   <Check className="size-4" /> Already enrolled
@@ -1800,7 +1814,9 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-brand text-white font-semibold hover:bg-brand-deep transition disabled:opacity-60"
                 >
                   <Check className="size-4" />
-                  {joiningLesson ? 'Enrolling…' : joinLesson.monthlyPrice > 0
+                  {joiningLesson ? 'Enrolling…' : (joinLesson.coursePrice ?? 0) > 0
+                    ? `Join — ${fmtTTD(Number(joinLesson.coursePrice))} once`
+                    : joinLesson.monthlyPrice > 0
                     ? joinLesson.activePromotion
                       ? `Subscribe — ${fmtTTD(Math.round(joinLesson.monthlyPrice * (1 - joinLesson.activePromotion.discount / 100)))}/month`
                       : `Subscribe — ${fmtTTD(joinLesson.monthlyPrice)}/month`

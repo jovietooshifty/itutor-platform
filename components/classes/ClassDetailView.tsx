@@ -107,6 +107,8 @@ export type GroupData = {
   price_per_session: number | null;
   // Carried so callers ask isPaidGroup() the same question the server asks.
   pricing_model?: string | null;
+  /** A crash course's one-time fee (pricing_model 'ONE_TIME', migration 285). */
+  price_per_course?: number | null;
   max_students: number;
   require_join_requests: boolean;
   feedback_mode: string | null;
@@ -190,8 +192,20 @@ export function needsTutorRequest(group: GroupData): boolean {
   return group.require_join_requests && !['approved', 'invited', 'active'].includes(group.memberStatus ?? '');
 }
 
+/** A crash course: one price for the whole course, paid once. */
+export function isCrashCourse(group: Pick<GroupData, 'pricing_model' | 'price_per_course'>): boolean {
+  return group.pricing_model === 'ONE_TIME' && Number(group.price_per_course ?? 0) > 0;
+}
+
+/** What one place costs: the course fee for a crash course, else the monthly / session price. */
+export function groupPrice(group: GroupData): number {
+  if (isCrashCourse(group)) return Number(group.price_per_course);
+  return group.price_monthly ?? group.price_per_session ?? 0;
+}
+
 export function preorderFor(group: GroupData) {
-  if (!group.secure_spot_enabled) return null;
+  // A crash course is paid once on joining; it never takes reservations.
+  if (!group.secure_spot_enabled || isCrashCourse(group)) return null;
   const eligibility = preorderEligibility(group.sessions);
   if (!eligibility.eligible) return null;
   const { firstSession } = eligibility;
@@ -346,10 +360,12 @@ export function Detail({
   // the waitlist — those are behaviour, not display, and must keep reading
   // the real numbers.
   const capacity = classCapacityDisplay(group.member_count, group.max_students);
-  const price = group.price_monthly ?? group.price_per_session ?? 0;
-  const promo = group.active_promotion;
+  const course = isCrashCourse(group);
+  const price = groupPrice(group);
+  // Promotions discount monthly subscriptions only.
+  const promo = course ? null : group.active_promotion;
   const discountedPrice = promo ? Math.round(price * (1 - promo.discount / 100)) : null;
-  const perLabel = group.price_monthly ? 'mo' : 'session';
+  const perLabel = course ? 'total · pay once' : group.price_monthly ? 'mo' : 'session';
   const seatsPct = Math.min(100, Math.round((group.member_count / Math.max(1, group.max_students)) * 100));
 
   const tutorName = group.tutor?.display_name || group.tutor?.full_name || 'Tutor';
@@ -407,7 +423,7 @@ export function Detail({
   // box is the wrong place for scarcity, and the header badge already carries
   // it once there is something to say.
   if (capacity.kind !== 'hidden') stats.push({ label: 'Availability', value: capacity.label });
-  stats.push({ label: 'Billing', value: price > 0 ? (group.price_monthly ? 'Monthly' : 'Per session') : 'Free' });
+  stats.push({ label: 'Billing', value: price > 0 ? (course ? 'Pay once' : group.price_monthly ? 'Monthly' : 'Per session') : 'Free' });
   if (group.session_length_minutes) stats.push({ label: 'Session', value: `${group.session_length_minutes} min` });
   else stats.push({ label: 'Joining', value: group.require_join_requests ? 'On approval' : 'Instant' });
 
@@ -676,7 +692,7 @@ export function Detail({
                   ) : (
                     <span className="text-brand-deep">Free</span>
                   )}
-                  {price > 0 && <span className="text-xs font-semibold text-muted-foreground">/{perLabel}</span>}
+                  {price > 0 && <span className="text-xs font-semibold text-muted-foreground">{course ? ` ${perLabel}` : `/${perLabel}`}</span>}
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span>{ctaCaption}</span>
@@ -1060,7 +1076,7 @@ export function Detail({
               {price > 0 ? (
                 <>
                   {fmtTTD(discountedPrice ?? price)}
-                  <span className="text-[10px] font-medium text-muted-foreground">/{perLabel}</span>
+                  <span className="text-[10px] font-medium text-muted-foreground">{course ? ` ${perLabel}` : `/${perLabel}`}</span>
                 </>
               ) : (
                 <span className="text-brand-deep">Free</span>
@@ -1407,7 +1423,9 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
   const physicalClasses = usePhysicalClasses();
   const cashAvailable =
     physicalClasses &&
-    group.accepts_cash === true && group.class_format && group.class_format !== 'online';
+    group.accepts_cash === true && group.class_format && group.class_format !== 'online' &&
+    // Cash is a monthly arrangement with the tutor; a crash course is paid once, by card.
+    !isCrashCourse(group);
   const [payMethod, setPayMethod] = useState<'card' | 'cash'>('card');
 
   const openSeats = (group.seat_availability ?? []).filter(s => !s.unavailable && !s.full);
@@ -1429,8 +1447,9 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
       ? offeredSeats.every(s => s.full)
       : group.max_students - group.member_count <= 0;
   const isRequest = needsTutorRequest(group);
-  const price = group.price_monthly ?? group.price_per_session ?? 0;
-  const promo = group.active_promotion;
+  const course = isCrashCourse(group);
+  const price = groupPrice(group);
+  const promo = course ? null : group.active_promotion;
   const discountedPrice = promo ? Math.round(price * (1 - promo.discount / 100)) : null;
   const effectivePrice = discountedPrice ?? price;
   const hasFeedbackAddon = false; // parent accounts coming soon
@@ -1459,7 +1478,8 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
   // page needs to decide what to send.
   const { data: creditData } = useCredits('lite');
   const creditBalance = creditData?.wallet?.available ?? 0;
-  const creditsOffered = price > 0 && !isFull && !gated && !cashChosen && !preorder;
+  // Credits buy months; a crash course is not offered them (v1).
+  const creditsOffered = price > 0 && !isFull && !gated && !cashChosen && !preorder && !course;
   const usingCredits = creditsOffered ? creditChoice : 'none';
 
   const heading = isFull ? 'Join the waitlist'
@@ -1792,7 +1812,9 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
               ? 'One month, paid with credits'
               : preorder
                 ? (preorder.shortClass ? 'One-time payment for the whole class' : 'One-time payment for your first month')
-                : group.price_monthly ? 'Monthly subscription' : 'Per-session billing'}
+                : course
+                  ? 'Crash course · one payment for the whole course'
+                  : group.price_monthly ? 'Monthly subscription' : 'Per-session billing'}
         </InfoRow>
         {preorder && (
           <InfoRow icon={<Calendar className="size-4 text-brand-deep" />} label="Classes start">
@@ -1822,6 +1844,12 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
                   This buys <strong className="text-ink">one month</strong> and does not renew, so
                   nothing is charged after it. We&apos;ll remind you before it ends, and your place
                   is held for a week afterwards while you decide whether to subscribe.
+                </>
+              ) : course ? (
+                <>
+                  You&apos;ll be charged <strong className="text-ink">{fmtTTD(totalPrice)} once</strong> for the whole
+                  course, and never charged again. If the tutor cancels the course or removes you before it ends,
+                  you&apos;re refunded in full.
                 </>
               ) : (
                 <>You&apos;ll be charged {fmtTTD(totalPrice)}{group.price_monthly ? ' each month' : ' per session'}. Cancel any time from your account.</>
@@ -2012,8 +2040,9 @@ export function JoinedScreen({ group, kind }: { group: GroupData; kind: 'enrolle
 
 function ClassSummaryCard({ group }: { group: GroupData }) {
   const gradient = gradientForGroup(group.name);
-  const price = group.price_monthly ?? group.price_per_session ?? 0;
-  const promo = group.active_promotion;
+  const course = isCrashCourse(group);
+  const price = groupPrice(group);
+  const promo = course ? null : group.active_promotion;
   const discountedPrice = promo ? Math.round(price * (1 - promo.discount / 100)) : null;
   const tutorName = group.tutor?.display_name || group.tutor?.full_name || 'Tutor';
   const schedule = (() => {
@@ -2045,7 +2074,7 @@ function ClassSummaryCard({ group }: { group: GroupData }) {
               <div className="text-[11px] text-muted-foreground">/{group.price_monthly ? 'mo' : 'session'}</div>
             </>
           ) : (
-            <><div className="font-bold text-ink">{fmtTTD(price)}</div><div className="text-[11px] text-muted-foreground">/{group.price_monthly ? 'mo' : 'session'}</div></>
+            <><div className="font-bold text-ink">{fmtTTD(price)}</div><div className="text-[11px] text-muted-foreground">{course ? 'total · pay once' : `/${group.price_monthly ? 'mo' : 'session'}`}</div></>
           )
         ) : (
           <div className="font-bold text-brand-deep">Free</div>

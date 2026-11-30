@@ -50,7 +50,7 @@ export type TutorV2Data = {
 
 export type TutorV2Review = { id: string; stars: number; comment: string | null; who: string; when: string };
 
-type ClassItem = { id: string; name: string; subject: string | null; price: number | null; schedule: string | null };
+type ClassItem = { id: string; name: string; subject: string | null; price: number | null; schedule: string | null; /** Crash course: price is the one-time course fee. */ course?: boolean };
 
 function initials(name: string) {
   return name
@@ -97,7 +97,8 @@ export function StudentTutorProfileV2({
             id: g.id,
             name: g.name,
             subject: g.subject ?? null,
-            price: g.price_monthly ?? null,
+            price: g.pricing_model === 'ONE_TIME' ? (g.price_per_course ?? null) : (g.price_monthly ?? null),
+            course: g.pricing_model === 'ONE_TIME',
             schedule: scheduleLine({ sessions: g.sessions ?? [], schedule_display: g.schedule_display ?? null }),
           }))
         );
@@ -220,7 +221,7 @@ export function StudentTutorProfileV2({
                       title={c.name}
                       meta={c.schedule ?? undefined}
                       price={c.price ? `TT$${TT.format(c.price)}` : 'Free'}
-                      unit={c.price ? '/month' : ''}
+                      unit={c.price ? (c.course ? 'total · Pay once' : '/month') : ''}
                     />
                   </Link>
                 );

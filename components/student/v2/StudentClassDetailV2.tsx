@@ -43,7 +43,7 @@ import { classCommunityLine } from '@/lib/classes/classCommunity';
 import { cn } from '@/lib/utils';
 import { ClassRatingsSection } from '@/components/ratings/v2/ClassRating';
 import { ClassCover } from '@/components/parent/v2/ClassCover';
-import { preorderFor, type GroupData, type ParentGate, type SessionRow } from '@/components/classes/ClassDetailView';
+import { isCrashCourse, preorderFor, type GroupData, type ParentGate, type SessionRow } from '@/components/classes/ClassDetailView';
 import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
 import { classCta, type ClassCta } from '@/lib/classes/classCta';
 import { formatLevel } from '@/lib/utils/formatLevel';
@@ -151,7 +151,9 @@ function PriceBlock({ cta, perLabel }: { cta: ClassCta; perLabel: string }) {
       <p className="m-0 font-display text-[20px] font-black leading-[22px] tabular-nums text-ink">
         {cta.price > 0 ? money(cta.price) : 'Free'}
         {cta.price > 0 ? (
-          <span className="font-body text-[13px] font-bold text-ink-muted">{` /${perLabel}`}</span>
+          <span className="font-body text-[13px] font-bold text-ink-muted">
+            {perLabel === 'course' ? ' total · Pay once' : ` /${perLabel}`}
+          </span>
         ) : null}
       </p>
       <p className="m-0 mt-[2px] truncate text-[13px] text-ink-muted">{cta.caption}</p>
@@ -182,7 +184,7 @@ export function useStudentClassCta(group: GroupData, parentGate: ParentGate | nu
 export function StudentClassJoinBar({ group, parentGate, onJoin }: StudentClassDetailV2Props) {
   const router = useRouter();
   const cta = useStudentClassCta(group, parentGate);
-  const perLabel = group.price_monthly ? 'mo' : 'session';
+  const perLabel = isCrashCourse(group) ? 'course' : group.price_monthly ? 'mo' : 'session';
   return (
     <div className="flex items-center justify-between gap-ds-3 bw-t-hair border-border bg-surface-card px-ds-4 pb-[14px] pt-[13px] lg:hidden">
       <PriceBlock cta={cta} perLabel={perLabel} />
@@ -207,7 +209,8 @@ export function StudentClassDetailV2({ group, parentGate, onJoin }: StudentClass
 
   const subject = group.subject || group.name;
   const tutorName = group.tutor?.display_name || group.tutor?.full_name || 'Tutor';
-  const perLabel = group.price_monthly ? 'mo' : 'session';
+  const course = isCrashCourse(group);
+  const perLabel = course ? 'course' : group.price_monthly ? 'mo' : 'session';
 
   const series = liveSeries(group.sessions);
   const days = new Set<number>(series.flatMap((s) => s.recurrence_days ?? []));
@@ -270,9 +273,17 @@ export function StudentClassDetailV2({ group, parentGate, onJoin }: StudentClass
       </BasicsRow>
       <BasicsRow
         icon={<CreditCard size={18} weight="bold" aria-hidden />}
-        title={cta.price > 0 ? `${money(cta.price)} a ${perLabel === 'mo' ? 'month' : 'session'}` : 'Free'}
+        title={
+          cta.price > 0
+            ? course
+              ? `${money(cta.price)} total · Pay once`
+              : `${money(cta.price)} a ${perLabel === 'mo' ? 'month' : 'session'}`
+            : 'Free'
+        }
         sub={
-          cta.price > 0 && group.price_monthly
+          course
+            ? `One payment for the whole course${group.end_date ? `, which runs until ${new Date(`${group.end_date}T12:00:00-04:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Port_of_Spain' })}` : ''}. Never charged again.`
+            : cta.price > 0 && group.price_monthly
             ? preorder && !group.enrolled
               ? 'First month paid up front · nothing renews by itself'
               : 'Cancel anytime'
