@@ -13,6 +13,12 @@ export async function GET(_req: NextRequest, { params }: Params) {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+    // The class's own tutor (or a superadmin) only. This answered any signed-in
+    // user with every active promotion of any class.
+    const actor = await resolveGroupActor({ groupId, userId: user.id, email: user.email });
+    if (actor.notFound) return NextResponse.json({ error: 'Group not found' }, { status: 404 });
+    if (!actor.authorized) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+
     const service = getServiceClient();
 
     // This used to try an rpc('get_group_promotions') first and fall back to a
@@ -31,6 +37,8 @@ export async function GET(_req: NextRequest, { params }: Params) {
       .eq('group_id', groupId)
       .eq('active', true)
       .is('user_id', null)
+      // Coupons (migration 300) are managed in Coupons & promotions.
+      .in('kind', ['early-bird', 'time-limited', 'open-ended'])
       .order('created_at', { ascending: false });
 
     if (err2) {
