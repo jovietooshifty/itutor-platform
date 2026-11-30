@@ -1385,13 +1385,17 @@ function SecureSpotExplainer({
   );
 }
 
-export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, parentGate = null }: {
+export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, parentGate = null, couponCode = null, onCouponRejected }: {
   group: GroupData;
   onBack: () => void;
   onSuccess: (step: Step) => void;
   profile: any;
   hasLinkedParent: boolean;
   parentGate?: ParentGate | null;
+  /** A class coupon from the share link (?coupon=). Sent to the subscribe checkout. */
+  couponCode?: string | null;
+  /** Checkout refused the coupon: the page forgets it so the next press pays the normal price. */
+  onCouponRejected?: () => void;
 }) {
   // ── Which seats this class has, and which one is being bought ─────────────
   //
@@ -1506,10 +1510,11 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
         const res = await fetch(`/api/groups/${group.id}/subscribe`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ seatType: chosenSeat }),
+          body: JSON.stringify({ seatType: chosenSeat, couponCode: couponCode ?? undefined }),
         });
         const data = await res.json();
         if (data.parent_approval_required) { onSuccess('awaiting-parent'); return; }
+        if (data.reason === 'coupon_unavailable') { onCouponRejected?.(); throw new Error(data.error); }
         if (data.join_requested) { onSuccess('awaiting-approval'); return; }
         if (data.checkout_url) { window.location.href = data.checkout_url; return; }
         if (!res.ok) throw new Error(data.error || 'Could not send your request. Please try again.');
@@ -1586,10 +1591,12 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
           // seat that does not exist rather than downgrading it, because someone
           // who chose "in person" and got an online seat would find out by
           // turning up at a venue not expecting them.
-          body: JSON.stringify({ seatType: chosenSeat }),
+          // The link's coupon, when there is one; checkout re-validates it.
+          body: JSON.stringify({ seatType: chosenSeat, couponCode: couponCode ?? undefined }),
         });
         const data = await res.json();
         if (data.parent_approval_required) { onSuccess('awaiting-parent'); return; }
+        if (data.reason === 'coupon_unavailable') { onCouponRejected?.(); throw new Error(data.error); }
         // A class that takes requests: the server raised the request rather
         // than starting a checkout. The tutor approves, then this button pays.
         if (data.join_requested) { onSuccess('awaiting-approval'); return; }
