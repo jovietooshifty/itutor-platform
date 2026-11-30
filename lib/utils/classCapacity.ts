@@ -61,3 +61,19 @@ export function capacityLabel(
   const d = classCapacityDisplay(enrolled, capacity);
   return d.kind === 'hidden' ? null : d.label;
 }
+
+/**
+ * How many students are in a class, as a coarse band for the class card
+ * (owner, 30 Nov 2026): "<5", "<10", "10-20", "20+".
+ *
+ * A band, not the number, so a new class reads "<5" rather than "0" — the same
+ * empty-room problem the spots-left rule above avoids. Safe for students and
+ * parents; tutors and admins still see real counts elsewhere.
+ */
+export function classSizeBand(enrolled: number | null | undefined): { label: string; title: string } {
+  const n = Math.max(0, Number(enrolled ?? 0) || 0);
+  if (n < 5) return { label: '<5', title: 'Fewer than 5 students' };
+  if (n < 10) return { label: '<10', title: 'Fewer than 10 students' };
+  if (n <= 20) return { label: '10–20', title: '10 to 20 students' };
+  return { label: '20+', title: 'More than 20 students' };
+}

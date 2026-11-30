@@ -22,7 +22,7 @@ import Link from 'next/link';
 import { Star, Calendar, Clock, Users, Flame, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
-import { classCapacityDisplay } from '@/lib/utils/classCapacity';
+import { classCapacityDisplay, classSizeBand } from '@/lib/utils/classCapacity';
 import type { ScheduleEntry } from '@/lib/utils/scheduleFormat';
 
 /** Everything the card renders. Filter-only fields live on the caller. */
@@ -144,6 +144,7 @@ export default function ClassCard({
   // count did, so showing one without the other keeps the
   // problem and only removes the words.
   const capacity = classCapacityDisplay(l.seats.taken, l.seats.total);
+  const size = classSizeBand(l.seats.taken);
   const pctFull =
     capacity.kind === 'hidden' || !l.seats.total
       ? null
@@ -188,6 +189,15 @@ export default function ClassCard({
         </div>
 
         <div className="flex flex-wrap gap-1.5">
+          {/* Class size as a band, never the exact number (owner, 30 Nov). */}
+          <span
+            title={size.title}
+            aria-label={size.title}
+            className="inline-flex items-center gap-1 text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full border border-border bg-muted text-muted-foreground"
+          >
+            <Users className="size-3" aria-hidden />
+            {size.label}
+          </span>
           {l.requireJoinRequests && !enrolled && (
             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-border bg-muted text-muted-foreground">
               Approval required
