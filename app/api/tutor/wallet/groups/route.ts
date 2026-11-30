@@ -42,7 +42,7 @@ export async function GET() {
   // All non-cancelled enrollments for these groups
   const { data: enrollments } = await admin
     .from('group_enrollments')
-    .select('id, group_id, student_id, status, payment_status, plan_price_ttd, last_paid_at, current_period_start, current_period_end, next_payment_due_at, cancel_at_period_end, pending_payment_expires_at')
+    .select('id, group_id, student_id, status, payment_status, plan_price_ttd, last_paid_at, current_period_start, current_period_end, next_payment_due_at, cancel_at_period_end, pending_payment_expires_at, billing_provider')
     .in('group_id', groupIds)
     .eq('enrollment_type', 'SUBSCRIPTION')
     .not('status', 'eq', 'CANCELLED')
@@ -154,9 +154,12 @@ export async function GET() {
       return false;
     }).length;
 
-    // Projected = sum of plan_price_ttd for ACTIVE enrollments (expected monthly revenue)
+    // Projected = sum of plan_price_ttd for ACTIVE enrollments (expected monthly revenue).
+    // A crash-course fee (billing_provider 'one_time') is paid once, not every
+    // month, and is held until the course ends (migration 286) — counting it
+    // here would show the whole course fee as recurring monthly income.
     const projectedThisMonth = groupEnrollments
-      .filter((e: any) => e.status === 'ACTIVE')
+      .filter((e: any) => e.status === 'ACTIVE' && e.billing_provider !== 'one_time')
       .reduce((sum: number, e: any) => sum + Number(e.plan_price_ttd ?? g.price_monthly ?? 0), 0);
 
     const subscribers = groupEnrollments.map((e: any) => {
@@ -173,6 +176,8 @@ export async function GET() {
         current_period_end: e.current_period_end ?? null,
         next_payment_due_at: e.next_payment_due_at ?? null,
         cancel_at_period_end: e.cancel_at_period_end ?? false,
+        // A crash course: paid once; next_payment_due_at is the course end, not a charge.
+        one_time: e.billing_provider === 'one_time',
         paid_this_month: paidThisMonthByEnrollment.has(e.id),
         paid_periods: paidPeriodsByEnrollment.get(e.id) ?? [],
       };
