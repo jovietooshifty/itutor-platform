@@ -32,6 +32,8 @@ import { needsTutorRequest, preorderFor, type GroupData, type ParentGate, type S
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import CheckoutCreditsChoice, { type CreditChoice } from '@/components/credits/CheckoutCreditsChoice';
 import { invalidateCredits, useCredits } from '@/lib/credits/useCredits';
+import { usePriceQuote } from '@/lib/promotions/couponLink';
+import { CouponPriceNote, quoteChargeSentence } from '@/components/promotions/CouponPriceNote';
 
 export interface StudentJoinSheetProps {
   group: GroupData;
@@ -42,13 +44,34 @@ export interface StudentJoinSheetProps {
   onSuccess: (step: Step) => void;
   profile: { id?: string | null } | null;
   parentGate: ParentGate | null;
+  /** A class coupon from the share link (?coupon=). Sent to checkout. */
+  couponCode?: string | null;
+  /** Checkout refused the coupon: the page forgets it, so the next press pays the normal price. */
+  onCouponRejected?: () => void;
 }
 
-export function StudentJoinSheet({ group, step, onClose, onSuccess, profile, parentGate }: StudentJoinSheetProps) {
+export function StudentJoinSheet({
+  group,
+  step,
+  onClose,
+  onSuccess,
+  profile,
+  parentGate,
+  couponCode,
+  onCouponRejected,
+}: StudentJoinSheetProps) {
   if (step === 'detail') return null;
   if (step === 'join') {
     return (
-      <JoinSheetBody group={group} onClose={onClose} onSuccess={onSuccess} profile={profile} parentGate={parentGate} />
+      <JoinSheetBody
+        group={group}
+        onClose={onClose}
+        onSuccess={onSuccess}
+        profile={profile}
+        parentGate={parentGate}
+        couponCode={couponCode}
+        onCouponRejected={onCouponRejected}
+      />
     );
   }
   return <OutcomeSheet group={group} kind={step} onClose={onClose} />;
@@ -136,6 +159,8 @@ function JoinSheetBody({
   onSuccess,
   profile,
   parentGate,
+  couponCode,
+  onCouponRejected,
 }: Omit<StudentJoinSheetProps, 'step'>) {
   // ── Seats and payment method: JoinFlow's rules, unchanged ──
   const physicalClasses = usePhysicalClasses();
@@ -157,8 +182,22 @@ function JoinSheetBody({
   const isRequest = needsTutorRequest(group);
   const price = group.price_monthly ?? group.price_per_session ?? 0;
   const promo = group.active_promotion;
-  const discountedPrice = promo ? Math.round(price * (1 - promo.discount / 100)) : null;
+  // The server's quote is the price checkout will charge: the cheapest of the
+  // class promotion, this student's scholarship and the link's coupon. The
+  // class payload's active_promotion is only the fallback while it loads.
+  const quote = usePriceQuote(group.id, { coupon: couponCode, enabled: price > 0 && Boolean(group.price_monthly) });
+  const quoted = quote?.best ?? null;
+  const discountedPrice = quote
+    ? quoted
+      ? quoted.price
+      : null
+    : promo
+      ? Math.round(price * (1 - promo.discount / 100))
+      : null;
+  const discountLabel = quote ? (quoted ? quoted.discount_percent : null) : (promo?.discount ?? null);
   const effectivePrice = discountedPrice ?? price;
+  // A free scholarship: the subscribe call enrols without a card.
+  const freeForMe = price > 0 && discountedPrice === 0;
   // A paid class that needs the tutor's yes: the tap only raises the request
   // (/subscribe answers 202 join_requested). Payment, cash and credits come
   // after approval, so none of them are offered yet.
@@ -172,12 +211,12 @@ function JoinSheetBody({
   const preorder = preorderFor(group);
   const gated = Boolean(parentGate?.needsParentApproval) && !isFull;
   const parentLabel = parentGate?.parentName ?? 'your parent';
-  const cashChosen = payMethod === 'cash' && price > 0 && !isFull && !requestFirst;
+  const cashChosen = payMethod === 'cash' && price > 0 && !isFull && !requestFirst && !freeForMe;
 
   const [creditChoice, setCreditChoice] = useState<CreditChoice>('none');
   const { data: creditData } = useCredits('lite');
   const creditBalance = creditData?.wallet?.available ?? 0;
-  const creditsOffered = price > 0 && !isFull && !gated && !cashChosen && !preorder && !requestFirst;
+  const creditsOffered = price > 0 && !isFull && !gated && !cashChosen && !preorder && !requestFirst && !freeForMe;
   const usingCredits = creditsOffered ? creditChoice : 'none';
 
   const heading = isFull
@@ -204,6 +243,8 @@ function JoinSheetBody({
           : 'Reserve my place'
         : isRequest
           ? 'Send request to tutor'
+          : freeForMe
+            ? 'Join for free'
           : payMethod === 'cash' && price > 0
             ? 'Hold my place'
             : usingCredits === 'one_month'
@@ -235,9 +276,10 @@ function JoinSheetBody({
         const res = await fetch(`/api/groups/${group.id}/subscribe`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ seatType: chosenSeat }),
+          body: JSON.stringify({ seatType: chosenSeat, couponCode: couponCode ?? undefined }),
         });
         const data = await res.json();
+        if (data.reason === 'coupon_unavailable') { onCouponRejected?.(); throw new Error(data.error); }
         if (data.parent_approval_required) { onSuccess('awaiting-parent'); return; }
         if (data.join_requested || data.waitlisted) { onSuccess('awaiting-approval'); return; }
         if (!res.ok) throw new Error(data.error || 'Could not send the request. Please try again.');
@@ -260,7 +302,7 @@ function JoinSheetBody({
         throw new Error('Could not start the payment. Please try again.');
       }
 
-      if (payMethod === 'cash' && price > 0 && !isFull) {
+      if (payMethod === 'cash' && price > 0 && !isFull && !freeForMe) {
         const res = await fetch(`/api/groups/${group.id}/cash-hold`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -292,12 +334,15 @@ function JoinSheetBody({
         const res = await fetch(`/api/groups/${group.id}/subscribe`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ seatType: chosenSeat }),
+          body: JSON.stringify({ seatType: chosenSeat, couponCode: couponCode ?? undefined }),
         });
         const data = await res.json();
+        if (data.reason === 'coupon_unavailable') { onCouponRejected?.(); throw new Error(data.error); }
         if (data.parent_approval_required) { onSuccess('awaiting-parent'); return; }
         if (data.checkout_url) { window.location.href = data.checkout_url; return; }
         if (data.waitlisted) { onSuccess('awaiting-approval'); return; }
+        // A free scholarship enrols on the spot ({ free: true }) and falls
+        // through to 'joined' below.
         if (res.status === 503) throw new Error('Online payments are not available right now. Please contact the tutor directly.');
         if (!res.ok) throw new Error(data.detail ? `${data.error}: ${data.detail}` : (data.error || 'Failed to process enrolment. Please try again.'));
       } else {
@@ -336,6 +381,9 @@ function JoinSheetBody({
       }
     >
       <ClassRowCard group={group} />
+
+      {/* Coupon / scholarship / promotion price, and why a link's coupon did not apply. */}
+      {!isFull && price > 0 ? <CouponPriceNote quote={quote} /> : null}
 
       {gated ? (
         <>
@@ -455,13 +503,15 @@ function JoinSheetBody({
                 <SummaryRow
                   label="Price"
                   value={
-                    promo && discountedPrice !== null
-                      ? `${money(discountedPrice)} /${per === 'month' ? 'mo' : 'session'} · ${promo.discount}% off`
+                    discountedPrice === 0
+                      ? 'Free for you'
+                      : discountLabel !== null && discountedPrice !== null
+                      ? `${money(discountedPrice)} /${per === 'month' ? 'mo' : 'session'} · ${discountLabel}% off`
                       : `${money(totalPrice)} /${per === 'month' ? 'mo' : 'session'}`
                   }
                 />
               ) : null}
-              {price > 0 && !isFull && payMethod === 'card' && usingCredits !== 'one_month' ? (
+              {price > 0 && !isFull && payMethod === 'card' && usingCredits !== 'one_month' && !freeForMe ? (
                 <SummaryRow label="Card processing" value="Added at checkout" />
               ) : null}
             </div>
@@ -477,7 +527,14 @@ function JoinSheetBody({
                 : usingCredits === 'one_month'
                   ? ["This buys one month and does not renew. We'll remind you before it ends."]
                   : price > 0 && !isFull && payMethod === 'card'
-                    ? [`You'll be charged ${money(totalPrice)}${group.price_monthly ? ' each month' : ' per session'}. Cancel any time from Billing.`]
+                    ? [
+                        // Truthful about a limited discount: the price now, how
+                        // many payments it covers, and what it is after.
+                        `${
+                          quoteChargeSentence(quote, price) ??
+                          `You'll be charged ${money(totalPrice)}${group.price_monthly ? ' each month' : ' per session'}.`
+                        } Cancel any time from Billing.`,
+                      ]
                     : ['You can cancel any time from your account.']),
               ...(isRequest ? ['The tutor will review your request and respond within 48 hours.'] : []),
               ...(isFull ? ["You'll be notified the moment a seat opens — no obligation."] : []),
