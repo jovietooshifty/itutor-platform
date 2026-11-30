@@ -167,10 +167,14 @@ export async function applyCreditsToRenewal(params: {
     return { ok: false, status: 409, body: { error: 'Your next payment has nothing to apply credits to.', reason: 'nothing_due' } };
   }
   const meta = (sub.metadata ?? {}) as Record<string, string>;
+  // full_total_cents: the undiscounted Price, once a limited promotion
+  // (first payment / first N months, migration 300) has run out.
   const baseTtd =
     Number(meta.recurring_total_cents) === preCreditCents && Number.isFinite(Number(meta.base_amount_ttd))
       ? Number(meta.base_amount_ttd)
-      : baseFromGrossForProvider(preCreditCents / 100, 'stripe');
+      : Number(meta.full_total_cents) === preCreditCents && Number(meta.full_base_amount_ttd) > 0
+        ? Number(meta.full_base_amount_ttd)
+        : baseFromGrossForProvider(preCreditCents / 100, 'stripe');
 
   const wallet = await getWallet(admin, userId);
   const quote = quoteCredits({
