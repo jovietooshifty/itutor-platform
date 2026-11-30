@@ -65,6 +65,14 @@ export interface Message {
   attachment_url?: string | null;
   attachment_type?: MessageAttachmentType | null;
   attachment_name?: string | null;
+  /** Path in the private message-attachments bucket (migration 290). */
+  attachment_path?: string | null;
+  attachment_mime?: string | null;
+  attachment_size?: number | null;
+  /** Set by a future retention job; the UI then shows "Attachment expired". */
+  attachment_expired_at?: string | null;
+  /** True when the message carries a file (live payloads omit the path). */
+  has_attachment?: boolean;
   is_read: boolean;
   created_at: string;
 }

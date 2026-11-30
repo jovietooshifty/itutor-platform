@@ -39,6 +39,7 @@ import {
   WhatsappLogo,
 } from '@phosphor-icons/react';
 import { Button, Tag } from '@/components/ui';
+import MessageTeacherButton from '@/components/messaging/MessageTeacherButton';
 import { classCommunityLine } from '@/lib/classes/classCommunity';
 import { cn } from '@/lib/utils';
 import { ClassRatingsSection } from '@/components/ratings/v2/ClassRating';
@@ -341,6 +342,10 @@ export function StudentClassDetailV2({ group, parentGate, onJoin }: StudentClass
             </span>
             <CaretRight size={20} weight="bold" className="shrink-0 text-ink" aria-hidden />
           </Link>
+        ) : null}
+        {/* Ask before joining: opens (or reuses) the 1:1 chat with the tutor. */}
+        {group.tutor && !group.enrolled ? (
+          <MessageTeacherButton tutorId={group.tutor.id} tutorName={tutorName} audience="student" />
         ) : null}
 
         <div className="lg:hidden">{basics}</div>

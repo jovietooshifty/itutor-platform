@@ -56,7 +56,7 @@ import {
   declineConversationRequest,
   getConversations,
   getConversationWithStatus,
-  getMessages,
+  getMessagePage,
   markMessagesAsRead,
   sendMessage,
   subscribeToMessages,
@@ -64,8 +64,16 @@ import {
 } from '@/lib/services/notificationService';
 import type { ConversationWithParticipant, Message } from '@/lib/types/notifications';
 import { getDisplayName } from '@/lib/utils/displayName';
+import { onLiveMessage } from '@/lib/messaging/live';
 import { getRelativeTime } from '@/lib/utils/calendar';
-import { uploadMessageAttachment } from '@/lib/utils/messageAttachments';
+import {
+  attachmentKindOf,
+  attachmentProblem,
+  MESSAGE_ATTACHMENT_ACCEPT,
+  uploadMessageAttachment,
+} from '@/lib/utils/messageAttachments';
+import MessageAttachment from '@/components/messaging/MessageAttachment';
+import { compressImage, createVoiceRecorder, voiceBlob, VOICE_NOTE_MAX_SECONDS } from '@/lib/messaging/media';
 import { useWide } from '@/components/parent/v2/useWide';
 import type { MessageContext, MessagePerson } from '@/lib/tutor/messageContext';
 import TutorV2Shell from './TutorV2Shell';
@@ -179,32 +187,6 @@ function CenterNote({ icon, title, body, action }: { icon?: ReactNode; title: st
   );
 }
 
-function Attachment({ m }: { m: Message }) {
-  const url = safeUrl(m.attachment_url);
-  if (!url) return null;
-  if (m.attachment_type === 'image') {
-    return (
-      <a href={url} target="_blank" rel="noreferrer" className="block">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt={m.attachment_name ?? 'Image'} className="max-h-60 max-w-full rounded-ds-sm object-cover" />
-      </a>
-    );
-  }
-  if (m.attachment_type === 'voice') {
-    return <audio controls preload="none" src={url} className="h-10 w-[240px] max-w-full" />;
-  }
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noreferrer"
-      className="flex min-w-0 items-center gap-ds-2 font-extrabold text-ink underline underline-offset-2"
-    >
-      <Paperclip size={16} weight="bold" aria-hidden className="shrink-0" />
-      <span className="min-w-0 [overflow-wrap:anywhere]">{m.attachment_name || 'Attachment'}</span>
-    </a>
-  );
-}
 
 function fmtSecs(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -227,6 +209,10 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   const [messages, setMessages] = useState<Message[]>([]);
   const [status, setStatus] = useState<ConversationWithStatus | null>(null);
   const [threadLoading, setThreadLoading] = useState(false);
+  // History is paged (get_messages, migration 294): the latest 50 on open,
+  // 50 older each time the user asks for more.
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -299,18 +285,20 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
       setThreadError(null);
       setSendError(null);
       setMessages([]);
+      setHasMore(false);
       setStatus(null);
       setDraft('');
       setFile(null);
       try {
-        const [conv, msgs] = await Promise.all([getConversationWithStatus(id), getMessages(id, me)]);
+        const [conv, page] = await Promise.all([getConversationWithStatus(id), getMessagePage(id, me)]);
         if (req !== threadReq.current) return;
         if (!conv || (conv.participant_1_id !== me && conv.participant_2_id !== me)) {
           setThreadError('This conversation could not be opened.');
           return;
         }
         setStatus(conv);
-        setMessages(msgs);
+        setMessages(page.messages);
+        setHasMore(page.hasMore);
         void markMessagesAsRead(id, me);
         setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, unread_count: 0 } : c)));
       } catch {
@@ -338,6 +326,42 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     }
   }, [wide, openId, initialConversationId, loading, conversations, openThread]);
 
+  // Live inbox: new messages arrive on this user's own channel
+  // (lib/messaging/live) and update the list from the payload — preview, time,
+  // unread, order. Only a conversation the list has never seen refetches.
+  const openIdRef = useRef<string | null>(null);
+  openIdRef.current = openId;
+  const convsRef = useRef<Conv[]>([]);
+  convsRef.current = conversations;
+  useEffect(() => {
+    if (!me) return;
+    return onLiveMessage(me, (e) => {
+      if (e.audience !== 'participant') return;
+      const cid = e.message.conversation_id;
+      if (!convsRef.current.some((c) => c.id === cid)) {
+        void getConversations(me)
+          .then(setConversations)
+          .catch(() => {});
+        return;
+      }
+      setConversations((prev) => {
+        const next = prev.map((c) =>
+          c.id === cid
+            ? {
+                ...c,
+                last_message_at: e.conversation.last_message_at,
+                last_message_preview: e.conversation.last_message_preview ?? c.last_message_preview,
+                status: e.conversation.status ?? c.status,
+                initiated_by_id: e.conversation.initiated_by_id ?? c.initiated_by_id,
+                unread_count: openIdRef.current === cid ? 0 : c.unread_count + 1,
+              }
+            : c
+        );
+        return [...next].sort((a, b) => (b.last_message_at ?? '').localeCompare(a.last_message_at ?? ''));
+      });
+    });
+  }, [me]);
+
   // Realtime: new rows in the open thread.
   useEffect(() => {
     if (!openId || !me) return;
@@ -357,13 +381,16 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     };
   }, [openId, me]);
 
+  // Only a NEW last message scrolls to the bottom; loading older ones keeps
+  // the reader where they are (see loadOlder).
+  const lastMessageId = messages[messages.length - 1]?.id ?? null;
   // Wide: scroll the thread pane only, so the page itself does not jump.
   // Phone: the thread is the page, so scroll the window to the last message.
   useEffect(() => {
     const pane = paneRef.current;
     if (pane) pane.scrollTop = pane.scrollHeight;
     else bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length, openId, threadLoading]);
+  }, [lastMessageId, openId, threadLoading]);
 
   // Stop a recording (and its mic) if the tutor leaves the page mid-note.
   useEffect(
@@ -374,6 +401,29 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     },
     []
   );
+
+  const loadOlder = async () => {
+    const id = openId;
+    const oldest = messages[0];
+    if (!id || !me || !oldest || loadingOlder) return;
+    setLoadingOlder(true);
+    const pane = paneRef.current;
+    const fromBottom = pane ? pane.scrollHeight - pane.scrollTop : document.documentElement.scrollHeight - window.scrollY;
+    try {
+      const page = await getMessagePage(id, me, oldest);
+      if (id !== openIdRef.current) return;
+      setMessages((prev) => [...page.messages.filter((m) => !prev.some((x) => x.id === m.id)), ...prev]);
+      setHasMore(page.hasMore);
+      requestAnimationFrame(() => {
+        if (pane) pane.scrollTop = pane.scrollHeight - fromBottom;
+        else window.scrollTo(0, document.documentElement.scrollHeight - fromBottom);
+      });
+    } catch {
+      setThreadError('Older messages did not load. Try again.');
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   const refreshStatus = async (id: string) => {
     const conv = await getConversationWithStatus(id);
@@ -388,13 +438,24 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     try {
       let opts: Parameters<typeof sendMessage>[3];
       if (attachment) {
-        const { url, name } = await uploadMessageAttachment(
+        // Photos are shrunk (≤1600 px, WebP/JPEG 80%) before upload.
+        const blob =
+          attachment.kind === 'image' && attachment.blob instanceof File
+            ? await compressImage(attachment.blob)
+            : attachment.blob;
+        const up = await uploadMessageAttachment(
           me,
-          attachment.blob,
+          blob,
           attachment.kind,
-          attachment.blob instanceof File ? attachment.blob.name : undefined
+          blob instanceof File ? blob.name : undefined
         );
-        opts = { attachmentUrl: url, attachmentType: attachment.kind, attachmentName: name };
+        opts = {
+          attachmentPath: up.path,
+          attachmentType: attachment.kind,
+          attachmentName: up.name,
+          attachmentMime: up.mime,
+          attachmentSize: up.size,
+        };
       }
       const row = await sendMessage(id, me, text, opts);
       setMessages((prev) => (prev.some((x) => x.id === row.id) ? prev : [...prev, row]));
@@ -420,14 +481,20 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   const send = () => {
     const text = draft.trim();
     if (!text && !file) return;
-    void deliver(text, file ? { blob: file, kind: file.type.startsWith('image/') ? 'image' : 'file' } : undefined);
+    const kind = file ? attachmentKindOf(file) : null;
+    if (file && (!kind || kind === 'voice')) {
+      setSendError('You can send photos, PDFs and voice notes only.');
+      return;
+    }
+    void deliver(text, file && kind ? { blob: file, kind } : undefined);
   };
 
   const startRecording = async () => {
     setSendError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
+      // Opus ~24 kbps where possible (Safari: AAC/MP4) — lib/messaging/media.
+      const rec = createVoiceRecorder(stream);
       recChunks.current = [];
       recSend.current = false;
       rec.ondataavailable = (e) => {
@@ -437,7 +504,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
         stream.getTracks().forEach((t) => t.stop());
         if (recTimer.current) clearInterval(recTimer.current);
         setRecording(false);
-        const blob = new Blob(recChunks.current, { type: 'audio/webm' });
+        const blob = voiceBlob(recChunks.current, rec);
         if (recSend.current && blob.size > 0) void deliver('', { blob, kind: 'voice' });
       };
       recorderRef.current = rec;
@@ -454,6 +521,12 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     recSend.current = andSend;
     if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
   };
+
+  // Voice notes stop and send by themselves at two minutes.
+  useEffect(() => {
+    if (recording && recSecs >= VOICE_NOTE_MAX_SECONDS) stopRecording(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording, recSecs]);
 
   const answerRequest = async (accept: boolean) => {
     if (!openId || !me) return;
@@ -689,6 +762,14 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
           body={`Say hello to ${firstName(otherName)}.`}
         />
       ) : (
+        <>
+        {hasMore ? (
+          <div className="mb-ds-3 flex justify-center">
+            <Button size="sm" variant="outline" disabled={loadingOlder} onClick={() => void loadOlder()}>
+              {loadingOlder ? 'Loading…' : 'Load older messages'}
+            </Button>
+          </div>
+        ) : null}
         <ol className="flex flex-col gap-ds-2">
           {messages.map((m) => {
             const mine = m.sender_id === me;
@@ -701,7 +782,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
                       mine ? 'rounded-br-ds-sm bg-brand' : 'rounded-bl-ds-sm bw-hair border-border bg-surface-card'
                     )}
                   >
-                    <Attachment m={m} />
+                    <MessageAttachment m={m} />
                     {m.content ? (
                       <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.content}</p>
                     ) : null}
@@ -712,6 +793,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
             );
           })}
         </ol>
+        </>
       )}
       <div ref={bottomRef} />
     </>
@@ -749,7 +831,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
       </button>
       <p className="flex min-w-0 flex-1 items-center gap-ds-2 font-body text-[14px] font-extrabold text-ink" aria-live="polite">
         <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-ds-full bg-danger" aria-hidden />
-        Recording {fmtSecs(recSecs)}
+        Recording {fmtSecs(recSecs)} / {fmtSecs(VOICE_NOTE_MAX_SECONDS)}
       </p>
       <Button size="md" variant="primary" onClick={() => stopRecording(true)}>
         <PaperPlaneRight size={18} weight="bold" aria-hidden />
@@ -783,11 +865,20 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
           ref={fileInput}
           type="file"
           className="hidden"
-          accept="image/*,.pdf,.doc,.docx,.txt"
+          accept={MESSAGE_ATTACHMENT_ACCEPT}
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) setFile(f);
             e.target.value = '';
+            if (!f) return;
+            // Images are shrunk before upload, so only a non-image is held to
+            // the 10 MB cap here; the bucket and send_message check again.
+            const problem = f.type.startsWith('image/') ? (attachmentKindOf(f) ? null : attachmentProblem(f)) : attachmentProblem(f);
+            if (problem) {
+              setSendError(problem);
+              return;
+            }
+            setSendError(null);
+            setFile(f);
           }}
         />
         <button

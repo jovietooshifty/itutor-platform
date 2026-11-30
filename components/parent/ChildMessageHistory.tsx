@@ -22,9 +22,73 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Eye, Loader2, Lock } from 'lucide-react';
+import MessageAttachment from '@/components/messaging/MessageAttachment';
+import { threadStamp, useReadOnlyThread } from '@/components/messaging/useReadOnlyThread';
 
-type Message = { id: string; fromChild: boolean; text: string; at: string };
-type Thread = { id: string; tutorName: string; tutorAvatar: string | null; messages: Message[] };
+type Thread = {
+  id: string;
+  conversationId: string | null;
+  tutorName: string;
+  tutorAvatar: string | null;
+  messageCount: number;
+};
+
+/**
+ * The open history, VIEW ONLY: paged through get_messages (the database applies
+ * the 225 rules: tutor threads, from the link date), attachments through the
+ * signed-link route, live on the parent's own channel. No composer.
+ */
+function ThreadMessages({ thread, childId, first }: { thread: Thread; childId: string; first: string }) {
+  const { messages, hasMore, loading, loadingOlder, error, loadOlder } = useReadOnlyThread(thread.conversationId);
+  if (loading) {
+    return (
+      <div className="flex justify-center py-4 text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" />
+      </div>
+    );
+  }
+  return (
+    <>
+      {error ? <p className="text-xs text-red-600">{error}</p> : null}
+      {hasMore ? (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => void loadOlder()}
+            disabled={loadingOlder}
+            className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-ink hover:bg-muted disabled:opacity-50"
+          >
+            {loadingOlder ? 'Loading…' : 'Load older messages'}
+          </button>
+        </div>
+      ) : null}
+      {messages.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Nothing since you were linked.</p>
+      ) : (
+        messages.map((m) => {
+          const fromChild = m.sender_id === childId;
+          return (
+            <div key={m.id} className={`flex ${fromChild ? 'justify-end' : 'justify-start'}`}>
+              <div className="max-w-[82%]">
+                <div
+                  className={`flex flex-col gap-2 rounded-2xl border px-3 py-2 text-sm leading-relaxed ${
+                    fromChild ? 'border-brand/30 bg-brand/10 text-ink' : 'border-border bg-background text-ink'
+                  }`}
+                >
+                  <MessageAttachment m={m} />
+                  {m.content ? <span className="whitespace-pre-wrap">{m.content}</span> : null}
+                </div>
+                <div className={`mt-1 text-[10px] text-muted-foreground ${fromChild ? 'text-right' : 'text-left'}`}>
+                  {fromChild ? first : thread.tutorName} · {threadStamp(m.created_at)}
+                </div>
+              </div>
+            </div>
+          );
+        })
+      )}
+    </>
+  );
+}
 
 export default function ChildMessageHistory({
   childId,
@@ -118,9 +182,9 @@ export default function ChildMessageHistory({
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-bold text-ink">{t.tutorName}</div>
                   <div className="text-xs text-muted-foreground">
-                    {t.messages.length === 0
+                    {t.messageCount === 0
                       ? 'Nothing since you were linked'
-                      : `${t.messages.length} message${t.messages.length === 1 ? '' : 's'}`}
+                      : `${t.messageCount} message${t.messageCount === 1 ? '' : 's'}`}
                   </div>
                 </div>
               </div>
@@ -165,44 +229,14 @@ export default function ChildMessageHistory({
             </div>
 
             <div className="space-y-2.5 bg-muted/30 p-3.5">
-              {t.messages.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  Nothing since you were linked.
-                </p>
-              ) : (
-                t.messages.map((m) => (
-                  <div
-                    key={m.id}
-                    className={`flex ${m.fromChild ? 'justify-end' : 'justify-start'}`}
-                  >
-                    <div className="max-w-[82%]">
-                      <div
-                        className={`rounded-2xl border px-3 py-2 text-sm leading-relaxed ${
-                          m.fromChild
-                            ? 'border-brand/30 bg-brand/10 text-ink'
-                            : 'border-border bg-background text-ink'
-                        }`}
-                      >
-                        {m.text}
-                      </div>
-                      <div
-                        className={`mt-1 text-[10px] text-muted-foreground ${
-                          m.fromChild ? 'text-right' : 'text-left'
-                        }`}
-                      >
-                        {m.fromChild ? first : t.tutorName} · {m.at}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
+              <ThreadMessages thread={t} childId={childId} first={first} />
             </div>
 
             {/* No composer, and the reason stated rather than left as a gap. */}
             <div className="flex items-center gap-2 border-t border-border p-3">
               <Lock className="size-3.5 shrink-0 text-muted-foreground" />
               <p className="text-xs text-muted-foreground">
-                You cannot reply here. To speak to {t.tutorName}, use your own thread under Feedback.
+                View only: you can read this conversation but cannot send in it. To speak to {t.tutorName}, use your own thread under Feedback.
               </p>
             </div>
           </div>

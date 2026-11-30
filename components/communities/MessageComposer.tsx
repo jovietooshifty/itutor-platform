@@ -49,12 +49,12 @@ export default function MessageComposer({
         const f = attachmentDraft!.file!;
         const isImage = f.type.startsWith('image/');
         const res = await uploadMessageAttachment(user.id, f, isImage ? 'image' : 'file', f.name);
-        attachmentUrl = res.url;
+        attachmentUrl = res.path; // dead community feature; the bucket is private (mig 290), so this is a path
         attachmentType = isImage ? 'image' : 'file';
         attachmentName = res.name;
       } else if (hasVoice) {
         const res = await uploadMessageAttachment(user.id, attachmentDraft!.voiceBlob!, 'voice');
-        attachmentUrl = res.url;
+        attachmentUrl = res.path; // dead community feature; the bucket is private (mig 290), so this is a path
         attachmentType = 'voice';
         attachmentName = res.name;
       }
@@ -101,7 +101,7 @@ export default function MessageComposer({
         user_id: user.id,
         parent_message_id: parentMessageId,
         content: null,
-        attachment_url: res.url,
+        attachment_url: res.path,
         attachment_type: 'voice',
         attachment_name: res.name,
       });

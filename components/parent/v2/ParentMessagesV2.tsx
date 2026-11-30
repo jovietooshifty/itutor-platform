@@ -25,7 +25,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useProfile } from '@/lib/hooks/useProfile';
-import { getMessages, getOrCreateConversation, sendMessage } from '@/lib/services/notificationService';
+import {
+  getConversations,
+  getMessagePage,
+  getOrCreateConversation,
+  markMessagesAsRead,
+  sendMessage,
+  subscribeToMessages,
+} from '@/lib/services/notificationService';
 import { Button, NavRow } from '@/components/ui';
 import { DsIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
@@ -88,6 +95,9 @@ export default function ParentMessagesV2() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [threadLoading, setThreadLoading] = useState(false);
+  // Paged history (get_messages, migration 294): latest 50, older on request.
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -97,8 +107,26 @@ export default function ParentMessagesV2() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch('/api/parent/tutors', { cache: 'no-store' });
-        if (res.ok) setTutors((await res.json()).tutors ?? []);
+        // Tutors who teach a child, plus any tutor the parent already has a
+        // thread with — e.g. one opened with "Message teacher" on a class page
+        // before joining (migration 295). The database decides who may be
+        // messaged; this list only shows who already can be.
+        const [res, inbox] = await Promise.all([
+          fetch('/api/parent/tutors', { cache: 'no-store' }),
+          getConversations('').catch(() => []),
+        ]);
+        const connected: Tutor[] = res.ok ? (await res.json()).tutors ?? [] : [];
+        const extra: Tutor[] = inbox
+          .filter((c) => c.other_participant?.role === 'tutor' && !connected.some((t) => t.id === c.other_participant.id))
+          .map((c) => ({
+            id: c.other_participant.id as string,
+            name: c.other_participant.display_name || c.other_participant.full_name || 'Tutor',
+            avatar: c.other_participant.avatar_url ?? null,
+            verified: false,
+            teaches: [],
+            via: 'Your conversation',
+          }));
+        setTutors([...connected, ...extra]);
       } finally {
         setLoading(false);
       }
@@ -112,13 +140,17 @@ export default function ParentMessagesV2() {
       setThreadLoading(true);
       setThreadError(null);
       setMessages([]);
+      setHasMore(false);
       setConversationId(null);
       try {
         // Created on first open, not up front: a parent who never writes to a
         // tutor should not accumulate empty conversations.
         const convId = await getOrCreateConversation(profile.id, tutor.id);
         setConversationId(convId);
-        setMessages((await getMessages(convId, profile.id)) as unknown as Msg[]);
+        const page = await getMessagePage(convId, profile.id);
+        setMessages(page.messages as unknown as Msg[]);
+        setHasMore(page.hasMore);
+        void markMessagesAsRead(convId, profile.id);
       } catch {
         setThreadError('This conversation could not be opened. Try again.');
       } finally {
@@ -145,9 +177,40 @@ export default function ParentMessagesV2() {
     if (wide && !openTutor && !deepLinkTutor && tutors.length > 0 && profile?.id) void openThread(tutors[0]);
   }, [wide, openTutor, deepLinkTutor, tutors, profile?.id, openThread]);
 
+  // Live: replies arrive on the parent's own channel (lib/messaging/live).
+  useEffect(() => {
+    if (!conversationId || !profile?.id) return;
+    const me = profile.id;
+    const sub = subscribeToMessages(conversationId, (m) => {
+      setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m as unknown as Msg]));
+      if (m.sender_id !== me) void markMessagesAsRead(conversationId, me);
+    });
+    return () => sub.unsubscribe();
+  }, [conversationId, profile?.id]);
+
+  // Only a new last message scrolls down; loading older ones does not.
+  const lastMessageId = messages[messages.length - 1]?.id ?? null;
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length]);
+  }, [lastMessageId]);
+
+  const loadOlder = async () => {
+    const oldest = messages[0];
+    if (!conversationId || !profile?.id || !oldest || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const page = await getMessagePage(conversationId, profile.id, oldest);
+      setMessages((prev) => [
+        ...(page.messages as unknown as Msg[]).filter((m) => !prev.some((x) => x.id === m.id)),
+        ...prev,
+      ]);
+      setHasMore(page.hasMore);
+    } catch {
+      setThreadError('Older messages did not load. Try again.');
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   const send = async () => {
     const text = draft.trim();
@@ -155,8 +218,8 @@ export default function ParentMessagesV2() {
     setSending(true);
     setThreadError(null);
     try {
-      await sendMessage(conversationId, profile.id, text);
-      setMessages((await getMessages(conversationId, profile.id)) as unknown as Msg[]);
+      const row = await sendMessage(conversationId, profile.id, text);
+      setMessages((prev) => (prev.some((x) => x.id === row.id) ? prev : [...prev, row as unknown as Msg]));
       setDraft('');
     } catch (e) {
       setThreadError(e instanceof Error && e.message ? e.message : 'That did not send. Try again.');
@@ -231,7 +294,15 @@ export default function ParentMessagesV2() {
             see this thread.
           </p>
         ) : (
-          messages.map((m) => {
+          <>
+          {hasMore ? (
+            <div className="flex justify-center">
+              <Button size="sm" variant="outline" disabled={loadingOlder} onClick={() => void loadOlder()}>
+                {loadingOlder ? 'Loading…' : 'Load older messages'}
+              </Button>
+            </div>
+          ) : null}
+          {messages.map((m) => {
             const mine = m.sender_id === profile?.id;
             return (
               <div key={m.id} className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
@@ -256,7 +327,8 @@ export default function ParentMessagesV2() {
                 </div>
               </div>
             );
-          })
+          })}
+          </>
         )}
         <div ref={bottomRef} />
       </div>
