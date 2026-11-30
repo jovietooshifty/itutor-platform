@@ -151,7 +151,14 @@ export default function ParentV2Shell({
       width={width}
       unread={unread}
       initials={initials}
+      // Inbox beside the bell, as on the student and tutor bars (owner,
+      // 2026-11-30). No unread dot until messages.is_read is saved (PR #18).
+      headerActions={['chat', 'bell']}
       onHeaderAction={(action) => {
+        if (action === 'chat') {
+          router.push('/parent/messages');
+          return;
+        }
         if (action !== 'bell') return;
         if (prefersNotificationsPopover() && pathname !== '/parent/notifications') setNotifOpen((o) => !o);
         else router.push('/parent/notifications');

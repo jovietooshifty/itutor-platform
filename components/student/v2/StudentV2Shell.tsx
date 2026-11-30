@@ -131,7 +131,10 @@ export default function StudentV2Shell({
         bottomBar={bottomBar}
         unread={unread}
         initials={parentInitials(profile)}
-        headerActions={['search', 'bell']}
+        // Inbox between search and the bell (owner, 2026-11-30). No unread dot
+        // yet: messages.is_read is never saved on this branch (no UPDATE
+        // policy; fixed by the messaging rebuild, PR #18), so it would never clear.
+        headerActions={['search', 'chat', 'bell']}
         headerExtra={
           showCredits ? (
             <button
@@ -151,6 +154,7 @@ export default function StudentV2Shell({
             else router.push('/student/notifications');
           }
           if (action === 'search') router.push('/student/find-tutors');
+          if (action === 'chat') router.push('/student/messages');
         }}
         onAccount={() => router.push('/student/settings')}
         onSelect={(id) => {
