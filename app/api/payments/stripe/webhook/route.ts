@@ -1422,6 +1422,9 @@ async function handleInvoicePaid(
     }
   }
 
+  // The base a renewal was billed at, for plan_price_ttd below.
+  let renewalPlanPrice: number | null = null;
+
   if (!sp) {
     // A renewal: Stripe charged a cycle we never staged. The money is real,
     // so record it. amount_ttd is the BASE (what commission and the tutor's
@@ -1454,6 +1457,11 @@ async function handleInvoicePaid(
     // checkout change).
     const recurringCents = Number(subMeta?.recurring_total_cents);
     const metaBase = Number(subMeta?.base_amount_ttd);
+    // The undiscounted Price and its base (checkouts since migration 300). A
+    // first-payment-only or first-N-months discount has run out when a
+    // renewal charges exactly this; the tutor is then paid on the full price.
+    const fullCents = Number(subMeta?.full_total_cents);
+    const fullBase = Number(subMeta?.full_base_amount_ttd);
 
     // Credits applied to this renewal ("apply credits to my next payment").
     // amount_ttd stays the FULL price, so the tutor is paid as if the student
@@ -1470,6 +1478,8 @@ async function handleInvoicePaid(
       baseTtd = Number(first.amount_ttd);
     } else if (Number.isFinite(recurringCents) && recurringCents === paidCents && Number.isFinite(metaBase)) {
       baseTtd = metaBase;
+    } else if (Number.isFinite(fullCents) && fullCents === paidCents && Number.isFinite(fullBase) && fullBase > 0) {
+      baseTtd = fullBase;
     } else {
       baseTtd = baseFromGrossForProvider(paidTtd, 'stripe');
       // Paid LESS than this subscription normally costs, and nothing we know
@@ -1533,6 +1543,7 @@ async function handleInvoicePaid(
       );
     }
     sp = created;
+    if (!mismatch) renewalPlanPrice = baseTtd;
   }
 
   // On the API version we pin, invoice.payment_intent and invoice.charge are
@@ -1578,6 +1589,19 @@ async function handleInvoicePaid(
   // the activation side effects.
   if (result.ok) {
     await sendSubscriptionEmails(admin, sp.id);
+  }
+
+  // activate_subscription leaves plan_price_ttd alone on renewals (migration
+  // 264), so a first-payment-only or first-N-months discount kept every
+  // "TT$X/mo" display claiming the discounted price after it ended. The
+  // renewal's own base is what this subscription now costs. Non-fatal.
+  if (result.ok && renewalPlanPrice !== null) {
+    const { error: planErr } = await admin
+      .from('group_enrollments')
+      .update({ plan_price_ttd: renewalPlanPrice })
+      .eq('id', enrollment.id)
+      .neq('plan_price_ttd', renewalPlanPrice);
+    if (planErr) console.warn('[stripe/webhook] could not sync plan_price_ttd after renewal:', planErr);
   }
 
   await markProcessed(
