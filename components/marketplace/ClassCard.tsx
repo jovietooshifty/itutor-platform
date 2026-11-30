@@ -25,6 +25,7 @@ import { fmtTTD } from '@/lib/utils/formatCurrency';
 import { classCapacityDisplay } from '@/lib/utils/classCapacity';
 import type { ScheduleEntry } from '@/lib/utils/scheduleFormat';
 import { PAUSED_LISTING_LINE } from '@/lib/classes/classBreak';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 import VerificationBadges from '@/components/verification/VerificationBadges';
 
 /** Everything the card renders. Filter-only fields live on the caller. */
@@ -189,7 +190,8 @@ export default function ClassCard({
           </div>
           {/* Three separate labels, only for teachers verified in the v2 flow. */}
           <VerificationBadges tutorId={l.tutorId} compact className="mt-1.5" />
-          <div className="text-xs text-muted-foreground mt-1">{l.subject}{l.level ? ` · ${l.level}` : ''}</div>
+          {/* One plain line: level and type. No subject (the title has it). */}
+          <div className="text-xs text-muted-foreground mt-1">{classTypeLine({ level: l.level, capacity: l.seats.total })}</div>
           {l.description && (
             <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2">{l.description}</p>
           )}

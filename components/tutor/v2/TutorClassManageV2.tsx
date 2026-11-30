@@ -40,6 +40,7 @@ import { STATE_TAG, money, shortDate, type ClassItem } from './classState';
 import { shareOrCopy } from '@/components/tutor/classHub/shared';
 import { GoogleLogo, WhatsappLogo } from '@phosphor-icons/react';
 import ClassPausePanel from '@/components/tutor/ClassPausePanel';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 
 type RosterRow = {
   id: string;
@@ -344,6 +345,9 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
               <SubjectTile code={subjectCode(label)} color={subjectColor(label)} size={56} className="text-[16px] font-black" />
               <div className="min-w-0 flex-1">
                 <div className="font-display text-[18px] font-extrabold leading-6">{c.name}</div>
+                <div className="text-[14px] font-bold leading-5 text-ink-muted">
+                  {classTypeLine({ level: c.level ?? null, capacity: c.seats })}
+                </div>
                 <div className="text-[13px] leading-[18px] text-ink-muted">{metaLine}</div>
                 <div className="mt-ds-2 flex flex-wrap gap-ds-2">
                   <Tag tone={tag.tone}>{c.state === 'paused' && c.pause?.end ? `Paused until ${shortDate(c.pause.end)}` : tag.label}</Tag>

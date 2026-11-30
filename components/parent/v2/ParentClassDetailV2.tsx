@@ -43,6 +43,7 @@ import { formatAstTimeRange } from '@/lib/utils/scheduleFormat';
 import { formatLevelShort } from '@/lib/utils/formatLevel';
 import { calculateGrossAmountForProvider } from '@/lib/payments/grossUp';
 import { PAUSED_LISTING_LINE } from '@/lib/classes/classBreak';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 
 /** "Sat 7 Nov", in the class's own timezone (AST), per the system's date format. */
 export const formatAstDate = (d: Date, o: Intl.DateTimeFormatOptions) =>
@@ -244,7 +245,9 @@ function EnrolledView({ group, enrolments, canAddChild, onJoin, layout = 'page' 
   const level = formatLevelShort(group.form_level);
   const inFirst = enrolments.filter((e) => e.status === 'in').map((e) => e.childName.split(' ')[0]);
   const waitingFirst = enrolments.filter((e) => e.status === 'pending').map((e) => e.childName.split(' ')[0]);
-  const eyebrow = [group.subject, level, 'Group class'].filter(Boolean).join(' · ');
+  // Level and type only ("Form 1 · Group class" / "Form 1 · 1:1"); the subject
+  // is in the title.
+  const eyebrow = classTypeLine({ level: group.form_level, capacity: group.max_students });
 
   const tutorRow = group.tutor ? (
     <Link
@@ -549,8 +552,10 @@ function BrowseView({
         <ClassCover image={group.cover_image} subject={label} className="aspect-[4/1] rounded-ds-card" />
         <div className="flex min-w-0 flex-col gap-ds-2">
           <h1 className="ds-page-title">{group.name}</h1>
+          <p className="m-0 font-body text-[15px] font-bold text-ink-muted">
+            {classTypeLine({ level: group.form_level, capacity: group.max_students })}
+          </p>
           <div className="flex flex-wrap gap-ds-2">
-            {level ? <Tag tone="outline">{level}</Tag> : null}
             <Tag tone="outline">{format}</Tag>
             {group.average_rating ? <Tag tone="outline">★ {group.average_rating.toFixed(1)}</Tag> : null}
           </div>

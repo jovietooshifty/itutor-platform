@@ -37,7 +37,7 @@ import { ClassCover } from '@/components/parent/v2/ClassCover';
 import { Sheet } from '@/components/parent/v2/Sheet';
 import { ShareNetwork } from '@phosphor-icons/react';
 import { ShareCard, shareBase } from './TutorClassManageV2';
-import { formatLevel } from '@/lib/utils/formatLevel';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 
 type Half = 'classes' | 'class-match-week';
 type Filter = 'all' | 'live' | 'draft' | 'paused';
@@ -373,7 +373,6 @@ function ClassTile({ c, warning }: { c: ClassItem; warning?: ActivityWarning }) 
 
   const seats = draft ? '—' : c.seats ? `${c.students}/${c.seats}` : String(c.students);
   const price = c.price > 0 ? `${money(c.price)}${c.priceUnit === 'month' ? '/mo' : c.priceUnit === 'session' ? '/session' : ''}` : 'Free';
-  const isOneOnOne = c.seats === 1;
   const [shareOpen, setShareOpen] = useState(false);
   const shareUrl = `${shareBase()}/student/explore/${c.id}`;
   const shareMessage = `Hi! I'm teaching ${c.name} on iTutor.${c.schedule ? ` We meet ${c.schedule.replace(' · ', ' at ')}.` : ''} You can see the details and join here: ${shareUrl}`;
@@ -395,15 +394,18 @@ function ClassTile({ c, warning }: { c: ClassItem; warning?: ActivityWarning }) 
       </Link>
 
       <div className="flex flex-1 flex-col gap-ds-3 p-ds-card">
-        <div className="flex flex-wrap items-center gap-ds-1">
-          {c.subject ? <Tag tone="outline">{c.subject}</Tag> : null}
-          {c.level ? <Tag tone="outline">{formatLevel(c.level)}</Tag> : null}
-          <Tag tone="outline">{isOneOnOne ? '1:1' : 'Group'}</Tag>
-          {c.visibility === 'private' && !draft ? <Tag tone="outline">Private</Tag> : null}
-        </div>
+        {c.visibility === 'private' && !draft ? (
+          <div className="flex flex-wrap items-center gap-ds-1">
+            <Tag tone="outline">Private</Tag>
+          </div>
+        ) : null}
 
         <div className="min-w-0">
           <h3 className="m-0 truncate font-display text-[17px] font-extrabold leading-tight text-ink">{c.name}</h3>
+          {/* Level and type, one plain line (no subject / form / group badges). */}
+          <p className="m-0 mt-[2px] text-[13px] font-bold leading-[18px] text-ink-muted">
+            {classTypeLine({ level: c.level ?? null, capacity: c.seats })}
+          </p>
           <p className="m-0 mt-[2px] line-clamp-2 text-[13px] leading-[18px] text-ink-muted">
             {draft ? 'Not published yet' : c.schedule ?? 'No schedule set'}
           </p>

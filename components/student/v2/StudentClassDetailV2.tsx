@@ -10,7 +10,8 @@
  * `onCta`. What the button says comes from lib/classes/classCta, the same rule
  * as the old page, so the two cannot disagree while both exist.
  *
- * Frame, top to bottom: cover · tags (subject, level, GROUP CLASS) · title ·
+ * Frame, top to bottom: cover · status tag (Paused / Full) · title · one
+ * plain line "Form 1 · Group class" (lib/classes/classTypeLine) ·
  * tutor row · "class basics" card (schedule + weekday strip, price, level,
  * where) · next-class ink card · About with Read more · a bottom bar with the
  * price and the action, above the tab bar.
@@ -47,6 +48,7 @@ import { preorderFor, type GroupData, type ParentGate, type SessionRow } from '@
 import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
 import { classCta, type ClassCta } from '@/lib/classes/classCta';
 import { formatLevel } from '@/lib/utils/formatLevel';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 
 const TZ = 'America/Port_of_Spain';
 const AST_OFFSET_MS = 4 * 3_600_000;
@@ -313,13 +315,17 @@ export function StudentClassDetailV2({ group, parentGate, onJoin }: StudentClass
         />
 
         <div className="flex flex-col gap-ds-2">
-          <div className="flex flex-wrap gap-ds-1h">
-            {group.subject ? <Tag tone="warning">{group.subject.toUpperCase()}</Tag> : null}
-            {curriculum ? <Tag tone="outline">{curriculum}</Tag> : null}
-            <Tag tone="outline">GROUP CLASS</Tag>
-            {cta.kind === 'paused' ? <Tag tone="dark">PAUSED</Tag> : cta.isFull ? <Tag tone="dark">FULL</Tag> : null}
-          </div>
+          {/* Status tags only (Paused / Full); the subject, level and "group
+              class" badges are gone. Level and type are one plain line below. */}
+          {cta.kind === 'paused' || cta.isFull ? (
+            <div className="flex flex-wrap gap-ds-1h">
+              {cta.kind === 'paused' ? <Tag tone="dark">PAUSED</Tag> : <Tag tone="dark">FULL</Tag>}
+            </div>
+          ) : null}
           <h1 className="ds-page-title m-0 font-display font-extrabold text-ink">{group.name}</h1>
+          <p className="m-0 text-[15px] font-bold text-ink-muted">
+            {classTypeLine({ level: group.form_level, capacity: group.max_students })}
+          </p>
         </div>
 
         {group.tutor ? (

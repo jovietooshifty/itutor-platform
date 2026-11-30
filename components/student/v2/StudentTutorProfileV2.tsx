@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils';
 import { ClassRatingsSection } from '@/components/ratings/v2/ClassRating';
 import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
 import { scheduleLine } from '@/components/parent/v2/ParentClassDetailV2';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 
 const TT = new Intl.NumberFormat('en-TT', { maximumFractionDigits: 2 });
 
@@ -50,7 +51,7 @@ export type TutorV2Data = {
 
 export type TutorV2Review = { id: string; stars: number; comment: string | null; who: string; when: string };
 
-type ClassItem = { id: string; name: string; subject: string | null; price: number | null; schedule: string | null };
+type ClassItem = { id: string; name: string; subject: string | null; price: number | null; schedule: string | null; typeLine: string };
 
 function initials(name: string) {
   return name
@@ -99,6 +100,7 @@ export function StudentTutorProfileV2({
             subject: g.subject ?? null,
             price: g.price_monthly ?? null,
             schedule: scheduleLine({ sessions: g.sessions ?? [], schedule_display: g.schedule_display ?? null }),
+            typeLine: classTypeLine({ level: g.form_level ?? null, capacity: g.max_students ?? null }),
           }))
         );
       })
@@ -218,7 +220,7 @@ export function StudentTutorProfileV2({
                       code={subjectCode(label)}
                       color={subjectColor(label)}
                       title={c.name}
-                      meta={c.schedule ?? undefined}
+                      meta={[c.typeLine, c.schedule].filter(Boolean).join(' · ')}
                       price={c.price ? `TT$${TT.format(c.price)}` : 'Free'}
                       unit={c.price ? '/month' : ''}
                     />
