@@ -150,6 +150,14 @@ export type GroupDetail = {
   pricePhysicalTtd: number | null;
   acceptsCash: boolean;
   pricePerSession: number | null;
+  /**
+   * Crash course (pricing_model 'ONE_TIME', migration 285): one price for the
+   * whole course, in coursePrice, paid once. Optional so every other producer
+   * of a GroupDetail can leave them out (= a monthly class).
+   */
+  isCrashCourse?: boolean;
+  coursePrice?: number | null;
+  courseEndDate?: string | null;
   memberServiceFee: number;
   billingModel: 'per-session' | 'per-month' | 'prepaid';
   status: string;

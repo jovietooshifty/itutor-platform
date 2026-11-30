@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
 import { classSettingsSchema } from '@/lib/validation/classSettings';
+import { guardPricingChange } from '@/lib/classes/coursePricingGuard';
 import { canOpenPreorders } from '@/lib/services/secureSpotService';
 import { readClassLinkState } from '@/lib/classes/classLinkState';
 import { normalizeClassLinkUrl } from '@/lib/utils/meetingLink';
@@ -133,8 +134,19 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (input.primary_channel !== undefined) updates.primary_channel = input.primary_channel;
     if (input.parent_feedback_mode !== undefined) updates.feedback_mode = input.parent_feedback_mode;
     if (input.parent_feedback_price !== undefined) updates.parent_feedback_price = input.parent_feedback_price;
-    if (input.price_monthly !== undefined) updates.price_monthly = input.price_monthly;
-    if (input.pricing_model !== undefined) updates.pricing_model = input.pricing_model;
+    // Pricing goes through the crash-course rules (lib/classes/coursePricingGuard):
+    // a crash course's price is editable until the first student pays, and a
+    // class is never flipped between one-time and recurring under paying
+    // families. For every other class the fields pass through unchanged.
+    {
+      const pricing = await guardPricingChange(service as any, classId, {
+        pricing_model: input.pricing_model,
+        price_monthly: input.price_monthly,
+        price_per_course: input.price_per_course,
+      });
+      if (!pricing.ok) return NextResponse.json(pricing.body, { status: pricing.status });
+      Object.assign(updates, pricing.updates);
+    }
     if (input.member_service_fee !== undefined) updates.member_service_fee = input.member_service_fee;
 
     // ── The class link ───────────────────────────────────────────────────────
