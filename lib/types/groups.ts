@@ -10,7 +10,11 @@ export type RecurrenceType = 'none' | 'weekly' | 'daily';
 export type OccurrenceStatus = 'upcoming' | 'cancelled';
 export type GroupDifficulty = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED';
 export type GroupFormLevel = 'FORM_1' | 'FORM_2' | 'FORM_3' | 'FORM_4' | 'FORM_5' | 'CSEC' | 'CAPE' | 'UNIVERSITY' | 'ADULT';
-export type GroupPricingModel = 'PER_SESSION' | 'MONTHLY' | 'FREE';
+// 'ONE_TIME' = a crash course: one price for the whole course (price_per_course),
+// paid once on joining and never renewed. The course ends on end_date
+// (migration 285). Not the same thing as GroupPricingMode's 'PER_COURSE', which
+// is the legacy free-text pricing_mode column.
+export type GroupPricingModel = 'PER_SESSION' | 'MONTHLY' | 'FREE' | 'ONE_TIME';
 export type GroupPricingMode = 'PER_SESSION' | 'PER_COURSE' | 'FREE';
 export type GroupPublishStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 export type GroupRecurrenceTypeV2 = 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
@@ -61,7 +65,10 @@ export type SubscriptionPaymentType =
   | 'subscription_renewal'
   | 'subscription_reactivation'
   // One month bought with credits (migration 268). Never renews.
-  | 'credit_month';
+  | 'credit_month'
+  // The single payment for a crash course (migration 285). Never renews; the
+  // tutor's share is held until the course ends (migration 286).
+  | 'course_fee';
 export type SubscriptionPaymentStatus = 'PENDING' | 'PAID' | 'REFUNDED' | 'PARTIALLY_REFUNDED' | 'ACTIVATION_FAILED' | 'expired';
 export type GroupRemovalStatus = 'auto_processed' | 'approved' | 'overturned';
 export type GroupVisibility = 'public' | 'unlisted' | 'private';

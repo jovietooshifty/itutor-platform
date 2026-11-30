@@ -36,7 +36,7 @@ import { DsIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 import { ClassRatingsSection } from '@/components/ratings/v2/ClassRating';
 import { ClassCover } from './ClassCover';
-import { preorderFor, type GroupData, type SessionRow } from '@/components/classes/ClassDetailView';
+import { isCrashCourse, preorderFor, type GroupData, type SessionRow } from '@/components/classes/ClassDetailView';
 import { classCommunityLine } from '@/lib/classes/classCommunity';
 import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
 import { formatAstTimeRange } from '@/lib/utils/scheduleFormat';
@@ -184,6 +184,21 @@ export function monthlyCharge(priceMonthly: number | null | undefined) {
   return { base, fee: processingFee, total: grossAmount };
 }
 
+/**
+ * What one place costs at checkout, whatever the model: a crash course's
+ * one-time fee (lib/payments/courseFeeCheckout.ts, same gross-up) or a month.
+ * `unit` / `per` are the words that follow the amount.
+ */
+export function classCharge(group: GroupData) {
+  if (isCrashCourse(group)) {
+    const base = Number(group.price_per_course);
+    const { processingFee, grossAmount } = calculateGrossAmountForProvider(base, 'stripe');
+    return { base, fee: processingFee, total: grossAmount, course: true as const, unit: 'total · Pay once', per: 'once' };
+  }
+  const m = monthlyCharge(group.price_monthly);
+  return m ? { ...m, course: false as const, unit: '/month', per: 'a month' } : null;
+}
+
 function initialsOf(name: string): string {
   const parts = name.replace(/^(mr|mrs|ms|miss|dr)\.?\s+/i, '').split(/\s+/).filter(Boolean);
   return (parts.slice(0, 2).map((p) => p.charAt(0)).join('') || '?').toUpperCase();
@@ -239,7 +254,7 @@ function EnrolledView({ group, enrolments, canAddChild, onJoin, layout = 'page' 
   const tutorName = group.tutor?.display_name || group.tutor?.full_name || 'Tutor';
   const patterns = schedulePatterns(group);
   const next = nextSessions(group.sessions, 1)[0] ?? null;
-  const charge = monthlyCharge(group.price_monthly);
+  const charge = classCharge(group);
   const level = formatLevelShort(group.form_level);
   const inFirst = enrolments.filter((e) => e.status === 'in').map((e) => e.childName.split(' ')[0]);
   const waitingFirst = enrolments.filter((e) => e.status === 'pending').map((e) => e.childName.split(' ')[0]);
@@ -313,10 +328,12 @@ function EnrolledView({ group, enrolments, canAddChild, onJoin, layout = 'page' 
     <div className="flex flex-col gap-[2px]">
       <p className="font-display text-[28px] font-extrabold leading-[28px] tabular-nums text-ink">
         {money(charge.base)}
-        <span className="pl-ds-2 font-body text-[14px] font-normal text-ink-muted">/month</span>
+        <span className="pl-ds-2 font-body text-[14px] font-normal text-ink-muted">{charge.unit}</span>
       </p>
       <p className="text-[13px] text-ink-muted">
-        You approve and pay · {money(charge.total)} a month with {money(charge.fee)} card processing
+        {charge.course
+          ? `Paid once · ${money(charge.total)} with ${money(charge.fee)} card processing · never charged again`
+          : `You approve and pay · ${money(charge.total)} a month with ${money(charge.fee)} card processing`}
       </p>
     </div>
   ) : null;
@@ -407,9 +424,9 @@ function BrowseView({
     group.class_format === 'physical' ? 'In person' : group.class_format === 'hybrid' ? 'Online or in person' : 'Online';
   const level = formatLevelShort(group.form_level);
 
-  const charge = monthlyCharge(group.price_monthly);
+  const charge = classCharge(group);
   const price = charge
-    ? { amount: money(charge.base), unit: '/month' }
+    ? { amount: money(charge.base), unit: charge.unit }
     : group.price_per_session
       ? { amount: money(group.price_per_session), unit: '/session' }
       : null;
@@ -436,7 +453,9 @@ function BrowseView({
   const preorder = isPreorder ? preorderFor(group) : null;
 
   const feeLine = charge
-    ? `+ ${money(charge.fee)} card processing · ${money(charge.total)} ${isPreorder ? 'for the first month' : 'a month'} in total`
+    ? charge.course
+      ? `+ ${money(charge.fee)} card processing · ${money(charge.total)} once, for the whole course. Never charged again.`
+      : `+ ${money(charge.fee)} card processing · ${money(charge.total)} ${isPreorder ? 'for the first month' : 'a month'} in total`
     : null;
 
   const facts = (
@@ -458,7 +477,10 @@ function BrowseView({
         <SummaryRow label="Price" value="Free" />
       )}
       {charge ? (
-        <SummaryRow label={`With ${money(charge.fee)} card processing`} value={`${money(charge.total)} /month`} />
+        <SummaryRow
+          label={`With ${money(charge.fee)} card processing`}
+          value={charge.course ? `${money(charge.total)} once` : `${money(charge.total)} /month`}
+        />
       ) : null}
       {seatsLeft !== null ? (
         <SummaryRow label="Places" value={full ? 'Full · waitlist open' : `${seatsLeft} of ${group.max_students} left`} />

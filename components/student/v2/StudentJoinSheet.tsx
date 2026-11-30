@@ -28,7 +28,7 @@ import { Sheet } from '@/components/parent/v2/Sheet';
 import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
 import { money, scheduleLine } from '@/components/parent/v2/ParentClassDetailV2';
 import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
-import { needsTutorRequest, preorderFor, type GroupData, type ParentGate, type Step } from '@/components/classes/ClassDetailView';
+import { groupPrice, isCrashCourse, needsTutorRequest, preorderFor, type GroupData, type ParentGate, type Step } from '@/components/classes/ClassDetailView';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import CheckoutCreditsChoice, { type CreditChoice } from '@/components/credits/CheckoutCreditsChoice';
 import { invalidateCredits, useCredits } from '@/lib/credits/useCredits';
@@ -140,7 +140,9 @@ function JoinSheetBody({
   // ── Seats and payment method: JoinFlow's rules, unchanged ──
   const physicalClasses = usePhysicalClasses();
   const cashAvailable =
-    physicalClasses && group.accepts_cash === true && group.class_format && group.class_format !== 'online';
+    physicalClasses && group.accepts_cash === true && group.class_format && group.class_format !== 'online' &&
+    // A crash course is paid once, by card (lib/payments/courseFeeCheckout.ts).
+    !isCrashCourse(group);
   const [payMethod, setPayMethod] = useState<'card' | 'cash'>('card');
 
   const openSeats = (group.seat_availability ?? []).filter((s) => !s.unavailable && !s.full);
@@ -155,8 +157,11 @@ function JoinSheetBody({
   // Only while the tutor has not said yes: an approved student pays here like
   // anyone else, and must not be told they are sending a request.
   const isRequest = needsTutorRequest(group);
-  const price = group.price_monthly ?? group.price_per_session ?? 0;
-  const promo = group.active_promotion;
+  // A crash course's price is its one-time course fee; promotions discount
+  // monthly subscriptions only.
+  const course = isCrashCourse(group);
+  const price = groupPrice(group);
+  const promo = course ? null : group.active_promotion;
   const discountedPrice = promo ? Math.round(price * (1 - promo.discount / 100)) : null;
   const effectivePrice = discountedPrice ?? price;
   // A paid class that needs the tutor's yes: the tap only raises the request
@@ -177,7 +182,8 @@ function JoinSheetBody({
   const [creditChoice, setCreditChoice] = useState<CreditChoice>('none');
   const { data: creditData } = useCredits('lite');
   const creditBalance = creditData?.wallet?.available ?? 0;
-  const creditsOffered = price > 0 && !isFull && !gated && !cashChosen && !preorder && !requestFirst;
+  // Credits buy months; they are not offered on a crash course (v1).
+  const creditsOffered = price > 0 && !isFull && !gated && !cashChosen && !preorder && !requestFirst && !course;
   const usingCredits = creditsOffered ? creditChoice : 'none';
 
   const heading = isFull
@@ -446,16 +452,20 @@ function JoinSheetBody({
                     ? 'Free'
                     : usingCredits === 'one_month'
                       ? 'One month, paid with credits'
-                      : group.price_monthly
-                        ? 'Monthly'
-                        : 'Per session'
+                      : course
+                        ? 'Crash course · pay once'
+                        : group.price_monthly
+                          ? 'Monthly'
+                          : 'Per session'
                 }
               />
               {price > 0 ? (
                 <SummaryRow
                   label="Price"
                   value={
-                    promo && discountedPrice !== null
+                    course
+                      ? `${money(totalPrice)} total`
+                      : promo && discountedPrice !== null
                       ? `${money(discountedPrice)} /${per === 'month' ? 'mo' : 'session'} · ${promo.discount}% off`
                       : `${money(totalPrice)} /${per === 'month' ? 'mo' : 'session'}`
                   }
@@ -476,6 +486,11 @@ function JoinSheetBody({
                   ]
                 : usingCredits === 'one_month'
                   ? ["This buys one month and does not renew. We'll remind you before it ends."]
+                  : course && !isFull
+                    ? [
+                        `You'll be charged ${money(totalPrice)} once for the whole course. You won't be charged again.`,
+                        "If the tutor cancels the course or removes you before it ends, you're refunded in full.",
+                      ]
                   : price > 0 && !isFull && payMethod === 'card'
                     ? [`You'll be charged ${money(totalPrice)}${group.price_monthly ? ' each month' : ' per session'}. Cancel any time from Billing.`]
                     : ['You can cancel any time from your account.']),

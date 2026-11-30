@@ -42,6 +42,8 @@ export interface ExploreLesson {
   tutorAvatar: string | null;
   subject: string;
   monthlyPrice: number;
+  /** A crash course's one-time fee; when set the card reads "TT$X total · Pay once". */
+  coursePrice?: number | null;
   /** Compact recurring line ("Mon & Tue · 6:00 PM"), or '' when there is none. */
   day: string;
   time: string;
@@ -288,10 +290,18 @@ function LessonCard({
           {enrolled ? (
             <Tag tone="brand">Enrolled</Tag>
           ) : (
-            <p className="shrink-0 whitespace-nowrap font-body text-[15px] font-extrabold text-ink">
-              {ttd(lesson.monthlyPrice)}
-              <span className="font-normal text-ink-muted"> /mo</span>
-            </p>
+            (lesson.coursePrice ?? 0) > 0 ? (
+              <p className="shrink-0 whitespace-nowrap text-right font-body text-[15px] font-extrabold text-ink">
+                {ttd(Number(lesson.coursePrice))}
+                <span className="font-normal text-ink-muted"> total</span>
+                <span className="block text-[12px] font-bold text-ink-muted">Pay once</span>
+              </p>
+            ) : (
+              <p className="shrink-0 whitespace-nowrap font-body text-[15px] font-extrabold text-ink">
+                {ttd(lesson.monthlyPrice)}
+                <span className="font-normal text-ink-muted"> /mo</span>
+              </p>
+            )
           )}
         </div>
 

@@ -68,6 +68,17 @@ export async function GET(_req: NextRequest, { params }: Params) {
         { status: 409 }
       );
     }
+    // A crash course is paid once (migration 285). There is nothing to renew,
+    // ever — refusing here is what keeps that promise.
+    if ((enrollment as any).billing_provider === 'one_time') {
+      return NextResponse.json(
+        {
+          error: 'This course was a one-time payment. There is nothing to renew.',
+          billing_provider: 'one_time',
+        },
+        { status: 409 }
+      );
+    }
     // A month bought with credits never renews; subscribing is how to stay.
     if ((enrollment as any).billing_provider === 'credits') {
       return NextResponse.json(

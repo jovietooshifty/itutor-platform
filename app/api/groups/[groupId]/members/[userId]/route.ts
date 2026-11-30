@@ -4,6 +4,7 @@ import { promoteNextFromWaitlist } from '@/lib/services/waitlistService';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
 import { notifyParentsChildLeftClass, notifyStudentTutorApprovedJoin } from '@/lib/server/classRequestNotify';
 import { isPaidGroup } from '@/lib/payments/groupPricing';
+import { refundCourseFee } from '@/lib/payments/courseFeeRefund';
 import { trackForUser } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { syncProfileNow } from '@/lib/customerio/sync';
@@ -25,7 +26,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
     const service = getServiceClient();
 
-    const actor = await resolveGroupActor({ groupId, userId: user.id, email: user.email, columns: 'subject, pricing_model, price_monthly' });
+    const actor = await resolveGroupActor({ groupId, userId: user.id, email: user.email, columns: 'subject, pricing_model, price_monthly, price_per_course' });
     if (actor.notFound) return NextResponse.json({ error: 'Group not found' }, { status: 404 });
     if (!actor.authorized) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
@@ -124,7 +125,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
           groupId,
           className: g.name ?? 'your class',
           paid: isPaidGroup(g),
-          priceTtd: g.price_monthly != null ? Number(g.price_monthly) : null,
+          priceTtd: g.pricing_model === 'ONE_TIME' ? (g.price_per_course != null ? Number(g.price_per_course) : null) : g.price_monthly != null ? Number(g.price_monthly) : null,
         });
       } catch (err) {
         console.error('[members PATCH] approval email failed:', err);
@@ -214,7 +215,7 @@ async function handleSelfLeave(
   };
   const { data: subEnrollment } = await admin
     .from('group_enrollments')
-    .select('id, status, current_period_end, cancel_at_period_end')
+    .select('id, status, current_period_end, cancel_at_period_end, billing_provider')
     .eq('group_id', groupId)
     .eq('student_id', userId)
     .eq('enrollment_type', 'SUBSCRIPTION')
@@ -270,11 +271,16 @@ async function handleSelfLeave(
       ? new Date(subEnrollment.current_period_end).toLocaleDateString('en-TT')
       : 'the end of your paid period';
 
+    // A crash course was paid once: there is no subscription to cancel, and
+    // leaving is not refunded automatically (lib/payments/courseFeeRefund.ts).
+    const isCourse = subEnrollment.billing_provider === 'one_time';
     await admin.from('notifications').insert({
       user_id: userId,
       type: 'subscription_cancellation_scheduled',
-      title: 'Subscription cancelled',
-      message: `Your subscription to "${groupName}" has been cancelled. You still have access until ${accessUntil}.`,
+      title: isCourse ? 'You left the course' : 'Subscription cancelled',
+      message: isCourse
+        ? `You have left "${groupName}". It was a one-time payment, so nothing more will be charged. You can still attend until ${accessUntil}.`
+        : `Your subscription to "${groupName}" has been cancelled. You still have access until ${accessUntil}.`,
       link: `/student/classes`,
       group_id: groupId,
       metadata: { enrollment_id: subEnrollment.id },
@@ -328,7 +334,7 @@ async function handleTutorRemoval(
   const { data: subEnrollment } = await admin
     .from('group_enrollments')
     .select(`
-      id, status, payment_status,
+      id, status, payment_status, billing_provider,
       activated_subscription_payment_id
     `)
     .eq('group_id', args.groupId)
@@ -388,6 +394,82 @@ async function handleTutorRemoval(
       refund_issued: !!existingRemoval.refund_issued,
       note: 'Already processed',
     });
+  }
+
+  // 2b. A crash course (billing_provider 'one_time', migration 285): the
+  // student paid once for the whole course, so removing them before it ends
+  // refunds the fee in full, straight away, through Stripe — not a refund
+  // queued for an admin. lib/payments/courseFeeRefund.ts holds the rule. After
+  // the course's end date refundCourseFee declines and the ordinary path below
+  // runs instead.
+  if (subEnrollment.billing_provider === 'one_time') {
+    const refund = await refundCourseFee(admin, {
+      enrollmentId: subEnrollment.id,
+      reason: 'tutor_removed',
+      groupName: args.groupName,
+    });
+    if (refund.applicable) {
+      const { data: removalRow } = await admin
+        .from('group_removals')
+        .insert({
+          group_id: args.groupId,
+          enrollment_id: subEnrollment.id,
+          student_id: args.studentId,
+          tutor_id: args.tutorId,
+          with_cause: false,
+          reason_category: 'no_cause',
+          explanation: 'Student removed from a crash course by tutor; course fee refunded automatically.',
+          evidence_url: null,
+          status: 'auto_processed',
+          refund_amount_ttd: refund.amountTtd,
+          refund_issued: refund.refunded,
+        })
+        .select('id')
+        .maybeSingle();
+
+      await admin
+        .from('group_members')
+        .update({ status: 'removed' })
+        .eq('group_id', args.groupId)
+        .eq('user_id', args.studentId);
+
+      await admin.from('notifications').insert({
+        user_id: args.studentId,
+        type: 'group_removal',
+        title: 'Removed from course',
+        message: refund.refunded
+          ? `You have been removed from "${args.groupName}". The course fee of TT$${refund.amountTtd.toFixed(2)} has been refunded in full.`
+          : refund.amountTtd > 0
+            ? `You have been removed from "${args.groupName}". Your refund of TT$${refund.amountTtd.toFixed(2)} is being processed by iTutor.`
+            : `You have been removed from "${args.groupName}".`,
+        link: `/student/subscriptions`,
+        group_id: args.groupId,
+        metadata: { removal_id: removalRow?.id ?? null, refund_amount: refund.amountTtd },
+      });
+
+      try {
+        await notifyParentsChildLeftClass(admin, {
+          studentId: args.studentId,
+          className: args.groupName,
+          groupId: args.groupId,
+          how: 'removed',
+          accessUntil: null,
+        });
+      } catch (e) {
+        console.error('[members DELETE] parent removal notice failed:', e);
+      }
+
+      await promoteNextFromWaitlist(admin, args.groupId);
+      return NextResponse.json({
+        success: true,
+        removal_id: removalRow?.id ?? null,
+        refund_amount: refund.amountTtd,
+        refund_issued: refund.refunded,
+        note: refund.refunded
+          ? 'Student removed. The course fee was refunded in full.'
+          : 'Student removed. The refund needs admin attention.',
+      });
+    }
   }
 
   // 3. Find the paid subscription payment (for refund amount)

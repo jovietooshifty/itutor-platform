@@ -319,6 +319,9 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange }: 
           pricePerSession: billingModel === 'per-month'
             ? (g.price_monthly ?? g.price_per_session ?? null)
             : (g.price_per_session ?? null),
+          isCrashCourse: g.pricing_model === 'ONE_TIME',
+          coursePrice: g.price_per_course != null ? Number(g.price_per_course) : null,
+          courseEndDate: g.end_date ?? null,
           memberServiceFee: g.member_service_fee ?? 0,
           billingModel,
           status: g.status ?? 'DRAFT',

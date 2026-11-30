@@ -190,6 +190,9 @@ export async function GET(
         creditsApplied: credits,
         // A credit month is one month that never renews.
         oneMonth: sp.type === 'credit_month',
+        // A crash course: one payment for the whole course, never renews
+        // (lib/payments/courseFeeCheckout.ts). endDate below is when it ends.
+        oneTime: sp.type === 'course_fee',
         processingFee: fee,
         feeBreakdown: feeBreakdownFor(cashBaseTtd(sp), fee),
         total: centsToTtd(intent.amount),

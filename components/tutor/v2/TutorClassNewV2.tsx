@@ -106,6 +106,11 @@ export default function TutorClassNewV2() {
   const [titleTouched, setTitleTouched] = useState(false);
   const [bio, setBio] = useState('');
   const [price, setPrice] = useState(120);
+  // Crash course: one price for the whole course, paid once (pricing_model
+  // 'ONE_TIME', price in price_per_course). Off = the usual monthly class.
+  const [crashCourse, setCrashCourse] = useState(false);
+  const [coursePrice, setCoursePrice] = useState(500);
+  const [crashInfoOpen, setCrashInfoOpen] = useState(false);
   const [seats, setSeats] = useState(8);
   const [endDate, setEndDate] = useState('');
   // See the old form: until the tutor picks a date, a level change swaps in
@@ -143,12 +148,23 @@ export default function TutorClassNewV2() {
 
   const chooseLevel = (next: string) => {
     setLevel(next);
-    if (!endDateTouched) setEndDate(suggestEndDate(next || null, trinidadToday())?.date ?? '');
+    // A crash course's end date is the tutor's own choice (a revision week, a
+    // term): a school-year suggestion would quietly sell a week as a year.
+    if (!endDateTouched && !crashCourse) setEndDate(suggestEndDate(next || null, trinidadToday())?.date ?? '');
+  };
+
+  const chooseCrashCourse = (on: boolean) => {
+    setCrashCourse(on);
+    // Switching to a crash course drops a date the form filled in for them, so
+    // the course end date is always one the tutor picked. Switching back
+    // restores the level's suggestion, as before.
+    if (!endDateTouched) setEndDate(on ? '' : suggestEndDate(level || null, trinidadToday())?.date ?? '');
   };
 
   const isGroup = type === 'group';
   const words = wordCount(bio);
-  const canSave = Boolean(profile?.id && title.trim() && endDate) && !submitting;
+  const coursePriceOk = !crashCourse || coursePrice > 0;
+  const canSave = Boolean(profile?.id && title.trim() && endDate) && coursePriceOk && !submitting;
 
   /** Same body, same checks, same destination as the old create page. */
   const submit = async (status: 'PUBLISHED' | 'DRAFT') => {
@@ -172,6 +188,10 @@ export default function TutorClassNewV2() {
       setSaveError('Choose a venue before setting this class to meet in person.');
       return;
     }
+    if (crashCourse && !(coursePrice > 0)) {
+      setSaveError('Set a price for the whole course. A crash course can’t be free.');
+      return;
+    }
     setSubmitting(status);
     setSaveError(null);
     let leaving = false;
@@ -188,12 +208,15 @@ export default function TutorClassNewV2() {
           form_level: level || null,
           description: bio,
           maxStudents: isGroup ? seats : 1,
-          price_monthly: price,
+          // A crash course has no monthly price: one fee, in price_per_course.
+          price_monthly: crashCourse ? null : price,
+          price_per_course: crashCourse ? coursePrice : null,
           end_date: endDate,
-          pricing_model: 'MONTHLY',
+          pricing_model: crashCourse ? 'ONE_TIME' : 'MONTHLY',
           isPublic: visibility === 'public',
           require_join_requests: joinRequests,
-          auto_suspend_missed_payment: autoSuspend,
+          // Nothing to miss on a crash course: it is paid once, up front.
+          auto_suspend_missed_payment: crashCourse ? false : autoSuspend,
           grace_period_days: graceDays,
           whatsapp_url: whatsapp,
           google_classroom_link: classroom,
@@ -233,7 +256,8 @@ export default function TutorClassNewV2() {
       avatar={profile?.avatar_url ?? null}
       description={bio}
       format={isGroup ? inPerson.classFormat : 'online'}
-      price={price}
+      price={crashCourse ? 0 : price}
+      coursePrice={crashCourse ? coursePrice : null}
       seats={isGroup ? seats : 1}
     />
   );
@@ -342,8 +366,60 @@ export default function TutorClassNewV2() {
             </Field>
           </Card>
 
+          {/* Crash course: its own card, not a price-dropdown option. */}
+          <Card className="gap-ds-3">
+            <div className="flex items-start justify-between gap-ds-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-ds-2">
+                  <span className="text-[16px] font-extrabold text-ink">Crash course</span>
+                  <button
+                    type="button"
+                    aria-expanded={crashInfoOpen}
+                    aria-label="What is a crash course?"
+                    onClick={() => setCrashInfoOpen((o) => !o)}
+                    className="ds-press flex h-[22px] w-[22px] items-center justify-center rounded-full bw-hair border-border bg-surface-card p-0 font-body text-[12px] font-extrabold text-ink-muted cursor-pointer"
+                  >
+                    i
+                  </button>
+                </div>
+                <Hint>One price for the whole course.</Hint>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={crashCourse}
+                aria-label="Crash course"
+                onClick={() => chooseCrashCourse(!crashCourse)}
+                className={cn('relative h-[28px] w-[48px] shrink-0 rounded-full border-0 p-0 cursor-pointer transition-colors', crashCourse ? 'bg-brand' : 'bg-surface-sunken')}
+              >
+                <span className={cn('absolute left-[3px] top-[3px] h-[22px] w-[22px] rounded-full bg-surface-card shadow transition-transform', crashCourse && 'translate-x-[20px]')} />
+              </button>
+            </div>
+            {crashInfoOpen ? (
+              <p className="m-0 rounded-ds-sm bg-surface-sunken px-ds-3 py-ds-2 text-[13px] leading-[18px] text-ink">
+                One price for the whole course. Students pay once when they join and are never charged again. Good for
+                revision weeks, exam prep and fixed-length courses.
+              </p>
+            ) : null}
+          </Card>
+
           <Card className="gap-ds-4">
             <div className={cn('grid gap-ds-3', isGroup && 'sm:grid-cols-2')}>
+              {crashCourse ? (
+                <Field label="Price for the whole course">
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-ds-3 top-1/2 -translate-y-1/2 text-[16px] font-bold text-ink-muted">TT$</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      value={coursePrice}
+                      onChange={(e) => setCoursePrice(Math.max(0, Number(e.target.value)))}
+                      className={cn(inputCls, 'pl-[52px] tabular-nums')}
+                    />
+                  </div>
+                </Field>
+              ) : (
               <Field label="Price per month">
                 <div className="relative">
                   <span className="pointer-events-none absolute left-ds-3 top-1/2 -translate-y-1/2 text-[16px] font-bold text-ink-muted">TT$</span>
@@ -357,15 +433,24 @@ export default function TutorClassNewV2() {
                   />
                 </div>
               </Field>
+              )}
               {isGroup ? (
                 <Field label="Class size">
                   <Stepper value={seats} min={2} max={500} unit="seats" onChange={setSeats} />
                 </Field>
               ) : null}
             </div>
-            <Hint>Billed monthly. {price > 0 ? `Families pay ${money(price)} a month.` : 'A free class charges nobody.'}</Hint>
+            {crashCourse ? (
+              <Hint>
+                {coursePrice > 0
+                  ? `Families pay ${money(coursePrice)} once when they join. No monthly charge, ever.`
+                  : 'Set a price — a crash course can’t be free.'}
+              </Hint>
+            ) : (
+              <Hint>Billed monthly. {price > 0 ? `Families pay ${money(price)} a month.` : 'A free class charges nobody.'}</Hint>
+            )}
 
-            <Field label="Class ends on">
+            <Field label={crashCourse ? 'Course ends on' : 'Class ends on'}>
               <input
                 type="date"
                 value={endDate}
@@ -377,7 +462,12 @@ export default function TutorClassNewV2() {
                 }}
                 className={inputCls}
               />
-              {suggestion ? (
+              {crashCourse ? (
+                <Hint>
+                  Required. The course starts with the first session you set on the next step and ends on this date.
+                  Students keep access until then; you are paid after it.
+                </Hint>
+              ) : suggestion ? (
                 <Hint>
                   Suggested for {shortLevelLabel(level)}: <b className="text-ink">{formatSchoolDate(suggestion.date)}</b>, {suggestion.reason}.{' '}
                   {endDate !== suggestion.date ? (
@@ -453,13 +543,15 @@ export default function TutorClassNewV2() {
             {moreOpen ? (
               <div className="flex flex-col gap-ds-4">
                 <Toggle label="Ask before joining" hint="Families request a place and you approve them." value={joinRequests} onChange={setJoinRequests} />
-                <Toggle
-                  label="Pause access on a missed payment"
-                  hint="Access stops after the grace window if a payment fails."
-                  value={autoSuspend}
-                  onChange={setAutoSuspend}
-                />
-                {autoSuspend ? (
+                {!crashCourse ? (
+                  <Toggle
+                    label="Pause access on a missed payment"
+                    hint="Access stops after the grace window if a payment fails."
+                    value={autoSuspend}
+                    onChange={setAutoSuspend}
+                  />
+                ) : null}
+                {autoSuspend && !crashCourse ? (
                   <Field label="Grace window (days)">
                     <input type="number" min={0} value={graceDays} onChange={(e) => setGraceDays(Number(e.target.value))} className={cn(inputCls, 'w-32')} />
                   </Field>
@@ -611,6 +703,7 @@ function PreviewCard({
   description,
   format,
   price,
+  coursePrice,
   seats,
 }: {
   level: string;
@@ -621,6 +714,7 @@ function PreviewCard({
   description: string;
   format: 'online' | 'physical' | 'hybrid';
   price: number;
+  coursePrice: number | null;
   seats: number;
 }) {
   return (
@@ -641,6 +735,7 @@ function PreviewCard({
             hasCompactSchedule: false,
             scheduleEntries: [],
             monthlyPrice: price,
+            coursePrice,
             seats: { taken: 0, total: seats },
             sessionLength: null,
             tutorRating: null,

@@ -168,11 +168,11 @@ export async function GET(request: NextRequest) {
       // Tier 3: drop rating columns from profiles (may live on tutor_profiles instead)
       `id, name, description, tutor_id, subject, pricing, pricing_model, price_per_session, price_monthly, created_at,
        visibility, max_students, require_join_requests, grace_period_days, archived_at,
-       price_per_session, price_monthly, schedule_display, estimated_earnings,
+       price_per_session, price_monthly, price_per_course, schedule_display, estimated_earnings,
        tutor:profiles!groups_tutor_id_fkey(id, full_name, avatar_url),
        group_members(id, user_id, status)`,
       // Tier 4: bare minimum
-      `id, name, description, tutor_id, subject, pricing, pricing_model, price_per_session, price_monthly, created_at, archived_at, estimated_earnings, max_students,
+      `id, name, description, tutor_id, subject, pricing, pricing_model, price_per_session, price_monthly, price_per_course, created_at, archived_at, estimated_earnings, max_students,
        tutor:profiles!groups_tutor_id_fkey(id, full_name, avatar_url),
        group_members(id, user_id, status)`,
     ];
@@ -640,6 +640,31 @@ export async function POST(request: NextRequest) {
     }
     const endDateValue = endDate.toISOString().slice(0, 10);
 
+    // ── Crash course (pricing_model 'ONE_TIME', migration 285) ──────────────
+    // One price for the whole course, in price_per_course, paid once. It must
+    // have a price (a free class is FREE, not a crash course) and it never has
+    // a monthly price, so no monthly checkout can ever be opened against it.
+    // The end date is already required above for every class.
+    const isCrashCourse = body.pricing_model === 'ONE_TIME';
+    if (isCrashCourse) {
+      const fee = Number(rawBody.price_per_course ?? rawBody.pricePerCourse);
+      if (!Number.isFinite(fee) || fee <= 0) {
+        return NextResponse.json(
+          { error: 'A crash course needs a price for the whole course, above TT$0.' },
+          { status: 400 }
+        );
+      }
+      if (fee > 100_000) {
+        return NextResponse.json({ error: 'That course price is too high.' }, { status: 400 });
+      }
+      body.price_per_course = Math.round(fee * 100) / 100;
+      body.price_monthly = null;
+      body.price_per_session = null;
+      (body as any).pricing_mode = 'PER_COURSE';
+    } else if (body.pricing_model !== undefined && !['MONTHLY', 'FREE', 'PER_SESSION'].includes(String(body.pricing_model))) {
+      return NextResponse.json({ error: 'Unknown pricing model' }, { status: 400 });
+    }
+
     // Store multiple subjects as a comma-separated string
     const subjectString =
       body.subjects && body.subjects.length > 0
@@ -809,6 +834,25 @@ export async function POST(request: NextRequest) {
         })
         .select()
         .single());
+    }
+
+    // A crash course must never fall through to the two tiers below: they drop
+    // every pricing column, so the class would be saved as FREE (the column
+    // default) and families would join a paid course for nothing. Nor may a
+    // database without migration 285 quietly store it as something else.
+    if (isCrashCourse && error) {
+      const code = String((error as any).code ?? '');
+      const msg = String((error as any).message ?? '');
+      console.error('[POST /api/groups] crash course insert failed:', code, msg);
+      const notYet = code === '23514' && /pricing_model|one_time/i.test(msg);
+      return NextResponse.json(
+        {
+          error: notYet
+            ? 'Crash courses are not available yet. Please try again later, or create a monthly class.'
+            : 'We could not create this crash course. Please try again.',
+        },
+        { status: notYet ? 409 : 500 }
+      );
     }
 
     if (isSchemaMismatch(error)) {

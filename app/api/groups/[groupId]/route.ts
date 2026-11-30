@@ -11,6 +11,7 @@ import { syncScheduleSessions } from '@/lib/classes/scheduleSessions';
 import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { isPaidGroup } from '@/lib/payments/groupPricing';
+import { guardPricingChange } from '@/lib/classes/coursePricingGuard';
 import { canSeeClassLink, readClassLinkState } from '@/lib/classes/classLinkState';
 import { normalizeClassLinkUrl } from '@/lib/utils/meetingLink';
 
@@ -101,7 +102,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       `,
       `
         id, name, description, tutor_id, subject, pricing, created_at,
-        max_students, price_per_session, price_monthly, pricing_model, cover_image, whatsapp_url, whatsapp_link,
+        max_students, price_per_session, price_monthly, price_per_course, pricing_model, cover_image, whatsapp_url, whatsapp_link,
         google_classroom_link, schedule_display, schedule_data, require_join_requests, visibility, status, secure_spot_enabled, end_date,
         tutor:profiles!groups_tutor_id_fkey(id, full_name, avatar_url),
         group_members(id, user_id, status, profile:profiles!group_members_user_id_fkey(id, full_name, avatar_url))
@@ -123,7 +124,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       // and this is the last resort, so there is nothing left to fall back to.
       `
         id, name, description, tutor_id, subject, pricing, created_at, archived_at, status,
-        max_students, price_per_session, price_monthly, pricing_model, require_join_requests, visibility,
+        max_students, price_per_session, price_monthly, price_per_course, pricing_model, require_join_requests, visibility,
         secure_spot_enabled, end_date, cover_image, form_level, topic,
         session_length_minutes, session_frequency, recurrence_type,
         grace_period_days, auto_suspend_missed_payment, google_classroom_link,
@@ -764,10 +765,20 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     if (body.goals !== undefined) updates.goals = body.goals;
     if ((body as any).session_length_minutes !== undefined) updates.session_length_minutes = (body as any).session_length_minutes;
     if ((body as any).session_frequency !== undefined) updates.session_frequency = (body as any).session_frequency;
-    if (body.price_per_session !== undefined) updates.price_per_session = body.price_per_session;
-    if ((body as any).price_per_course !== undefined) updates.price_per_course = (body as any).price_per_course;
-    if (body.price_monthly !== undefined) updates.price_monthly = body.price_monthly;
-    if (body.pricing_model !== undefined) updates.pricing_model = body.pricing_model;
+    // Pricing goes through the crash-course rules (lib/classes/coursePricingGuard):
+    // a crash course's price is locked once a student has paid, and a class is
+    // never flipped between one-time and recurring under paying families. For
+    // every other class the four fields pass straight through, as before.
+    {
+      const pricing = await guardPricingChange(service as any, groupId, {
+        pricing_model: body.pricing_model,
+        price_monthly: body.price_monthly,
+        price_per_course: (body as any).price_per_course,
+        price_per_session: body.price_per_session,
+      });
+      if (!pricing.ok) return NextResponse.json(pricing.body, { status: pricing.status });
+      Object.assign(updates, pricing.updates);
+    }
     if ((body as any).pricing_mode !== undefined) updates.pricing_mode = (body as any).pricing_mode;
     if ((body as any).availability_window !== undefined) updates.availability_window = (body as any).availability_window;
     if ((body as any).whatsapp_url !== undefined) updates.whatsapp_url = (body as any).whatsapp_url;

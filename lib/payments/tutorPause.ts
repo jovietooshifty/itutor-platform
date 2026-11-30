@@ -118,6 +118,10 @@ async function loadClassEnrolments(
     .eq('group_id', groupId)
     .in('status', BILLABLE_STATUSES)
     .is('cancelled_at', null)
+    // A crash course (billing_provider 'one_time', migration 285) has no
+    // renewal to move and no Stripe subscription to pause: it was paid once
+    // and runs to the course end date. Left out so a pause is a no-op for it.
+    .or('billing_provider.is.null,billing_provider.neq.one_time')
     .limit(500);
   return (data ?? []) as unknown as EnrolmentRow[];
 }

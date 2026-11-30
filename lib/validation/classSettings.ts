@@ -27,7 +27,9 @@ export const classSettingsSchema = z.object({
   // meeting_link_mode in the same body. The cap mirrors the DB CHECK.
   meeting_link: z.string().max(CLASS_LINK_MAX_LENGTH, 'That link is too long.').or(z.literal('')).or(z.null()).optional(),
   price_monthly: z.number().min(0).or(z.null()).optional(),
-  pricing_model: z.enum(['MONTHLY', 'FREE', 'PER_SESSION']).optional(),
+  // 'ONE_TIME' = crash course (migration 285): one fee, in price_per_course.
+  pricing_model: z.enum(['MONTHLY', 'FREE', 'PER_SESSION', 'ONE_TIME']).optional(),
+  price_per_course: z.number().min(0).max(100_000).or(z.null()).optional(),
   member_service_fee: z.number().min(0).optional(),
 });
 
