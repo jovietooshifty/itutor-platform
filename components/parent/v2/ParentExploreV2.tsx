@@ -30,6 +30,7 @@ import { DsIcon } from '@/components/ui/icons';
 import { Tag } from '@/components/ui/Tag';
 import { Segmented } from '@/components/ui/Segmented';
 import { ClassCover } from './ClassCover';
+import { classSizeBand } from '@/lib/utils/classCapacity';
 import '@/components/ui/ds-tokens.css';
 
 export type ExploreTab = 'lessons' | 'tutors';
@@ -51,6 +52,8 @@ export interface ExploreLesson {
   /** The class's own average rating, null when nobody has rated it. */
   classRating?: number | null;
   classReviews?: number;
+  /** Students in the class; the card shows it as a band, never the number. */
+  seats?: { taken: number };
 }
 
 /** What a tutor card needs. A structural subset of the marketplace's Tutor. */
@@ -273,6 +276,7 @@ function LessonCard({
   index?: number;
 }) {
   const schedule = scheduleLine(lesson);
+  const size = classSizeBand(lesson.seats?.taken);
   return (
     <Link
       href={href}
@@ -311,6 +315,15 @@ function LessonCard({
             {lesson.tutor}
             {schedule ? <span> · {schedule}</span> : null}
           </p>
+          {/* Class size as a band (owner, 30 Nov): "<5", "<10", "10–20", "20+". */}
+          <span
+            title={size.title}
+            aria-label={size.title}
+            className="inline-flex shrink-0 items-center gap-[3px] font-body text-[13px] font-extrabold tabular-nums text-ink"
+          >
+            <DsIcon name="users" size={15} />
+            {size.label}
+          </span>
           {/* The class's own rating, the same number its page shows. Kept out
               of the truncated line so a long schedule can never hide it. */}
           {lesson.classRating != null && (lesson.classReviews ?? 0) > 0 ? (
