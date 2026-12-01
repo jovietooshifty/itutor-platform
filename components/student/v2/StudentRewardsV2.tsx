@@ -66,6 +66,19 @@ function Panel({ title, aside, children, className }: { title: string; aside?: R
 const outlineBtn =
   'ds-press inline-flex h-12 items-center justify-center gap-ds-2 rounded-ds-sm bw-hair border-ink bg-surface-card px-ds-3 font-body text-[15px] font-extrabold text-ink no-underline cursor-pointer';
 
+/**
+ * Ticks "Invite a friend" on Student Home: any tap of a share button counts
+ * (owner, 1 Dec 2026). Fire and forget, once per page view.
+ */
+let shareRecorded = false;
+function recordShare() {
+  if (shareRecorded) return;
+  shareRecorded = true;
+  void fetch('/api/student/invite-shared', { method: 'POST' }).catch(() => {
+    shareRecorded = false;
+  });
+}
+
 /** Copy and native-share for the invite link; shared by the buttons and the friend tiles. */
 function useShareLink(link: string) {
   const [copied, setCopied] = useState(false);
@@ -81,6 +94,7 @@ function useShareLink(link: string) {
   }, []);
 
   const copy = async (then?: string) => {
+    recordShare();
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
@@ -92,6 +106,7 @@ function useShareLink(link: string) {
     }
   };
   const nativeShare = async () => {
+    recordShare();
     try {
       await navigator.share({ title: 'iTutor', text: MESSAGE, url: link });
     } catch {
@@ -180,7 +195,7 @@ function Share({ link }: { link: string }) {
       </div>
       <span className="sr-only" aria-live="polite">{copied ? 'Link copied' : ''}</span>
       <div className="grid grid-cols-2 gap-ds-2">
-        <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={outlineBtn}>
+        <a href={whatsapp} target="_blank" rel="noopener noreferrer" onClick={recordShare} className={outlineBtn}>
           <ChatCircle size={18} weight="bold" aria-hidden /> WhatsApp
         </a>
         <button

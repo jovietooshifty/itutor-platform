@@ -205,6 +205,18 @@ export async function GET() {
       }
     }
 
+    // Shared the invite link at least once (mig 303). Its own query, so an
+    // unapplied migration only costs this tick, not the whole page.
+    let sharedInvite = false;
+    {
+      const { data: shared, error: sharedErr } = await admin
+        .from('profiles')
+        .select('invite_shared_at')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (!sharedErr) sharedInvite = !!(shared as { invite_shared_at?: string | null } | null)?.invite_shared_at;
+    }
+
     const subjects = ((profile as { subjects_of_study?: string[] | null } | null)
       ?.subjects_of_study ?? []) as string[];
 
@@ -215,7 +227,9 @@ export async function GET() {
         // One quest since 1 Dec 2026: a class OR a 1:1 counts.
         joinedClass: groupIds.length > 0,
         bookedTutor: (bookingCount.count ?? 0) > 0,
-        invitedFriend: (referralCount.count ?? 0) > 0,
+        // Ticks on the first tap of a share button (owner, 1 Dec 2026), or
+        // once a friend has signed up with the code.
+        invitedFriend: sharedInvite || (referralCount.count ?? 0) > 0,
       },
       finder: isFinderEnabled(),
     });
