@@ -24,7 +24,7 @@
  */
 
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Clock, Users as UsersIcon } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
 import { DsIcon } from '@/components/ui/icons';
@@ -548,6 +548,12 @@ function EmptyState({
 
 /* ── the screen ──────────────────────────────────────────────────────── */
 
+/** Real class banners from production, for the ?demo=banners preview only. */
+const DEMO_BANNERS = [
+  'https://nfkrfciozjxrodkusrhh.supabase.co/storage/v1/object/public/avatars/157ee144-4a5d-4f47-ba82-0ab81cb1dc8f/groups/banner-78f095c4-5e72-4163-8e2a-d29827922a83-1786385975324.jpg',
+  'https://nfkrfciozjxrodkusrhh.supabase.co/storage/v1/object/public/avatars/171dee3d-6815-430f-8859-bac1c0b4c882/groups/banner-45cc7cd2-5cf4-4be8-b9ab-8c6952075eb0-1786058151246.jpg',
+];
+
 export function ParentExploreV2(props: ParentExploreV2Props) {
   const {
     tab, onTabChange, searchQuery, onSearchChange, chips, activeChip, onChipChange,
@@ -561,6 +567,18 @@ export function ParentExploreV2(props: ParentExploreV2Props) {
   // Only offer "Clear search" when something is actually narrowing the
   // list -- on a genuinely empty catalogue the button would do nothing.
   const narrowed = searchQuery.trim() !== '' || activeChip !== 'All' || filtersApplied;
+
+  // Preview-only: ?demo=banners paints real production banners onto the cards
+  // so the owner can judge the cover crop (staging classes have none). Display
+  // only; nothing is written anywhere.
+  const [demoBanners, setDemoBanners] = useState(false);
+  useEffect(() => {
+    try {
+      setDemoBanners(new URLSearchParams(window.location.search).get('demo') === 'banners');
+    } catch {
+      /* no window: leave it off */
+    }
+  }, []);
 
   return (
     <div className="flex flex-col gap-ds-4">
@@ -621,7 +639,7 @@ export function ParentExploreV2(props: ParentExploreV2Props) {
                   <LessonCard
                     key={l.id}
                     index={i}
-                    lesson={l}
+                    lesson={demoBanners ? { ...l, coverImage: DEMO_BANNERS[i % DEMO_BANNERS.length] } : l}
                     enrolled={enrolled}
                     href={enrolled ? enrolledClassHref(l.id) : classHref(l.id)}
                   />
