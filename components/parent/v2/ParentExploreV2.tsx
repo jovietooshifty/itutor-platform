@@ -44,6 +44,8 @@ export interface ExploreLesson {
   tutor: string;
   tutorAvatar: string | null;
   subject: string;
+  /** "CSEC", "Form 4"…; shown before the subject unless already in it. */
+  level?: string;
   monthlyPrice: number;
   /** Compact recurring line ("Mon & Tue · 6:00 PM"), or '' when there is none. */
   day: string;
@@ -280,11 +282,10 @@ function initialsOf(name: string): string {
 }
 
 /**
- * The cover. A tutor banner is 4:1 and full of text, so in this 2:1 box it is
- * shown WHOLE (contain) over a blurred, cropped copy of itself instead of
- * being cut to half its width (the no-crop rule from ClassCover, 14 Nov).
- * Without a banner, or when it fails to load: the yellow block with the
- * title's monogram.
+ * The cover. A tutor banner fills it (object-cover, cropped to the 2:1 box;
+ * owner, 1 Dec 2026), with a bottom scrim so the pills stay legible. Without
+ * a banner, or when it fails to load: the yellow block with the title's
+ * monogram.
  */
 function LessonCover({ image, title }: { image?: string | null; title: string }) {
   const [failed, setFailed] = useState(false);
@@ -292,20 +293,13 @@ function LessonCover({ image, title }: { image?: string | null; title: string })
   if (photo) {
     return (
       <>
-        {/* eslint-disable-next-line @next/next/no-img-element -- decorative backdrop */}
-        <img
-          src={image!}
-          alt=""
-          aria-hidden
-          className="ds-class-card-bg absolute inset-0 h-full w-full scale-110 object-cover blur-xl"
-        />
         {/* eslint-disable-next-line @next/next/no-img-element -- class banners are user uploads */}
         <img
           src={image!}
           alt=""
           loading="lazy"
           onError={() => setFailed(true)}
-          className="ds-class-card-bg absolute inset-0 h-full w-full object-contain"
+          className="ds-class-card-bg absolute inset-0 h-full w-full object-cover"
         />
         <span
           aria-hidden
@@ -351,9 +345,20 @@ function LessonCard({
   const rated = lesson.classRating != null && (lesson.classReviews ?? 0) > 0;
   const free = !(lesson.monthlyPrice > 0);
   const tutor = lesson.tutor?.trim();
+  // "Chemistry · Form 4". The level is added only when the subject name does not
+  // already carry it (stored names often start with the curriculum).
+  const subject = (lesson.subject || '').trim();
+  const level = (lesson.level || '').trim();
+  const subjectLine =
+    subject && subject !== 'General'
+      ? level && !subject.toLowerCase().includes(level.toLowerCase())
+        ? `${subject} · ${level}`
+        : subject
+      : null;
 
   const label = [
     lesson.title,
+    subjectLine,
     rated
       ? `rated ${lesson.classRating!.toFixed(1)} from ${lesson.classReviews} review${lesson.classReviews === 1 ? '' : 's'}`
       : 'new',
@@ -400,6 +405,11 @@ function LessonCard({
         </div>
 
         <div className="flex flex-1 flex-col px-[10px] pb-[8px] pt-[12px]">
+          {subjectLine ? (
+            <p className="m-0 mb-[4px] truncate font-body text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-muted">
+              {subjectLine}
+            </p>
+          ) : null}
           <h3 className="m-0 line-clamp-2 font-display text-[18px] font-bold leading-[1.2] tracking-[-0.015em] text-ink [text-wrap:balance]">
             {lesson.title}
           </h3>
