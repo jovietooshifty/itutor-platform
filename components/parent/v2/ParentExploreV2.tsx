@@ -282,8 +282,8 @@ function initialsOf(name: string): string {
 }
 
 /**
- * The cover. A tutor banner fills it (object-cover, cropped to the 2:1 box;
- * owner, 1 Dec 2026), with a bottom scrim so the pills stay legible. Without
+ * The cover, 4:1 like every tutor banner, so a banner shows WHOLE with no
+ * crop and no blur (owner, 1 Dec 2026); a bottom scrim keeps the pills legible. Without
  * a banner, or when it fails to load: the yellow block with the title's
  * monogram.
  */
@@ -313,7 +313,7 @@ function LessonCover({ image, title }: { image?: string | null; title: string })
       <span aria-hidden className="ds-class-card-bg absolute inset-0 bg-accent-yellow" />
       <span
         aria-hidden
-        className="pointer-events-none absolute -bottom-[24px] -right-[4px] select-none font-display text-[116px] font-extrabold leading-none tracking-[-0.05em] text-[#e3a40f]"
+        className="pointer-events-none absolute -bottom-[16px] -right-[4px] select-none font-display text-[88px] font-extrabold leading-none tracking-[-0.05em] text-[#e3a40f]"
       >
         {monogram(title)}
       </span>
@@ -377,7 +377,7 @@ function LessonCard({
         aria-label={label}
         className="ds-class-card flex flex-1 flex-col rounded-[20px] bg-white p-[6px] text-ink no-underline"
       >
-        <div className="relative aspect-[2/1] overflow-hidden rounded-[14px]">
+        <div className="relative aspect-[4/1] overflow-hidden rounded-[14px]">
           <LessonCover image={lesson.coverImage} title={lesson.title} />
           {rated ? (
             <span className="absolute right-[10px] top-[10px] z-[1] inline-flex items-center gap-[5px] rounded-ds-full bg-white px-[11px] py-[5px] font-body text-[15px] font-semibold tabular-nums text-ink shadow-[0_1px_3px_rgb(15_36_24/0.18)]">
