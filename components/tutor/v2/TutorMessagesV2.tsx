@@ -24,10 +24,14 @@
  * - Desktop from 1280px: a third pane with who the person is, their classes,
  *   the status and a link to act on it.
  *
- * NOT BUILT (owner decision 2026-11-14): the composer "+" and every offer card
- * (m17, m32–m36) — chat offers have no backend yet; the "Offer sent" chip;
- * "Block or report" (blocked people are hidden with the other settings that
- * have no columns). The design's "Your contact details stay hidden" line is not
+ * REDESIGN (1 Dec 2026, Figma Student UI → "iTutor Messages" TM01–TM04):
+ * built from components/messaging/kit like the student and parent screens.
+ * Chips All · Students · Parents · Unread (the earlier Chats / Enquiries /
+ * Needs action filters are replaced; "Needs action" still drives the context
+ * pane's link). The attach sheet has the teacher's yellow "Class" tile, which
+ * now also carries Coupons & promotions: a live class card, a class coupon, or
+ * a scholarship made for this student (components/messaging/OfferPicker).
+ * Not built: "Block or report". The design's "Your contact details stay hidden" line is not
  * shipped: nothing in messaging hides contact details today.
  *
  * LAYOUT. Phone and tablet: list and thread are separate views; the thread's
@@ -39,15 +43,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  CaretLeft,
-  ChatsCircle,
-  MagnifyingGlass,
-  Microphone,
-  Paperclip,
-  PaperPlaneRight,
-  X,
-} from '@phosphor-icons/react';
+import { ChalkboardTeacher, ChatsCircle, MagnifyingGlass, X } from '@phosphor-icons/react';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
@@ -65,15 +61,24 @@ import {
 import type { ConversationWithParticipant, Message } from '@/lib/types/notifications';
 import { getDisplayName } from '@/lib/utils/displayName';
 import { onLiveMessage } from '@/lib/messaging/live';
-import { getRelativeTime } from '@/lib/utils/calendar';
-import {
-  attachmentKindOf,
-  attachmentProblem,
-  MESSAGE_ATTACHMENT_ACCEPT,
-  uploadMessageAttachment,
-} from '@/lib/utils/messageAttachments';
+import { uploadMessageAttachment } from '@/lib/utils/messageAttachments';
 import MessageThread from '@/components/messaging/MessageThread';
-import { compressImage, createVoiceRecorder, voiceBlob, VOICE_NOTE_MAX_SECONDS } from '@/lib/messaging/media';
+import { compressImage } from '@/lib/messaging/media';
+import {
+  ChatAvatar,
+  Composer,
+  FilterChips,
+  InboxList,
+  InboxRow,
+  InboxSearch,
+  PrivacyNote,
+  ThreadTop,
+  inboxTime,
+  roleKey,
+  type Outgoing,
+} from '@/components/messaging/kit';
+import OfferPicker, { offerIntro, type OfferChoice } from '@/components/messaging/OfferPicker';
+import { offerLinkFor, offerPreview } from '@/lib/messaging/offerLink';
 import { useWide } from '@/components/parent/v2/useWide';
 import type { MessageContext, MessagePerson } from '@/lib/tutor/messageContext';
 import TutorV2Shell from './TutorV2Shell';
@@ -81,13 +86,13 @@ import TutorV2Shell from './TutorV2Shell';
 const LIST_PATH = '/tutor/messages';
 
 type Conv = ConversationWithParticipant;
-type Filter = 'all' | 'chats' | 'enquiries' | 'action';
+type Filter = 'all' | 'students' | 'parents' | 'unread';
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' },
-  { id: 'chats', label: 'Chats' },
-  { id: 'enquiries', label: 'Enquiries' },
-  { id: 'action', label: 'Needs action' },
+  { id: 'students', label: 'Students' },
+  { id: 'parents', label: 'Parents' },
+  { id: 'unread', label: 'Unread' },
 ];
 
 /** Where the context pane's action link goes for each status. */
@@ -133,38 +138,6 @@ function setAddress(path: string) {
   window.history.replaceState(window.history.state, '', path);
 }
 
-function Avatar({ conv, size = 44 }: { conv: Conv; size?: number }) {
-  const name = nameOf(conv);
-  const src = safeUrl(conv.other_participant?.avatar_url ?? null);
-  return (
-    <span
-      style={{ width: size, height: size }}
-      className="flex shrink-0 items-center justify-center overflow-hidden rounded-ds-full bg-surface-sunken font-display text-[14px] font-extrabold text-ink"
-      aria-hidden
-    >
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" className="h-full w-full object-cover" />
-      ) : (
-        initialsOf(name)
-      )}
-    </span>
-  );
-}
-
-function BackLink({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="ds-link flex items-center gap-ds-1 self-start border-0 bg-transparent p-0 font-display text-[16px] font-extrabold text-ink cursor-pointer focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink"
-    >
-      <CaretLeft size={20} weight="bold" aria-hidden />
-      {label}
-    </button>
-  );
-}
-
 function CenterNote({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-ds-2 px-ds-4 py-ds-8 text-center">
@@ -204,19 +177,10 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
-  const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [requestBusy, setRequestBusy] = useState(false);
-
-  const [recording, setRecording] = useState(false);
-  const [recSecs, setRecSecs] = useState(0);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const recChunks = useRef<Blob[]>([]);
-  const recSend = useRef(false);
-  const recTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const fileInput = useRef<HTMLInputElement | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [picker, setPicker] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const paneRef = useRef<HTMLDivElement | null>(null);
   const threadReq = useRef(0);
@@ -276,8 +240,6 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
       setMessages([]);
       setHasMore(false);
       setStatus(null);
-      setDraft('');
-      setFile(null);
       try {
         const [conv, page] = await Promise.all([getConversationWithStatus(id), getMessagePage(id, me)]);
         if (req !== threadReq.current) return;
@@ -381,16 +343,6 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     else bottomRef.current?.scrollIntoView({ block: 'end' });
   }, [lastMessageId, openId, threadLoading]);
 
-  // Stop a recording (and its mic) if the tutor leaves the page mid-note.
-  useEffect(
-    () => () => {
-      if (recTimer.current) clearInterval(recTimer.current);
-      recSend.current = false;
-      if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-    },
-    []
-  );
-
   const loadOlder = async () => {
     const id = openId;
     const oldest = messages[0];
@@ -416,11 +368,11 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
 
   const refreshStatus = async (id: string) => {
     const conv = await getConversationWithStatus(id);
-    if (conv && id === openId) setStatus(conv);
+    if (conv && id === openIdRef.current) setStatus(conv);
   };
 
-  const deliver = async (text: string, attachment?: { blob: File | Blob; kind: 'image' | 'file' | 'voice' }) => {
-    if (!openId || !me || sending) return;
+  const deliver = async (text: string, attachment?: Outgoing): Promise<boolean> => {
+    if (!openId || !me || sending) return false;
     const id = openId;
     setSending(true);
     setSendError(null);
@@ -448,74 +400,30 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
       }
       const row = await sendMessage(id, me, text, opts);
       setMessages((prev) => (prev.some((x) => x.id === row.id) ? prev : [...prev, row]));
-      const preview = text || (attachment?.kind === 'voice' ? '🎤 Voice note' : '📎 Attachment');
+      const preview = offerPreview(text) ?? (text || (attachment?.kind === 'voice' ? '🎤 Voice note' : '📎 Attachment'));
       setConversations((prev) => {
         const next = prev.map((c) =>
           c.id === id ? { ...c, last_message_at: row.created_at, last_message_preview: preview } : c
         );
         return [...next].sort((a, b) => (b.last_message_at ?? '').localeCompare(a.last_message_at ?? ''));
       });
-      if (!attachment || attachment.kind !== 'voice') {
-        setDraft('');
-        setFile(null);
-      }
       await refreshStatus(id);
+      return true;
     } catch (e) {
-      setSendError(e instanceof Error && e.message ? e.message : 'That did not send. Try again.');
+      setSendError(e instanceof Error && e.message ? e.message : 'Failed · Tap send to retry.');
+      return false;
     } finally {
       setSending(false);
     }
   };
 
-  const send = () => {
-    const text = draft.trim();
-    if (!text && !file) return;
-    const kind = file ? attachmentKindOf(file) : null;
-    if (file && (!kind || kind === 'voice')) {
-      setSendError('You can send photos, PDFs and voice notes only.');
-      return;
-    }
-    void deliver(text, file && kind ? { blob: file, kind } : undefined);
+  // The "Class" tile: a class card, a class coupon or this student's
+  // scholarship, sent as an ordinary message carrying the class link.
+  const sendOffer = async (c: OfferChoice) => {
+    setPicker(false);
+    const text = `${offerIntro(c, roleKey(otherRoleRaw) === 'student' ? firstName(otherName) : undefined)}\n${offerLinkFor(c.groupId, c.coupon)}`;
+    await deliver(text);
   };
-
-  const startRecording = async () => {
-    setSendError(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      // Opus ~24 kbps where possible (Safari: AAC/MP4) — lib/messaging/media.
-      const rec = createVoiceRecorder(stream);
-      recChunks.current = [];
-      recSend.current = false;
-      rec.ondataavailable = (e) => {
-        if (e.data.size) recChunks.current.push(e.data);
-      };
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        if (recTimer.current) clearInterval(recTimer.current);
-        setRecording(false);
-        const blob = voiceBlob(recChunks.current, rec);
-        if (recSend.current && blob.size > 0) void deliver('', { blob, kind: 'voice' });
-      };
-      recorderRef.current = rec;
-      rec.start();
-      setRecSecs(0);
-      setRecording(true);
-      recTimer.current = setInterval(() => setRecSecs((s) => s + 1), 1000);
-    } catch {
-      setSendError('Your microphone is not available. Check the browser’s permission and try again.');
-    }
-  };
-
-  const stopRecording = (andSend: boolean) => {
-    recSend.current = andSend;
-    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-  };
-
-  // Voice notes stop and send by themselves at two minutes.
-  useEffect(() => {
-    if (recording && recSecs >= VOICE_NOTE_MAX_SECONDS) stopRecording(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recording, recSecs]);
 
   const answerRequest = async (accept: boolean) => {
     if (!openId || !me) return;
@@ -534,7 +442,6 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
 
   const backToList = () => {
     threadReq.current++;
-    if (recording) stopRecording(false);
     setOpenId(null);
     setMessages([]);
     setStatus(null);
@@ -551,10 +458,9 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   const inFilter = useCallback(
     (c: Conv, f: Filter) => {
       if (f === 'all') return true;
-      const p = personOf(c);
-      if (f === 'enquiries') return Boolean(p?.enquiry);
-      if (f === 'action') return Boolean(p?.needsAction);
-      return !p?.enquiry; // chats: everyone who is not a first enquiry
+      if (f === 'unread') return c.unread_count > 0;
+      const r = roleKey(personOf(c)?.role ?? c.other_participant?.role);
+      return f === 'students' ? r === 'student' : r === 'parent';
     },
     [personOf]
   );
@@ -581,6 +487,11 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     roleLine(openPerson) ??
     (status ? (status.participant_1_id === me ? status.participant_2_role : status.participant_1_role) : null);
   const aboutClass = openId ? context?.about[openId] ?? null : null;
+  const otherRoleRaw =
+    openConv?.other_participant?.role ??
+    (status ? (status.participant_1_id === me ? status.participant_2_role : status.participant_1_role) : null) ??
+    null;
+  const otherId = openConv?.other_participant?.id ?? null;
 
   // Student↔student message requests (same rules as ConversationView).
   const isStudentPair =
@@ -597,66 +508,42 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
 
   /* ---------- pieces ---------- */
 
-  const searchBox = (
-    <label className="relative block">
-      <span className="sr-only">Search messages</span>
-      <MagnifyingGlass
-        size={18}
-        weight="bold"
-        aria-hidden
-        className="pointer-events-none absolute left-ds-3 top-1/2 -translate-y-1/2 text-ink-muted"
-      />
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search messages"
-        className="h-11 w-full rounded-ds-card bw-hair border-border bg-surface-card pl-[40px] pr-ds-3 font-body text-[15px] text-ink placeholder:text-ink-muted focus:[outline-style:solid] focus:outline-2 focus:outline-ink"
-      />
-    </label>
-  );
-
-  // m14 / d05: All · Chats · Enquiries · Needs action. Scrolls sideways on a
-  // narrow phone; wraps in the narrow desktop list column. Counts appear once the context is in.
-  const filterPills = (
-    <div
-      role="tablist"
-      aria-label="Filter conversations"
-      className="-mx-ds-1 flex gap-ds-2 overflow-x-auto px-ds-1 pb-[2px] [scrollbar-width:none] lg:flex-wrap lg:overflow-visible"
-    >
-      {FILTERS.map((f) => {
-        const on = f.id === filter;
-        const n = context ? counts[f.id] : null;
-        return (
-          <button
-            key={f.id}
-            type="button"
-            role="tab"
-            aria-selected={on}
-            onClick={() => setFilter(f.id)}
-            className={cn(
-              'ds-press inline-flex shrink-0 items-center gap-[6px] rounded-full bw-hair px-ds-3 py-[6px] font-body text-[13px] font-extrabold cursor-pointer',
-              'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
-              on ? 'border-ink bg-ink text-on-ink' : 'border-border bg-surface-card text-ink'
-            )}
-          >
-            {f.label}
-            {n !== null && (f.id === 'all' || n > 0) ? (
-              <span className={cn('tabular-nums', on ? 'text-brand' : 'text-ink-muted')}>{n}</span>
-            ) : null}
-          </button>
-        );
-      })}
+  const inboxHead = (
+    <div className="flex items-center justify-between gap-ds-3">
+      <h1 className="ds-page-title m-0">Messages</h1>
+      <button
+        type="button"
+        onClick={() => {
+          setSearching((v) => !v);
+          setQuery('');
+        }}
+        aria-label={searching ? 'Close search' : 'Search messages'}
+        aria-expanded={searching}
+        className="flex h-11 w-11 items-center justify-center rounded-ds-full border-0 bg-transparent text-ink cursor-pointer hover:bg-surface-sunken"
+      >
+        {searching ? <X size={22} weight="bold" aria-hidden /> : <MagnifyingGlass size={22} weight="bold" aria-hidden />}
+      </button>
     </div>
   );
 
+  const filterPills = searching ? (
+    <InboxSearch value={query} onChange={setQuery} />
+  ) : (
+    <FilterChips<Filter>
+      value={filter}
+      onChange={setFilter}
+      options={FILTERS.map((f) => ({ ...f, count: f.id === 'unread' ? counts.unread || null : null }))}
+    />
+  );
+  const searchBox = null;
+
   const emptyFilter =
-    filter === 'enquiries'
-      ? 'No new enquiries. Students and parents who message you before joining a class or booking show up here.'
-      : filter === 'action'
-        ? 'Nothing needs you right now.'
-        : filter === 'chats'
-          ? 'No conversations with your students or their parents yet.'
+    filter === 'unread'
+      ? 'You’re all caught up.'
+      : filter === 'students'
+        ? 'No chats with students yet.'
+        : filter === 'parents'
+          ? 'No chats with parents yet.'
           : 'No conversations.';
 
   const rows =
@@ -665,58 +552,21 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
         {query.trim() ? <>No conversations match “{query.trim()}”.</> : emptyFilter}
       </p>
     ) : (
-      <ul className="flex flex-col gap-ds-2">
-        {filtered.map((c) => {
-          const unread = c.unread_count > 0;
-          const active = wide && c.id === openId;
-          return (
-            <li key={c.id}>
-              <button
-                type="button"
-                onClick={() => void openThread(c.id)}
-                aria-current={active ? 'true' : undefined}
-                className={cn(
-                  'ds-press flex w-full items-center gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-3 text-left cursor-pointer',
-                  'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
-                  active && 'border-ink shadow-edge-ink'
-                )}
-              >
-                <Avatar conv={c} />
-                <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                  <span className="flex items-baseline justify-between gap-ds-2">
-                    <span className="min-w-0 truncate font-display text-[15px] font-extrabold text-ink">{nameOf(c)}</span>
-                    {c.last_message_at ? (
-                      <span className="shrink-0 font-body text-[12px] text-ink-muted">
-                        {getRelativeTime(c.last_message_at)}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="flex items-center justify-between gap-ds-2">
-                    <span
-                      className={cn(
-                        'min-w-0 truncate font-body text-[13px]',
-                        unread ? 'font-extrabold text-ink' : 'text-ink-muted'
-                      )}
-                    >
-                      {c.last_message_preview || 'No messages yet'}
-                    </span>
-                    {unread ? (
-                      <span
-                        className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-ds-full bg-danger px-[6px] font-body text-[11px] font-extrabold tabular-nums text-on-ink"
-                        aria-label={`${c.unread_count} unread`}
-                      >
-                        {c.unread_count > 9 ? '9+' : c.unread_count}
-                      </span>
-                    ) : null}
-                  </span>
-                  {/* No status chip on the row (owner, 2026-11-16). The status
-                      still drives the Needs action filter. */}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <InboxList>
+        {filtered.map((c) => (
+          <InboxRow
+            key={c.id}
+            name={nameOf(c)}
+            role={personOf(c)?.role ?? c.other_participant?.role}
+            avatar={c.other_participant?.avatar_url}
+            preview={offerPreview(c.last_message_preview) ?? (c.last_message_preview || 'No messages yet')}
+            time={inboxTime(c.last_message_at)}
+            unread={c.unread_count}
+            active={wide && c.id === openId}
+            onClick={() => void openThread(c.id)}
+          />
+        ))}
+      </InboxList>
     );
 
   const noConversations = (
@@ -759,7 +609,13 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
             </Button>
           </div>
         ) : null}
-        <MessageThread messages={messages} isMine={(m) => m.sender_id === me} />
+        <MessageThread
+          messages={messages}
+          isMine={(m) => m.sender_id === me}
+          viewerRole="tutor"
+          offerForStudent={roleKey(otherRoleRaw) === 'student' ? otherId : null}
+          personOf={() => ({ name: otherName, role: otherRoleRaw, avatar: openConv?.other_participant?.avatar_url })}
+        />
         </>
       )}
       <div ref={bottomRef} />
@@ -786,114 +642,25 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     </p>
   ) : declined ? (
     <p className="p-ds-3 font-body text-[14px] text-ink-muted">This message request was declined.</p>
-  ) : !canChat ? null : recording ? (
-    <div className="flex items-center gap-ds-2 p-ds-3">
-      <button
-        type="button"
-        onClick={() => stopRecording(false)}
-        aria-label="Discard voice note"
-        className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-ds-full border-0 bg-surface-sunken text-ink cursor-pointer"
-      >
-        <X size={18} weight="bold" aria-hidden />
-      </button>
-      <p className="flex min-w-0 flex-1 items-center gap-ds-2 font-body text-[14px] font-extrabold text-ink" aria-live="polite">
-        <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-ds-full bg-danger" aria-hidden />
-        Recording {fmtSecs(recSecs)} / {fmtSecs(VOICE_NOTE_MAX_SECONDS)}
-      </p>
-      <Button size="md" variant="primary" onClick={() => stopRecording(true)}>
-        <PaperPlaneRight size={18} weight="bold" aria-hidden />
-        Send
-      </Button>
-    </div>
-  ) : (
-    <form
-      className="flex flex-col gap-ds-2 p-ds-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        send();
-      }}
-    >
-      {file ? (
-        <div className="flex items-center gap-ds-2 self-start rounded-ds-sm bg-surface-sunken px-ds-2 py-ds-1 font-body text-[13px] text-ink">
-          <Paperclip size={14} weight="bold" aria-hidden className="shrink-0" />
-          <span className="max-w-[220px] truncate">{file.name}</span>
-          <button
-            type="button"
-            onClick={() => setFile(null)}
-            aria-label="Remove attachment"
-            className="flex border-0 bg-transparent p-0 text-ink cursor-pointer"
-          >
-            <X size={14} weight="bold" aria-hidden />
-          </button>
-        </div>
-      ) : null}
-      <div className="flex items-end gap-ds-2">
-        <input
-          ref={fileInput}
-          type="file"
-          className="hidden"
-          accept={MESSAGE_ATTACHMENT_ACCEPT}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (!f) return;
-            // Images are shrunk before upload, so only a non-image is held to
-            // the 10 MB cap here; the bucket and send_message check again.
-            const problem = f.type.startsWith('image/') ? (attachmentKindOf(f) ? null : attachmentProblem(f)) : attachmentProblem(f);
-            if (problem) {
-              setSendError(problem);
-              return;
-            }
-            setSendError(null);
-            setFile(f);
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => fileInput.current?.click()}
-          disabled={sending}
-          aria-label="Attach a file"
-          className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-ds-full border-0 bg-transparent text-ink cursor-pointer hover:bg-surface-sunken disabled:opacity-45"
-        >
-          <Paperclip size={20} weight="bold" aria-hidden />
-        </button>
-        <label className="sr-only" htmlFor="tutor-message-draft">
-          Message {firstName(otherName)}
-        </label>
-        <textarea
-          id="tutor-message-draft"
-          rows={1}
-          value={draft}
-          disabled={sending}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            // Enter sends; Shift+Enter is a new line. Never mid-IME composition.
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              send();
-            }
-          }}
-          placeholder={`Message ${firstName(otherName)}…`}
-          className="max-h-32 min-h-[42px] min-w-0 flex-1 resize-none rounded-ds-card bw-hair border-border bg-surface-card px-ds-3 py-[10px] font-body text-[15px] leading-[20px] text-ink placeholder:text-ink-muted focus:[outline-style:solid] focus:outline-2 focus:outline-ink disabled:opacity-60"
-        />
-        {draft.trim() || file ? (
-          <Button type="submit" size="md" variant="primary" disabled={sending} className="shrink-0 px-ds-3">
-            <PaperPlaneRight size={18} weight="bold" aria-hidden />
-            <span className="sr-only sm:not-sr-only">{sending ? 'Sending…' : 'Send'}</span>
-          </Button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void startRecording()}
-            disabled={sending}
-            aria-label="Record a voice note"
-            className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-ds-full border-0 bg-transparent text-ink cursor-pointer hover:bg-surface-sunken disabled:opacity-45"
-          >
-            <Microphone size={20} weight="bold" aria-hidden />
-          </button>
-        )}
-      </div>
-    </form>
+  ) : !canChat ? null : (
+    <Composer
+      key={openId}
+      inputId="tutor-message-draft"
+      placeholder={`Message ${firstName(otherName)}`}
+      sending={sending}
+      onSend={deliver}
+      onError={setSendError}
+      sheetTitle={`Share with ${firstName(otherName)}`}
+      extras={[
+        {
+          id: 'class',
+          label: 'Class',
+          accent: true,
+          icon: <ChalkboardTeacher size={22} weight="bold" aria-hidden />,
+          onPick: () => setPicker(true),
+        },
+      ]}
+    />
   );
 
   const sendErrorLine = sendError ? (
@@ -903,22 +670,20 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   ) : null;
 
   const threadHeader = openConv ? (
-    <div className="flex min-w-0 items-center gap-ds-3">
-      <Avatar conv={openConv} size={40} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-display text-[16px] font-extrabold text-ink">{otherName}</p>
-        {otherRole ? (
-          <p className="truncate font-body text-[13px] capitalize text-ink-muted">{otherRole}</p>
-        ) : null}
-      </div>
-    </div>
+    <ThreadTop
+      name={otherName}
+      sub={otherRole}
+      avatar={openConv.other_participant?.avatar_url}
+      role={otherRoleRaw}
+      onBack={threadOnly ? backToList : undefined}
+    />
   ) : null;
 
   // m16: "About <class>" when the thread was started from a class page, and a
   // plain note when this is someone's first contact.
   const aboutNote =
     openConv && (aboutClass || openPerson?.enquiry) ? (
-      <div className="rounded-ds-card bg-surface-sunken px-ds-3 py-ds-2 font-body text-[13px] leading-[18px] text-ink">
+      <div className="rounded-ds-sm bg-surface-sunken px-ds-3 py-ds-2 font-body text-[13px] leading-[18px] text-ink">
         {aboutClass ? (
           <p>
             <span className="text-ink-muted">About </span>
@@ -939,7 +704,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
       className="hidden min-h-0 min-w-0 flex-col gap-ds-4 overflow-y-auto rounded-ds-card bw-hair border-border bg-surface-card p-ds-card xl:flex"
     >
       <div className="flex flex-col items-center gap-ds-2 text-center">
-        <Avatar conv={openConv} size={64} />
+        <ChatAvatar name={otherName} src={openConv.other_participant?.avatar_url} role={otherRoleRaw} size={64} />
         <div className="min-w-0">
           <p className="font-display text-[17px] font-extrabold text-ink [overflow-wrap:anywhere]">{otherName}</p>
           {otherRole ? <p className="font-body text-[13px] capitalize text-ink-muted">{otherRole}</p> : null}
@@ -1002,7 +767,6 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     // Phone / tablet thread. The composer lives in the shell's bottomBar.
     body = (
       <div className="flex min-w-0 flex-col gap-ds-4">
-        <BackLink label="Messages" onClick={backToList} />
         {threadHeader}
         {aboutNote}
         <div className="min-w-0">{bubbles}</div>
@@ -1018,10 +782,9 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   } else if (wide) {
     body = (
       <div className="flex flex-col gap-ds-4">
-        <h1 className="ds-page-title">Messages</h1>
+        {inboxHead}
         <div className="grid h-[calc(100dvh-230px)] min-h-[520px] grid-cols-[minmax(0,340px)_minmax(0,1fr)] gap-ds-5 xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,260px)]">
           <div className="flex min-h-0 min-w-0 flex-col gap-ds-3">
-            {searchBox}
             {filterPills}
             <div className="min-h-0 flex-1 overflow-y-auto pb-ds-2 pr-[2px]">{rows}</div>
           </div>
@@ -1031,7 +794,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
           >
             {openId ? (
               <>
-                <div className="bw-b-hair border-line-soft p-ds-card">
+                <div className="bw-b-hair border-line-soft px-ds-card py-ds-3">
                   {threadHeader ?? <div className="h-10" />}
                 </div>
                 <div ref={paneRef} className="flex min-h-0 flex-1 flex-col gap-ds-3 overflow-y-auto bg-surface-page p-ds-card">
@@ -1039,7 +802,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
                   <div className="min-w-0">{bubbles}</div>
                 </div>
                 {sendErrorLine}
-                {composer ? <div className="bw-t-hair border-line-soft">{composer}</div> : null}
+                {composer ? <div className="bw-t-hair border-line-soft bg-surface-card">{composer}</div> : null}
               </>
             ) : (
               <div className="flex flex-1 items-center justify-center">
@@ -1058,8 +821,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   } else {
     body = (
       <div className="flex min-w-0 flex-col gap-ds-4">
-        <h1 className="ds-page-title">Messages</h1>
-        {searchBox}
+        {inboxHead}
         {filterPills}
         {rows}
       </div>
@@ -1077,6 +839,12 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   return (
     <TutorV2Shell width="wide" title="Messages" nav={!threadOnly} bottomBar={bottomBar}>
       {body}
+      <OfferPicker
+        open={picker}
+        onClose={() => setPicker(false)}
+        onPick={(c) => void sendOffer(c)}
+        forStudentId={roleKey(otherRoleRaw) === 'student' ? otherId : null}
+      />
     </TutorV2Shell>
   );
 }

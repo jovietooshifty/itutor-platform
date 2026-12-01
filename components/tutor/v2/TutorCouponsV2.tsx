@@ -14,11 +14,20 @@
  *
  * PROVISIONAL layout (no canvas frame), built from the same pieces as the
  * other tutor V2 screens.
+ *
+ * MESSAGES (1 Dec 2026). Coupons and Messages overlap, so they share one
+ * path: "Send in Messages" on a coupon, scholarship or promotion opens (or
+ * starts) the chat with a student and posts the live class card with the
+ * offer (components/messaging/OfferCard), the same card the chat's "Class"
+ * tile sends. A scholarship goes straight to its student.
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Copy, GraduationCap, Megaphone, ShareNetwork, Ticket } from '@phosphor-icons/react';
+import { ChatCircle, Check, Copy, GraduationCap, Megaphone, ShareNetwork, Ticket } from '@phosphor-icons/react';
+import { getOrCreateConversation, sendMessage } from '@/lib/services/notificationService';
+import { offerLinkFor } from '@/lib/messaging/offerLink';
+import { offerIntro } from '@/components/messaging/OfferPicker';
 import { Button, Card, Tag } from '@/components/ui';
 import { Sheet } from '@/components/parent/v2/Sheet';
 import { useProfile } from '@/lib/hooks/useProfile';
@@ -600,12 +609,14 @@ function ItemRow({
   cls,
   first,
   onTurnOff,
+  onSend,
   busy,
 }: {
   it: Item;
   cls: ClassOption | undefined;
   first: boolean;
   onTurnOff: (it: Item) => void;
+  onSend: (it: Item) => void;
   busy: boolean;
 }) {
   const heading =
@@ -636,6 +647,12 @@ function ItemRow({
           {it.kind === 'coupon' && it.code && usable ? (
             <ShareLinkButtons url={couponUrl(it.group_id, it.code)} title={`A coupon for ${it.class_name} on iTutor`} />
           ) : null}
+          {usable && !(it.kind === 'scholarship' && !it.student) ? (
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => onSend(it)}>
+              <ChatCircle size={18} weight="bold" aria-hidden />
+              {it.kind === 'scholarship' && it.student ? `Send to ${it.student.name.split(' ')[0]}` : 'Send in Messages'}
+            </Button>
+          ) : null}
           <button
             type="button"
             disabled={busy}
@@ -656,6 +673,7 @@ function Section({
   items,
   classes,
   onTurnOff,
+  onSend,
   busyId,
 }: {
   title: string;
@@ -663,6 +681,7 @@ function Section({
   items: Item[];
   classes: ClassOption[];
   onTurnOff: (it: Item) => void;
+  onSend: (it: Item) => void;
   busyId: string | null;
 }) {
   return (
@@ -679,6 +698,7 @@ function Section({
               cls={classes.find((c) => c.id === it.group_id)}
               first={i === 0}
               onTurnOff={onTurnOff}
+              onSend={onSend}
               busy={busyId === it.id}
             />
           ))}
@@ -734,6 +754,41 @@ export default function TutorCouponsV2() {
       return;
     }
     await load();
+  };
+
+  // "Send in Messages": open (or start) the chat and post the class card.
+  const [sendItem, setSendItem] = useState<Item | null>(null);
+  const [sendStudents, setSendStudents] = useState<Student[] | null>(null);
+  const [sendQuery, setSendQuery] = useState('');
+  const sendTo = async (it: Item, student: { id: string; name: string }) => {
+    if (!profile?.id) return;
+    setBusyId(it.id);
+    setNote(null);
+    try {
+      const conv = await getOrCreateConversation(profile.id, student.id);
+      const kind = it.kind === 'scholarship' ? 'scholarship' : it.kind === 'coupon' ? 'coupon' : 'class';
+      const coupon = it.kind === 'coupon' ? it.code : null;
+      const text = `${offerIntro({ groupId: it.group_id, className: it.class_name, coupon, kind }, student.name.split(' ')[0])}\n${offerLinkFor(it.group_id, coupon)}`;
+      await sendMessage(conv, profile.id, text);
+      router.push(`/tutor/messages/${conv}`);
+    } catch (e) {
+      setNote(e instanceof Error && e.message ? e.message : 'Could not send it. Please try again.');
+      setBusyId(null);
+    }
+  };
+  const startSend = (it: Item) => {
+    if (it.kind === 'scholarship' && it.student) {
+      void sendTo(it, it.student);
+      return;
+    }
+    setSendItem(it);
+    setSendQuery('');
+    if (!sendStudents) {
+      fetch('/api/tutor/coupons/students', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error('load'))))
+        .then((j) => setSendStudents(j.students ?? []))
+        .catch(() => setSendStudents([]));
+    }
   };
 
   const items = data?.items ?? [];
@@ -802,6 +857,7 @@ export default function TutorCouponsV2() {
               items={coupons}
               classes={data.classes}
               onTurnOff={(it) => void turnOff(it)}
+              onSend={startSend}
               busyId={busyId}
             />
             <Section
@@ -810,6 +866,7 @@ export default function TutorCouponsV2() {
               items={scholarships}
               classes={data.classes}
               onTurnOff={(it) => void turnOff(it)}
+              onSend={startSend}
               busyId={busyId}
             />
             <Section
@@ -818,6 +875,7 @@ export default function TutorCouponsV2() {
               items={promotions}
               classes={data.classes}
               onTurnOff={(it) => void turnOff(it)}
+              onSend={startSend}
               busyId={busyId}
             />
           </>
@@ -827,6 +885,57 @@ export default function TutorCouponsV2() {
       {sheet && data ? (
         <CreateSheet kind={sheet} data={data} onClose={() => setSheet(null)} onCreated={() => void load()} />
       ) : null}
+
+      <Sheet
+        open={sendItem !== null}
+        onClose={() => setSendItem(null)}
+        title={sendItem ? `Send ${sendItem.kind === 'coupon' ? `coupon ${sendItem.code}` : sendItem.class_name}` : 'Send in Messages'}
+      >
+        <div className="flex flex-col gap-ds-3">
+          <p className="m-0 text-[14px] text-ink-muted">
+            Posts a card in your chat with the student: the class, today’s price with the discount, places left and a
+            button to join. The card always reads the live class, so it never promises an old price.
+          </p>
+          <input
+            type="search"
+            value={sendQuery}
+            onChange={(e) => setSendQuery(e.target.value)}
+            placeholder="Search your students"
+            aria-label="Search your students"
+            className="h-11 w-full rounded-ds-sm bw-hair border-ink bg-surface-card px-ds-3 text-[15px] text-ink placeholder:text-ink-muted"
+          />
+          {sendStudents === null ? (
+            <div aria-busy className="h-[120px] animate-pulse rounded-ds-sm bg-surface-sunken" />
+          ) : sendStudents.length === 0 ? (
+            <p className="m-0 text-[14px] text-ink-muted">
+              No students yet. Share the coupon link instead, or message a student from your class page.
+            </p>
+          ) : (
+            <ul className="m-0 flex max-h-[50vh] list-none flex-col gap-ds-2 overflow-y-auto p-0">
+              {sendStudents
+                .filter((st) => !sendQuery.trim() || st.name.toLowerCase().includes(sendQuery.trim().toLowerCase()))
+                .map((st) => (
+                  <li key={st.id}>
+                    <button
+                      type="button"
+                      disabled={busyId === sendItem?.id}
+                      onClick={() => sendItem && void sendTo(sendItem, st)}
+                      className="flex w-full items-center justify-between gap-ds-3 rounded-ds-sm bw-hair border-border bg-surface-card px-ds-3 py-ds-2 text-left cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-[15px] font-extrabold text-ink">{st.name}</span>
+                        <span className="block truncate text-[13px] text-ink-muted">
+                          {st.classes.map((c) => c.name).join(', ') || 'Not in a class yet'}
+                        </span>
+                      </span>
+                      <ChatCircle size={20} weight="bold" aria-hidden className="shrink-0 text-ink" />
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </div>
+      </Sheet>
     </TutorV2Shell>
   );
 }

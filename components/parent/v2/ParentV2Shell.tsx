@@ -90,6 +90,8 @@ export interface ParentV2ShellProps {
   width?: 'reading' | 'wide';
   /** Header title once scrolled, from md up. Defaults to the current tab's name. */
   title?: string;
+  /** Pinned under the content, e.g. a chat composer on a phone. */
+  bottomBar?: ReactNode;
 }
 
 export default function ParentV2Shell({
@@ -99,6 +101,7 @@ export default function ParentV2Shell({
   header = true,
   width = 'reading',
   title,
+  bottomBar,
 }: ParentV2ShellProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -149,6 +152,7 @@ export default function ParentV2Shell({
       title={title ?? TABS.find((t) => t.id === active)?.label}
       items={items}
       nav={nav}
+      bottomBar={bottomBar}
       header={header}
       width={width}
       unread={unread}

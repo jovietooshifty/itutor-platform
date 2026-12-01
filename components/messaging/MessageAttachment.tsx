@@ -35,7 +35,7 @@ export default function MessageAttachment({ m }: { m: AttachmentMessage }) {
 
   if (m.attachment_expired_at || broken) {
     return (
-      <p className="flex items-center gap-ds-2 font-body text-[13px] italic text-ink-muted">
+      <p className="flex items-center gap-ds-2 font-body text-[13px] italic opacity-75">
         <Paperclip size={16} weight="bold" aria-hidden className="shrink-0" />
         {m.attachment_expired_at ? 'Attachment expired' : 'Attachment unavailable'}
       </p>
@@ -65,7 +65,7 @@ export default function MessageAttachment({ m }: { m: AttachmentMessage }) {
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="flex min-w-0 items-center gap-ds-2 font-extrabold text-ink underline underline-offset-2"
+      className="flex min-w-0 items-center gap-ds-2 font-extrabold text-current underline underline-offset-2"
     >
       <Paperclip size={16} weight="bold" aria-hidden className="shrink-0" />
       <span className="min-w-0 [overflow-wrap:anywhere]">{m.attachment_name || 'Attachment'}</span>

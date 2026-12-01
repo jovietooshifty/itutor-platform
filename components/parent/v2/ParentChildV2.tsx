@@ -438,6 +438,7 @@ function ChildThreadV2({ thread, childId, first }: { thread: Thread; childId: st
           messages={messages}
           isMine={(m) => m.sender_id === childId}
           otherTone="sunken"
+          showDelivery={false}
           metaPrefix={(m) => (m.sender_id === childId ? first : thread.tutorName)}
         />
       )}
