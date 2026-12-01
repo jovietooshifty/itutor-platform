@@ -145,6 +145,7 @@ export default function TutorV2Shell({
       width={width}
       bottomBar={bottomBar}
       unread={unreadNotifs}
+      chatUnread={unreadMessages > 0}
       initials={initials}
       // Inbox beside the bell on every role's bar (owner, 2026-11-30), on top
       // of the Messages tab, which carries the unread count.

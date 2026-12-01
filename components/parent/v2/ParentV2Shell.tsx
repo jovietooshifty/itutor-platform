@@ -29,6 +29,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { NewUiShell, type NavItem } from '@/components/ui';
 import ParentAccountSheet from '@/components/parent/v2/ParentAccountSheet';
 import { useProfile } from '@/lib/hooks/useProfile';
+import { useUnreadMessages } from '@/lib/messaging/useUnreadMessages';
 import { supabase } from '@/lib/supabase/client';
 import { NotificationsPopover, prefersNotificationsPopover } from '@/components/ui/NotificationsPopover';
 
@@ -111,6 +112,7 @@ export default function ParentV2Shell({
   const [notifOpen, setNotifOpen] = useState(false);
   const closeNotif = useCallback(() => setNotifOpen(false), []);
   const { profile } = useProfile();
+  const unreadMessages = useUnreadMessages(profile?.id, pathname);
   const profileName = profile?.display_name || profile?.full_name || undefined;
 
   useEffect(() => {
@@ -152,7 +154,8 @@ export default function ParentV2Shell({
       unread={unread}
       initials={initials}
       // Inbox beside the bell, as on the student and tutor bars (owner,
-      // 2026-11-30). No unread dot until messages.is_read is saved (PR #18).
+      // 2026-11-30), with a dot while any message is unread.
+      chatUnread={unreadMessages > 0}
       headerActions={['chat', 'bell']}
       onHeaderAction={(action) => {
         if (action === 'chat') {

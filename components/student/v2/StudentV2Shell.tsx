@@ -30,6 +30,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Gift } from '@phosphor-icons/react';
 import { NewUiShell, type NavItem } from '@/components/ui';
 import { useProfile } from '@/lib/hooks/useProfile';
+import { useUnreadMessages } from '@/lib/messaging/useUnreadMessages';
 import { supabase } from '@/lib/supabase/client';
 import { fmtCredits, rewardsVisible, useCredits } from '@/lib/credits/useCredits';
 import { parentInitials } from '@/components/parent/v2/initials';
@@ -90,6 +91,7 @@ export default function StudentV2Shell({
   const { profile } = useProfile();
   const credits = useCredits('lite', Boolean(profile?.id));
   const [unread, setUnread] = useState(false);
+  const unreadMessages = useUnreadMessages(profile?.id, pathname);
   // Large screens: the bell opens a popup instead of the page (NotificationsPopover).
   const [notifOpen, setNotifOpen] = useState(false);
   const closeNotif = useCallback(() => setNotifOpen(false), []);
@@ -131,9 +133,9 @@ export default function StudentV2Shell({
         bottomBar={bottomBar}
         unread={unread}
         initials={parentInitials(profile)}
-        // Inbox between search and the bell (owner, 2026-11-30). No unread dot
-        // yet: messages.is_read is never saved on this branch (no UPDATE
-        // policy; fixed by the messaging rebuild, PR #18), so it would never clear.
+        // Inbox between search and the bell (owner, 2026-11-30), with a dot
+        // while any message is unread (get_unread_count, mig 293).
+        chatUnread={unreadMessages > 0}
         headerActions={['search', 'chat', 'bell']}
         headerExtra={
           showCredits ? (

@@ -38,6 +38,8 @@ export interface AppHeaderProps {
   extra?: ReactNode;
   /** Red dot on the bell. */
   unread?: boolean;
+  /** Red dot on the inbox (chat) button: unread messages. */
+  chatUnread?: boolean;
   initials?: string;
   onAction?: (action: HeaderAction) => void;
   onAccount?: () => void;
@@ -58,6 +60,7 @@ export function AppHeader({
   actions = ['bell'],
   extra,
   unread,
+  chatUnread,
   initials,
   onAction,
   onAccount,
@@ -94,7 +97,7 @@ export function AppHeader({
           <button
             key={action}
             type="button"
-            aria-label={LABELS[action]}
+            aria-label={action === 'chat' && chatUnread ? 'Messages, unread' : LABELS[action]}
             onClick={onAction ? () => onAction(action) : undefined}
             className={cn(
               'relative inline-flex h-10 w-10 items-center justify-center',
@@ -103,7 +106,7 @@ export function AppHeader({
             )}
           >
             <DsIcon name={action} size={22} />
-            {action === 'bell' && unread ? (
+            {(action === 'bell' && unread) || (action === 'chat' && chatUnread) ? (
               <i
                 className={cn(
                   'absolute top-[6px] right-[7px] h-[10px] w-[10px]',
