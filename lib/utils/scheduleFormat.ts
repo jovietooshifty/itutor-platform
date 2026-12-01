@@ -602,3 +602,27 @@ export function sessionPatternsDuration(patterns: SessionPattern[] | null | unde
   const now = opts?.now ?? new Date();
   return preparePatterns(patterns, now)[0]?.durationMin ?? null;
 }
+
+/**
+ * The schedule split for the class card (owner, 1 Dec 2026): the days for the
+ * pill on the cover ("Sun · Wed", "Mon · Wed · Fri +1") and the time for the
+ * meta row ("4:00–5:00 PM AST", or "Times vary"). Both null when there is no
+ * real recurring schedule.
+ */
+export function scheduleCardParts(
+  entries: ScheduleEntry[] | null | undefined
+): { days: string | null; time: string | null } {
+  const valid = (entries ?? []).filter(
+    (e) => e && Number.isInteger(e.day) && e.day >= 0 && e.day <= 6 && typeof e.time === 'string' && e.time.trim() !== ''
+  );
+  if (valid.length === 0) return { days: null, time: null };
+
+  const allDays = [...new Set(valid.map((e) => e.day))].sort((a, b) => a - b);
+  const items = dayItems(allDays);
+  const days = items.length > 3 ? `${items.slice(0, 3).join(' · ')} +${items.length - 3}` : items.join(' · ');
+
+  const slots = new Set(valid.map((e) => `${e.time}|${Number(e.durationMin) || 0}`));
+  if (slots.size > 1) return { days, time: 'Times vary' };
+  const dur = Number(valid[0].durationMin) || 0;
+  return { days, time: dur > 0 ? formatTimeRange(valid[0].time, dur) : formatStartTime(valid[0].time) };
+}

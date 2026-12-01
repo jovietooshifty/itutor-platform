@@ -24,13 +24,15 @@
  */
 
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Clock, Users as UsersIcon } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
 import { DsIcon } from '@/components/ui/icons';
 import { Tag } from '@/components/ui/Tag';
 import { Segmented } from '@/components/ui/Segmented';
-import { ClassCover } from './ClassCover';
 import { classSizeBand } from '@/lib/utils/classCapacity';
+import { isDefaultThumbnail } from '@/lib/defaultThumbnails';
+import { scheduleCardParts, type ScheduleEntry } from '@/lib/utils/scheduleFormat';
 import '@/components/ui/ds-tokens.css';
 
 export type ExploreTab = 'lessons' | 'tutors';
@@ -54,6 +56,10 @@ export interface ExploreLesson {
   classReviews?: number;
   /** Students in the class; the card shows it as a band, never the number. */
   seats?: { taken: number };
+  /** Weekly pattern: drives the day pill and the time on the card. */
+  scheduleEntries?: ScheduleEntry[];
+  /** True when `day` is the compact line built from scheduleEntries. */
+  hasCompactSchedule?: boolean;
 }
 
 /** What a tutor card needs. A structural subset of the marketplace's Tutor. */
@@ -162,11 +168,6 @@ function credibilityLine(t: ExploreTutor): string | null {
   return t.institution_name?.trim() || t.school?.trim() || null;
 }
 
-function scheduleLine(lesson: ExploreLesson): string | null {
-  const line = [lesson.day, lesson.time].filter(Boolean).join(' · ').trim();
-  return line || null;
-}
-
 /* ── pieces ──────────────────────────────────────────────────────────── */
 
 function SegmentedTabs({ tab, onTabChange }: Pick<ParentExploreV2Props, 'tab' | 'onTabChange'>) {
@@ -264,6 +265,73 @@ function CountRow({ left, right }: { left: string; right?: ReactNode }) {
   );
 }
 
+/** "Chemistry crash course" -> "CC", "n" -> "N". Letters and digits only. */
+function monogram(title: string): string {
+  const words = title
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ''))
+    .filter(Boolean);
+  return words.slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
+}
+
+function initialsOf(name: string): string {
+  const parts = name.replace(/^(Mr\.|Ms\.|Mrs\.|Dr\.)\s*/i, '').split(/\s+/).filter(Boolean);
+  return parts.slice(0, 2).map((p) => p[0]).join('').toUpperCase();
+}
+
+/**
+ * The cover. A tutor banner is 4:1 and full of text, so in this 2:1 box it is
+ * shown WHOLE (contain) over a blurred, cropped copy of itself instead of
+ * being cut to half its width (the no-crop rule from ClassCover, 14 Nov).
+ * Without a banner, or when it fails to load: the yellow block with the
+ * title's monogram.
+ */
+function LessonCover({ image, title }: { image?: string | null; title: string }) {
+  const [failed, setFailed] = useState(false);
+  const photo = !!image && !failed && !isDefaultThumbnail(image);
+  if (photo) {
+    return (
+      <>
+        {/* eslint-disable-next-line @next/next/no-img-element -- decorative backdrop */}
+        <img
+          src={image!}
+          alt=""
+          aria-hidden
+          className="ds-class-card-bg absolute inset-0 h-full w-full scale-110 object-cover blur-xl"
+        />
+        {/* eslint-disable-next-line @next/next/no-img-element -- class banners are user uploads */}
+        <img
+          src={image!}
+          alt=""
+          loading="lazy"
+          onError={() => setFailed(true)}
+          className="ds-class-card-bg absolute inset-0 h-full w-full object-contain"
+        />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 to-transparent to-55%"
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      <span aria-hidden className="ds-class-card-bg absolute inset-0 bg-accent-yellow" />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -bottom-[24px] -right-[4px] select-none font-display text-[116px] font-extrabold leading-none tracking-[-0.05em] text-[#e3a40f]"
+      >
+        {monogram(title)}
+      </span>
+    </>
+  );
+}
+
+/**
+ * The Explore class card (owner spec, 1 Dec 2026): a cover with the rating
+ * (or "New") and day pills, the title, tutor and price, and a meta row (time,
+ * class size) pinned to the bottom so cards in a row line up.
+ */
 function LessonCard({
   lesson,
   enrolled,
@@ -275,70 +343,112 @@ function LessonCard({
   href: string;
   index?: number;
 }) {
-  const schedule = scheduleLine(lesson);
+  const parts = scheduleCardParts(lesson.scheduleEntries);
+  // A class with only a free-text schedule (schedule_display) gets no day
+  // pill; its text stands in for the time.
+  const time = parts.time ?? (lesson.hasCompactSchedule ? null : lesson.day.trim() || null);
   const size = classSizeBand(lesson.seats?.taken);
-  return (
-    <Link
-      href={href}
-      className={cn(
-        'ds-press ds-rise block overflow-hidden rounded-ds-card bw-hair border-border bg-surface-card',
-        'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink'
-      )}
-      style={{ ['--i' as string]: index }}
-    >
-      {/* The tutor's banner when there is one, else the subject colour block,
-          both in the banner's own 4:1 box so nothing is cropped. */}
-      <ClassCover image={lesson.coverImage} subject={lesson.subject || lesson.title} className="aspect-[4/1]" />
-      <div className="flex flex-col gap-ds-2 p-ds-card">
-        <div className="flex items-start justify-between gap-ds-3">
-          <h3 className="font-display text-[16px] font-extrabold leading-[20px] text-ink">{lesson.title}</h3>
-          {enrolled ? (
-            <Tag tone="brand">Enrolled</Tag>
-          ) : (
-            <p className="shrink-0 whitespace-nowrap font-body text-[15px] font-extrabold text-ink">
-              {ttd(lesson.monthlyPrice)}
-              <span className="font-normal text-ink-muted"> /mo</span>
-            </p>
-          )}
-        </div>
+  const rated = lesson.classRating != null && (lesson.classReviews ?? 0) > 0;
+  const free = !(lesson.monthlyPrice > 0);
+  const tutor = lesson.tutor?.trim();
 
-        <div className="flex items-center gap-ds-2">
-          {lesson.tutorAvatar ? (
-            // eslint-disable-next-line @next/next/no-img-element -- see above
-            <img src={lesson.tutorAvatar} alt="" className="h-[20px] w-[20px] rounded-ds-full object-cover" />
+  const label = [
+    lesson.title,
+    rated
+      ? `rated ${lesson.classRating!.toFixed(1)} from ${lesson.classReviews} review${lesson.classReviews === 1 ? '' : 's'}`
+      : 'new',
+    enrolled ? 'enrolled' : free ? 'free' : `${ttd(lesson.monthlyPrice)} a month`,
+    tutor || null,
+    [parts.days, time].filter(Boolean).join(' ') || 'schedule to be announced',
+    size.title.toLowerCase(),
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  return (
+    <div className="ds-class-card-wrap ds-rise flex" style={{ ['--i' as string]: Math.min(index, 8) }}>
+      <Link
+        href={href}
+        aria-label={label}
+        className="ds-class-card flex flex-1 flex-col rounded-[20px] bg-white p-[6px] text-ink no-underline"
+      >
+        <div className="relative aspect-[2/1] overflow-hidden rounded-[14px]">
+          <LessonCover image={lesson.coverImage} title={lesson.title} />
+          {rated ? (
+            <span className="absolute right-[10px] top-[10px] z-[1] inline-flex items-center gap-[5px] rounded-ds-full bg-white px-[11px] py-[5px] font-body text-[15px] font-semibold tabular-nums text-ink shadow-[0_1px_3px_rgb(15_36_24/0.18)]">
+              <span aria-hidden className="font-normal text-[#f5a300]">
+                ★
+              </span>
+              {lesson.classRating!.toFixed(1)}
+              <span className="text-[12px] font-normal text-ink-muted">({lesson.classReviews})</span>
+            </span>
           ) : (
-            <span className="flex h-[20px] w-[20px] items-center justify-center rounded-ds-full bg-surface-sunken font-body text-[10px] font-extrabold text-ink-muted">
-              {lesson.tutor.slice(0, 1).toUpperCase()}
+            <span className="absolute right-[10px] top-[10px] z-[1] rounded-ds-full bg-ink px-[10px] py-[5px] font-body text-[12px] font-semibold text-white">
+              New
             </span>
           )}
-          <p className="min-w-0 flex-1 truncate font-body text-[13px] text-ink-muted">
-            {lesson.tutor}
-            {schedule ? <span> · {schedule}</span> : null}
-          </p>
-          {/* Class size as a band (owner, 30 Nov): "<5", "<10", "10–20", "20+". */}
-          <span
-            title={size.title}
-            aria-label={size.title}
-            className="inline-flex shrink-0 items-center gap-[3px] font-body text-[13px] font-extrabold tabular-nums text-ink"
-          >
-            <DsIcon name="users" size={15} />
-            {size.label}
-          </span>
-          {/* The class's own rating, the same number its page shows. Kept out
-              of the truncated line so a long schedule can never hide it. */}
-          {lesson.classRating != null && (lesson.classReviews ?? 0) > 0 ? (
-            <span
-              className="inline-flex shrink-0 items-center gap-[3px] font-body text-[13px] font-extrabold text-ink"
-              aria-label={`Rated ${lesson.classRating.toFixed(1)} out of 5 by ${lesson.classReviews} student${lesson.classReviews === 1 ? '' : 's'}`}
-            >
-              <span aria-hidden className="text-accent-orange">★</span>
-              {lesson.classRating.toFixed(1)}
-              <span aria-hidden className="font-normal text-ink-muted">({lesson.classReviews})</span>
+          {enrolled ? (
+            <span className="absolute left-[10px] top-[10px] z-[1] rounded-ds-full bg-brand px-[10px] py-[5px] font-body text-[12px] font-semibold text-ink">
+              Enrolled
+            </span>
+          ) : null}
+          {parts.days ? (
+            <span className="absolute bottom-[10px] left-[10px] z-[1] rounded-ds-full bg-ink px-[11px] py-[5px] font-body text-[12px] font-semibold text-white">
+              {parts.days}
             </span>
           ) : null}
         </div>
-      </div>
-    </Link>
+
+        <div className="flex flex-1 flex-col px-[10px] pb-[8px] pt-[12px]">
+          <h3 className="m-0 line-clamp-2 font-display text-[18px] font-bold leading-[1.2] tracking-[-0.015em] text-ink [text-wrap:balance]">
+            {lesson.title}
+          </h3>
+
+          <div className="mt-[10px] flex items-center justify-between gap-[10px]">
+            {tutor ? (
+              <span className="flex min-w-0 items-center gap-ds-2 font-body text-[13px] text-ink-muted">
+                <span className="flex h-[24px] w-[24px] flex-none items-center justify-center overflow-hidden rounded-ds-full bg-ink font-body text-[11px] font-semibold text-white">
+                  {lesson.tutorAvatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- avatar
+                    <img src={lesson.tutorAvatar} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    initialsOf(tutor)
+                  )}
+                </span>
+                <span className="truncate">{tutor}</span>
+              </span>
+            ) : (
+              <span />
+            )}
+            <span className="flex-none whitespace-nowrap font-body text-[20px] font-bold tabular-nums tracking-[-0.02em] text-ink">
+              {free ? (
+                'Free'
+              ) : (
+                <>
+                  {ttd(lesson.monthlyPrice)}
+                  <small className="ml-[2px] text-[13px] font-normal tracking-normal text-ink-muted">/mo</small>
+                </>
+              )}
+            </span>
+          </div>
+
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-x-ds-3 gap-y-[4px] pt-[12px] font-body text-[13px] tabular-nums text-ink-muted">
+            <span className="inline-flex min-w-0 items-center gap-[6px]">
+              <Clock size={15} aria-hidden className="flex-none" />
+              {time ? (
+                <span className="truncate">{time}</span>
+              ) : (
+                <span className="text-ink-muted/75">Schedule to be announced</span>
+              )}
+            </span>
+            <span className="inline-flex items-center gap-[6px]" title={size.title}>
+              <UsersIcon size={15} aria-hidden className="flex-none" />
+              {size.label} students
+            </span>
+          </div>
+        </div>
+      </Link>
+    </div>
   );
 }
 
