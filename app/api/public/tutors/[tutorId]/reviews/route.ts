@@ -40,6 +40,7 @@ export async function GET(
       .select('id, stars, comment, created_at, student_id, is_active, system_issued')
       .eq('tutor_id', tutorId)
       .eq('is_active', true)
+      .is('deleted_at', null)
       .order('created_at', { ascending: false })
       .limit(5000);
 
