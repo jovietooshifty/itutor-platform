@@ -42,6 +42,7 @@ import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
 import { ClassCover } from '@/components/parent/v2/ClassCover';
+import { initials } from '@/lib/utils/initials';
 
 const TZ = 'America/Port_of_Spain';
 const AST_OFFSET_MS = 4 * 3_600_000;
@@ -203,11 +204,17 @@ function ComingUp({
             <span className="flex size-12 shrink-0 items-center justify-center rounded-ds-sm bw-bold bw-dashed border-ink-faint text-ink">
               <Clock size={20} aria-hidden />
             </span>
+            {/* The status is the first words of the second line, not a tag on
+                the right: the AWAITING TUTOR tag took ~126px and left the
+                title "1:1 w…" on a 320px phone, hiding whose request it is
+                (break-ui #1). */}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[16px] font-extrabold text-ink">{`1:1 with ${p.tutorName}`}</span>
-              <span className="block text-[14px] text-ink-muted">{`${p.when} · ${p.minutes} min`}</span>
+              <span className="block text-[14px] text-ink-muted">
+                <span className="font-extrabold text-ink">Awaiting tutor</span>
+                {` · ${p.when} · ${p.minutes} min`}
+              </span>
             </span>
-            <Tag tone="outline">AWAITING TUTOR</Tag>
           </Link>
         ))}
       {loaded && !hasOneToOne ? (
@@ -304,15 +311,16 @@ function Attendance({ rows, summary }: { rows: AttendanceRow[]; summary: Attenda
 function TutorCard({ t, onRequest, busy }: { t: Tutor; onRequest: () => void; busy: boolean }) {
   const waiting = busy || (t.quota.used && t.quota.pending);
   const label = waiting ? 'Processing' : t.quota.used ? 'Used this month' : 'Ask for feedback';
+  const [avatarFailed, setAvatarFailed] = useState(false);
   return (
     <Panel className="gap-ds-card">
       <div className="flex items-center gap-ds-3">
         <span className="flex size-[52px] shrink-0 items-center justify-center overflow-hidden rounded-ds-sm bg-surface-sunken font-display text-[18px] font-extrabold text-ink">
-          {t.avatar ? (
+          {t.avatar && !avatarFailed ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={t.avatar} alt="" className="size-full object-cover" />
+            <img src={t.avatar} alt="" onError={() => setAvatarFailed(true)} className="size-full object-cover" />
           ) : (
-            t.name.charAt(0).toUpperCase()
+            initials(t.name, 1)
           )}
         </span>
         <span className="min-w-0">
@@ -320,8 +328,10 @@ function TutorCard({ t, onRequest, busy }: { t: Tutor; onRequest: () => void; bu
           <span className="block truncate text-[14px] text-ink-muted">{t.via ? `Your ${t.via} tutor` : 'Your tutor'}</span>
         </span>
       </div>
-      <div className="flex gap-[10px]">
-        <Button size="lg" className="flex-1 px-ds-1h" disabled={t.quota.used || busy} onClick={onRequest}>
+      {/* Stacked on a phone: side by side each button is ~120px at 320px and
+          "Ask for feedback" wrapped to two lines (break-ui #7). */}
+      <div className="flex flex-col gap-[10px] sm:flex-row">
+        <Button size="lg" className="flex-1 whitespace-nowrap px-ds-1h" disabled={t.quota.used || busy} onClick={onRequest}>
           {label}
         </Button>
         <Link
