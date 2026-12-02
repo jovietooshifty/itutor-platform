@@ -188,6 +188,20 @@ export default async function MatchResults({
     if (lessonTypeText) chips.push({ label: lessonTypeText, href: `${findBase}step=${STEP.LESSON_TYPE}` });
     if (row.delivery_pref) chips.push({ label: deliveryPrefLabel(row.delivery_pref), href: `${findBase}step=${STEP.DELIVERY}` });
     chips.push({ label: budgetLabelFor(row.budget_max), href: `${findBase}step=${STEP.BUDGET}` });
+
+    // Load the alert opt-in state for the empty-state card so it renders in the
+    // subscribed state immediately on page load (no flash from default → subscribed).
+    // Only needed when there are no matches and the visitor has an account.
+    let initialSubscribed = false;
+    if (row.match_class === 'none' && !isAnonymous) {
+      const { data: signal } = await getServiceClient()
+        .from('demand_signals')
+        .select('notify_optin')
+        .eq('request_id', row.id)
+        .maybeSingle();
+      initialSubscribed = (signal as { notify_optin: boolean } | null)?.notify_optin === true;
+    }
+
     return (
       <MatchResultsV2
         role={role}
@@ -209,6 +223,7 @@ export default async function MatchResults({
         lessonType={row.lesson_type}
         notify={notify}
         requestId={row.id}
+        initialSubscribed={initialSubscribed}
       />
     );
   }

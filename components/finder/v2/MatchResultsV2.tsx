@@ -27,6 +27,7 @@ import {
   type FinderMatchCardData,
   type FinderTone,
 } from './FinderKit';
+import ZeroStateCard from './ZeroStateCard';
 
 export function toFinderCard(row: SupplyRow): FinderMatchCardData {
   const c = supplyRowToCard(row);
@@ -60,6 +61,8 @@ export interface MatchResultsV2Props {
   lessonType: string | null;
   notify?: string;
   requestId: string;
+  /** True when demand_signals.notify_optin is set for this request (server-read). */
+  initialSubscribed?: boolean;
 }
 
 export default function MatchResultsV2(p: MatchResultsV2Props) {
@@ -93,38 +96,14 @@ export default function MatchResultsV2(p: MatchResultsV2Props) {
       </section>
 
       {p.matchClass === 'none' ? (
-        <section className="flex flex-col gap-ds-3 rounded-[10px] bw-bold border-ink bg-surface-card p-[18px] shadow-[0_4px_0_rgb(var(--ds-ink))] md:max-w-[560px]">
-          <h2 className="font-display text-[20px] font-extrabold leading-tight text-ink">
-            {p.lessonType === 'one_on_one' ? 'One-to-one matching is not open yet.' : 'No class in this subject yet.'}
-          </h2>
-          <p className="text-[15px] leading-[1.45] text-ink-muted">
-            {p.lessonType === 'one_on_one'
-              ? 'We have recorded what you are looking for. The Finder matches group classes for now. Browse those, or we will tell you when one-to-one opens.'
-              : 'The moment a teacher opens a class that fits, we can tell you.'}
-          </p>
-          {p.notify === 'ok' ? (
-            <FinderNote>We will email you as soon as a class opens that fits.</FinderNote>
-          ) : p.isAnonymous ? (
-            <FinderButton tone={tone} href={`${signupThen(p.role, '/find/results')}&intent=notify`}>
-              Create a free account and we&rsquo;ll email you
-            </FinderButton>
-          ) : (
-            <form action="/api/finder/notify-me" method="post">
-              <input type="hidden" name="request_id" value={p.requestId} />
-              <FinderButton tone={tone} type="submit">
-                Tell me when a class opens
-              </FinderButton>
-            </form>
-          )}
-          {p.notify === 'failed' ? (
-            <p role="alert" className="text-[14px] font-extrabold text-danger">
-              That did not save. Please try again.
-            </p>
-          ) : null}
-          <FinderLink href={browseHref} className="self-start">
-            Browse everything available now
-          </FinderLink>
-        </section>
+        <ZeroStateCard
+          lessonType={p.lessonType}
+          requestId={p.requestId}
+          browseHref={browseHref}
+          isAnonymous={p.isAnonymous}
+          initialSubscribed={p.initialSubscribed}
+          notify={p.notify}
+        />
       ) : (
         <>
           {p.matchClass === 'fallback' ? (
