@@ -7,8 +7,8 @@ import { requireAdmin } from '@/lib/middleware/adminAuth';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
-  const authResult = await requireAdmin(request);
-  if (authResult instanceof NextResponse) return authResult;
+  const authResult = await requireAdmin('full');
+  if (authResult.error) return authResult.error;
 
   try {
     const { booking_id } = await request.json();
