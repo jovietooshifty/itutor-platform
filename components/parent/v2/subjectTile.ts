@@ -26,15 +26,36 @@ function subjectWords(raw: string): string[] {
     .filter(Boolean);
 }
 
+/** Joining words that never carry a subject's identity. */
+const STOP = new Set(['of', 'and', 'the', 'for', 'in', 'to', 'a', 'an', 'y', 'de', 'para']);
+
+/**
+ * The words the CODE is built from. Separate from subjectWords on purpose:
+ * subjectWords feeds subjectColor, and changing it would recolour subjects
+ * people already recognise. This one keeps accented letters ("Español" was
+ * "EO" because [^a-zA-Z] split it at the ñ) and drops joining words
+ * ("Principles of Business" was "PO").
+ */
+function codeWords(raw: string, stripNoise: boolean): string[] {
+  return (stripNoise ? raw.replace(NOISE, ' ') : raw)
+    .replace(/[^\p{L}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter((w) => w && !STOP.has(w.toLowerCase()));
+}
+
 /**
  * Two uppercase letters for the tile. "CSEC Mathematics FORM 5" -> "MA",
  * "Principles of Business" -> "PB" (two words give one letter each).
+ * When the noise words are ALL there is ("SEA", the Secondary Entrance
+ * Assessment, is a whole subject; "Form 1 Class"), they are used rather than
+ * showing "??".
  */
 export function subjectCode(raw: string | null | undefined): string {
-  const words = subjectWords(raw ?? '');
+  let words = codeWords(raw ?? '', true);
+  if (words.length === 0) words = codeWords(raw ?? '', false);
   if (words.length === 0) return '??';
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return (words[0][0] + words[1][0]).toUpperCase();
+  if (words.length === 1) return Array.from(words[0]).slice(0, 2).join('').toLocaleUpperCase();
+  return (Array.from(words[0])[0] + Array.from(words[1])[0]).toLocaleUpperCase();
 }
 
 /** Stable colour for a subject — same subject, same colour, everywhere. */

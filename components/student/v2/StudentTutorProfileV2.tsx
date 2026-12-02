@@ -34,8 +34,8 @@ import { ClassRatingsSection } from '@/components/ratings/v2/ClassRating';
 import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
 import { scheduleLine } from '@/components/parent/v2/ParentClassDetailV2';
 import MessageTutorButton from '@/components/messages/MessageTutorButton';
-
-const TT = new Intl.NumberFormat('en-TT', { maximumFractionDigits: 2 });
+import { fmtTTD } from '@/lib/utils/formatCurrency';
+import { initials } from '@/lib/utils/initials';
 
 export type TutorV2Data = {
   id: string;
@@ -52,15 +52,6 @@ export type TutorV2Data = {
 export type TutorV2Review = { id: string; stars: number; comment: string | null; who: string; when: string };
 
 type ClassItem = { id: string; name: string; subject: string | null; price: number | null; schedule: string | null };
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]!.toUpperCase())
-    .join('');
-}
 
 export function StudentTutorProfileV2({
   tutor,
@@ -224,7 +215,7 @@ export function StudentTutorProfileV2({
                       color={subjectColor(label)}
                       title={c.name}
                       meta={c.schedule ?? undefined}
-                      price={c.price ? `TT$${TT.format(c.price)}` : 'Free'}
+                      price={c.price ? fmtTTD(c.price) : 'Free'}
                       unit={c.price ? '/month' : ''}
                     />
                   </Link>

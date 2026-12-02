@@ -46,6 +46,8 @@ import { Sheet } from './Sheet';
 import { ParentBookOneToOneSheet } from './ParentBookOneToOneSheet';
 import { subjectCode, subjectColor } from './subjectTile';
 import { scheduleLine } from './ParentClassDetailV2';
+import { fmtTTD } from '@/lib/utils/formatCurrency';
+import { initials } from '@/lib/utils/initials';
 
 type Tutor = {
   id: string;
@@ -70,15 +72,12 @@ type VerifiedSubject = { id: string; label: string; exam: string; grade: string 
 type Review = { id: string; stars: number; comment: string | null; who: string; when: string };
 type ClassItem = { id: string; name: string; subject: string | null; price: number | null; schedule: string | null };
 
-const TT = new Intl.NumberFormat('en-TT', { maximumFractionDigits: 2 });
-const ttd = (n: number) => `TT$${TT.format(n)}`;
+// Same formatter as Explore, so one price reads the same on both (break-ui #9).
+const ttd = (n: number) => fmtTTD(n);
 const TZ = 'America/Port_of_Spain';
 
 function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const a = parts[0]?.[0] ?? '';
-  const b = parts.length > 1 ? parts[parts.length - 1][0] : '';
-  return (a + b).toUpperCase() || '?';
+  return initials(name) || '?';
 }
 
 function SectionTitle({ children }: { children: ReactNode }) {

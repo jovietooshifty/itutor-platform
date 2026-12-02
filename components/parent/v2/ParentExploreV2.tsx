@@ -33,6 +33,8 @@ import { Segmented } from '@/components/ui/Segmented';
 import { classSizeBand } from '@/lib/utils/classCapacity';
 import { isDefaultThumbnail } from '@/lib/defaultThumbnails';
 import { scheduleCardParts, type ScheduleEntry } from '@/lib/utils/scheduleFormat';
+import { fmtTTD } from '@/lib/utils/formatCurrency';
+import { initials } from '@/lib/utils/initials';
 import '@/components/ui/ds-tokens.css';
 
 export type ExploreTab = 'lessons' | 'tutors';
@@ -103,9 +105,10 @@ export interface ParentExploreV2Props {
 /* ── money and text ──────────────────────────────────────────────────── */
 
 function ttd(amount: number): string {
-  // No decimals: every price in these frames is whole dollars, and the
-  // marketplace stores them that way.
-  return 'TT$' + Math.round(amount).toLocaleString('en-TT');
+  // The app-wide formatter: whole dollars as "TT$1,250", anything else with
+  // its cents ("TT$187.50"). Rounding here made a TT$187.50 class read
+  // TT$188 on Explore and TT$187.5 on the tutor's profile (break-ui #9).
+  return fmtTTD(amount);
 }
 
 function tutorName(t: ExploreTutor): string {
@@ -117,8 +120,8 @@ function tutorName(t: ExploreTutor): string {
  * because a tutor commonly teaches one subject at two levels, and the subject
  * is what the parent is scanning for.
  */
-function subjectSummary(t: ExploreTutor): string {
-  if (!t.subjects.length) return '';
+function subjectSummary(t: ExploreTutor): { text: string; extra: string } {
+  if (!t.subjects.length) return { text: '', extra: '' };
   const curricula = Array.from(new Set(t.subjects.map((s) => s.curriculum).filter(Boolean)));
 
   // The stored subject name ALREADY begins with its curriculum — "CSEC
@@ -143,8 +146,10 @@ function subjectSummary(t: ExploreTutor): string {
   );
 
   const lead = names.slice(0, 2).join(', ');
-  const extra = names.length > 2 ? ` +${names.length - 2}` : '';
-  return [curricula.join(' & '), lead + extra].filter(Boolean).join(' ');
+  // Returned apart from the text so the card can keep it visible when the
+  // line truncates: "+4" was the part an ellipsis cut off (break-ui #6).
+  const extra = names.length > 2 ? `+${names.length - 2}` : '';
+  return { text: [curricula.join(' & '), lead].filter(Boolean).join(' '), extra };
 }
 
 function lowestRate(t: ExploreTutor): number | null {
@@ -276,10 +281,6 @@ function monogram(title: string): string {
   return words.slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
 }
 
-function initialsOf(name: string): string {
-  const parts = name.replace(/^(Mr\.|Ms\.|Mrs\.|Dr\.)\s*/i, '').split(/\s+/).filter(Boolean);
-  return parts.slice(0, 2).map((p) => p[0]).join('').toUpperCase();
-}
 
 /**
  * The cover, 4:1 like every tutor banner, so a banner shows WHOLE with no
@@ -337,6 +338,7 @@ function LessonCard({
   href: string;
   index?: number;
 }) {
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const parts = scheduleCardParts(lesson.scheduleEntries);
   // A class with only a free-text schedule (schedule_display) gets no day
   // pill; its text stands in for the time.
@@ -392,11 +394,6 @@ function LessonCard({
               New
             </span>
           )}
-          {enrolled ? (
-            <span className="absolute left-[10px] top-[10px] z-[1] rounded-ds-full bg-brand px-[10px] py-[5px] font-body text-[12px] font-semibold text-ink">
-              Enrolled
-            </span>
-          ) : null}
           {parts.days ? (
             <span className="absolute bottom-[10px] left-[10px] z-[1] rounded-ds-full bg-ink px-[11px] py-[5px] font-body text-[12px] font-semibold text-white">
               {parts.days}
@@ -405,10 +402,22 @@ function LessonCard({
         </div>
 
         <div className="flex flex-1 flex-col px-[10px] pb-[8px] pt-[12px]">
-          {subjectLine ? (
-            <p className="m-0 mb-[4px] truncate font-body text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-muted">
-              {subjectLine}
-            </p>
+          {/* Enrolled sits here, not on the cover: a 4:1 cover on a phone is
+              ~69px tall, and a top-left Enrolled pill collided with the
+              bottom-left day pill (break-ui #8). */}
+          {subjectLine || enrolled ? (
+            <div className="mb-[4px] flex min-w-0 items-center gap-[6px]">
+              {enrolled ? (
+                <span className="flex-none rounded-ds-full bg-brand px-[8px] py-[2px] font-body text-[11px] font-semibold text-ink">
+                  Enrolled
+                </span>
+              ) : null}
+              {subjectLine ? (
+                <p className="m-0 min-w-0 truncate font-body text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-muted">
+                  {subjectLine}
+                </p>
+              ) : null}
+            </div>
           ) : null}
           <h3 className="m-0 line-clamp-2 font-display text-[18px] font-bold leading-[1.2] tracking-[-0.015em] text-ink [text-wrap:balance]">
             {lesson.title}
@@ -418,11 +427,16 @@ function LessonCard({
             {tutor ? (
               <span className="flex min-w-0 items-center gap-ds-2 font-body text-[13px] text-ink-muted">
                 <span className="flex h-[24px] w-[24px] flex-none items-center justify-center overflow-hidden rounded-ds-full bg-ink font-body text-[11px] font-semibold text-white">
-                  {lesson.tutorAvatar ? (
+                  {lesson.tutorAvatar && !avatarFailed ? (
                     // eslint-disable-next-line @next/next/no-img-element -- avatar
-                    <img src={lesson.tutorAvatar} alt="" className="h-full w-full object-cover" />
+                    <img
+                      src={lesson.tutorAvatar}
+                      alt=""
+                      onError={() => setAvatarFailed(true)}
+                      className="h-full w-full object-cover"
+                    />
                   ) : (
-                    initialsOf(tutor)
+                    initials(tutor)
                   )}
                 </span>
                 <span className="truncate">{tutor}</span>
@@ -468,6 +482,7 @@ function TutorCard({ tutor, href, index = 0 }: { tutor: ExploreTutor; href: stri
   const credibility = credibilityLine(tutor);
   const isNew = tutor.total_reviews === 0;
   const name = tutorName(tutor);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   return (
     <Link
@@ -478,12 +493,17 @@ function TutorCard({ tutor, href, index = 0 }: { tutor: ExploreTutor; href: stri
       )}
       style={{ ['--i' as string]: index }}
     >
-      {tutor.avatar_url ? (
+      {tutor.avatar_url && !avatarFailed ? (
         // eslint-disable-next-line @next/next/no-img-element -- see LessonCard
-        <img src={tutor.avatar_url} alt="" className="h-[56px] w-[56px] shrink-0 rounded-ds-sm object-cover" />
+        <img
+          src={tutor.avatar_url}
+          alt=""
+          onError={() => setAvatarFailed(true)}
+          className="h-[56px] w-[56px] shrink-0 rounded-ds-sm object-cover"
+        />
       ) : (
         <span className="flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-ds-sm bg-surface-sunken font-display text-[18px] font-extrabold text-ink-muted">
-          {name.slice(0, 1).toUpperCase()}
+          {initials(name, 1)}
         </span>
       )}
 
@@ -498,7 +518,12 @@ function TutorCard({ tutor, href, index = 0 }: { tutor: ExploreTutor; href: stri
           ) : null}
         </div>
 
-        {subjects ? <p className="truncate font-body text-[13px] text-ink-muted">{subjects}</p> : null}
+        {subjects.text ? (
+          <p className="flex min-w-0 gap-[4px] font-body text-[13px] text-ink-muted">
+            <span className="min-w-0 truncate">{subjects.text}</span>
+            {subjects.extra ? <span className="flex-none">{subjects.extra}</span> : null}
+          </p>
+        ) : null}
         {credibility ? <p className="truncate font-body text-[13px] text-ink-muted">{credibility}</p> : null}
 
         {isNew ? (
