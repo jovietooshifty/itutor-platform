@@ -9,8 +9,8 @@ export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const authResult = await requireAdmin(request);
-  if (authResult instanceof NextResponse) return authResult;
+  const authResult = await requireAdmin('full');
+  if (authResult.error) return authResult.error;
 
   try {
     const requestId = params.id;
