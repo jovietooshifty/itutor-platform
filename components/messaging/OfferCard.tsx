@@ -7,9 +7,17 @@
  * Reads the live class every time (GET /api/messages/offer-card): a card never
  * locks a price, so a coupon that has run out or a class that has filled says
  * so here instead of promising what checkout will not honour.
+ *
+ * Claim (2 Dec 2026): a student claims the offer right here. The button calls
+ * the same subscribe route as the class page, with the card's coupon, so the
+ * price, the parent's approval gate and the free-scholarship path are the
+ * class page's own. Free = they are in; paid = straight to checkout; a child
+ * whose parent pays = the request goes to the parent. One-time classes and
+ * anything unexpected fall back to the class page.
  */
 
 import { useEffect, useState } from 'react';
+import { CheckCircle, HourglassMedium } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { durationPhrase, ttd } from '@/lib/promotions/pricing';
@@ -32,7 +40,16 @@ interface Card {
     expires_at: string | null;
   } | null;
   coupon: { code: string; status: string; message: string | null } | null;
+  membership?: 'member' | 'pending' | null;
+  viewer_is_student?: boolean;
 }
+
+type Claim =
+  | { state: 'idle' }
+  | { state: 'busy' }
+  | { state: 'joined' }
+  | { state: 'parent'; note: string }
+  | { state: 'error'; note: string };
 
 function initials(name: string) {
   return name
@@ -61,6 +78,7 @@ export default function OfferCard({
 }) {
   const [card, setCard] = useState<Card | null>(null);
   const [failed, setFailed] = useState(false);
+  const [claim, setClaim] = useState<Claim>({ state: 'idle' });
 
   useEffect(() => {
     let cancelled = false;
@@ -98,8 +116,11 @@ export default function OfferCard({
   const per = card.one_time ? '' : '/month';
   const full = card.places_left === 0;
   const scholarship = offer?.kind === 'scholarship';
+  const member = card.membership === 'member' || claim.state === 'joined';
   const tag = !card.available
     ? 'CLASS CLOSED'
+    : member && (scholarship || card.coupon)
+      ? 'CLAIMED'
     : scholarship
       ? 'SCHOLARSHIP'
       : card.coupon && !couponBad
@@ -108,6 +129,32 @@ export default function OfferCard({
           ? 'OFFER'
           : 'SHARED CLASS';
   const href = offerHref(viewerRole, card.id, card.coupon && !couponBad ? card.coupon.code : null);
+  const usableCoupon = card.coupon && !couponBad ? card.coupon.code : null;
+  const canClaim =
+    Boolean(card.viewer_is_student) && card.available && !full && !card.one_time && !card.membership && claim.state !== 'joined';
+
+  const doClaim = async () => {
+    setClaim({ state: 'busy' });
+    const res = await fetch(`/api/groups/${card.id}/subscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(usableCoupon ? { couponCode: usableCoupon } : {}),
+    }).catch(() => null);
+    const j: any = res ? await res.json().catch(() => ({})) : {};
+    if (res && res.ok && j.parent_approval_required) {
+      setClaim({
+        state: 'parent',
+        note: j.already_pending ? 'Already sent to your parent to approve.' : 'Sent to your parent to approve. The price is saved with it.',
+      });
+    } else if (res && res.ok && j.free) {
+      setClaim({ state: 'joined' });
+    } else if (res && res.ok && typeof j.checkout_url === 'string' && j.checkout_url.startsWith('/')) {
+      window.location.assign(j.checkout_url);
+    } else {
+      setClaim({ state: 'error', note: j.error ?? 'That did not work. Open the class to finish.' });
+    }
+  };
+
   const cta =
     viewerRole === 'tutor'
       ? 'View class'
@@ -115,9 +162,13 @@ export default function OfferCard({
         ? 'View class'
         : viewerRole === 'parent'
           ? 'Book for my child'
-          : saving > 0
-            ? 'Use offer'
-            : 'Join class';
+          : canClaim && price === 0
+            ? 'Claim free place'
+            : canClaim && saving > 0
+              ? `Claim ${ttd(price)}${per}`
+              : saving > 0
+                ? 'Use offer'
+                : 'Join class';
 
   return (
     <div className={shell}>
@@ -177,12 +228,61 @@ export default function OfferCard({
             {new Date(offer.expires_at).toLocaleDateString('en-TT', { day: 'numeric', month: 'short' })}
           </p>
         ) : null}
-        <Link
-          href={href}
-          className="ds-press mt-[2px] flex h-11 items-center justify-center rounded-ds-sm bw-bold border-ink bg-brand font-body text-[15px] font-extrabold text-ink no-underline shadow-edge-ink"
-        >
-          {cta}
-        </Link>
+        {member && viewerRole !== 'tutor' ? (
+          <div className="ds-rise flex flex-col gap-ds-2">
+            <p className="m-0 flex items-center gap-ds-2 font-body text-[14px] font-extrabold text-ink">
+              <CheckCircle size={20} weight="fill" className="shrink-0 text-brand" aria-hidden />
+              {claim.state === 'joined' ? 'Claimed. You’re in the class.' : 'You’re in this class.'}
+            </p>
+            <Link href={href} className="ds-link font-body text-[14px] font-extrabold text-ink underline">
+              Open class
+            </Link>
+          </div>
+        ) : member && viewerRole === 'tutor' && forStudent ? (
+          <p className="m-0 flex items-center gap-ds-2 font-body text-[13px] font-extrabold text-ink">
+            <CheckCircle size={18} weight="fill" className="shrink-0 text-brand" aria-hidden />
+            Claimed. They’re in the class.
+          </p>
+        ) : card.membership === 'pending' && viewerRole !== 'tutor' ? (
+          <p className="m-0 flex items-center gap-ds-2 font-body text-[13px] text-ink">
+            <HourglassMedium size={18} weight="bold" className="shrink-0" aria-hidden />
+            Your place is waiting on a payment or approval.{' '}
+            <Link href={href} className="ds-link font-extrabold text-ink underline">
+              Open class
+            </Link>
+          </p>
+        ) : claim.state === 'parent' ? (
+          <p className="ds-rise m-0 flex items-center gap-ds-2 font-body text-[14px] font-extrabold text-ink">
+            <HourglassMedium size={18} weight="bold" className="shrink-0" aria-hidden />
+            {claim.note}
+          </p>
+        ) : canClaim ? (
+          <>
+            {claim.state === 'error' ? (
+              <p role="alert" className="m-0 font-body text-[13px] font-extrabold text-danger">
+                {claim.note}{' '}
+                <Link href={href} className="ds-link text-ink underline">
+                  Open class
+                </Link>
+              </p>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void doClaim()}
+              disabled={claim.state === 'busy'}
+              className="ds-press mt-[2px] flex h-12 w-full select-none items-center justify-center rounded-ds-sm bw-bold border-ink bg-brand font-body text-[16px] font-extrabold text-ink shadow-edge-ink [touch-action:manipulation] cursor-pointer disabled:opacity-70"
+            >
+              {claim.state === 'busy' ? 'Claiming…' : cta}
+            </button>
+          </>
+        ) : (
+          <Link
+            href={href}
+            className="ds-press mt-[2px] flex h-11 items-center justify-center rounded-ds-sm bw-bold border-ink bg-brand font-body text-[15px] font-extrabold text-ink no-underline shadow-edge-ink"
+          >
+            {cta}
+          </Link>
+        )}
       </div>
     </div>
   );

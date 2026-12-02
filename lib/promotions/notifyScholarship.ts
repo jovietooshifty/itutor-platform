@@ -27,6 +27,8 @@ export async function notifyScholarshipGranted(
     /** NULL = every payment. Ignored for a one-time class. */
     durationMonths: number | null;
     oneTime: boolean;
+    /** Given from a chat: the student's notice opens it, to claim from the card. */
+    conversationId?: string | null;
   }
 ): Promise<void> {
   try {
@@ -64,7 +66,12 @@ export async function notifyScholarshipGranted(
 
     for (const r of recipients) {
       const person = byId.get(r.id);
-      const link = r.isParent ? `/parent/classes/${params.groupId}` : `/student/explore/${params.groupId}`;
+      const inChat = !r.isParent && Boolean(params.conversationId);
+      const link = r.isParent
+        ? `/parent/classes/${params.groupId}`
+        : inChat
+          ? `/student/messages/${params.conversationId}`
+          : `/student/explore/${params.groupId}`;
       const title = r.isParent
         ? `${studentName} has a scholarship for ${params.className}`
         : `You have a scholarship for ${params.className}`;
@@ -104,10 +111,12 @@ export async function notifyScholarshipGranted(
           },
           {
             kind: 'paragraph',
-            text: 'Only this student gets this price. It is applied automatically when they join the class.',
+            text: inChat
+              ? 'Only you get this price. Open the chat and tap Claim on the card, and it is applied for you.'
+              : 'Only this student gets this price. It is applied automatically when they join the class.',
           },
         ],
-        cta: { label: 'See the class', href: appUrl(link) },
+        cta: { label: inChat ? 'Claim in Messages' : 'See the class', href: appUrl(link) },
       });
 
       await sendIfAllowed(admin, {
