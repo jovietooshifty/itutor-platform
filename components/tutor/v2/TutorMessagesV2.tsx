@@ -63,6 +63,7 @@ import { getDisplayName } from '@/lib/utils/displayName';
 import { onLiveMessage } from '@/lib/messaging/live';
 import { uploadMessageAttachment } from '@/lib/utils/messageAttachments';
 import MessageThread from '@/components/messaging/MessageThread';
+import { useChatSafety } from '@/components/messaging/Safety';
 import { compressImage } from '@/lib/messaging/media';
 import {
   ChatAvatar,
@@ -492,6 +493,14 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     (status ? (status.participant_1_id === me ? status.participant_2_role : status.participant_1_role) : null) ??
     null;
   const otherId = openConv?.other_participant?.id ?? null;
+  const safety = useChatSafety({
+    conversationId: openId,
+    other: { id: otherId, name: otherName, role: otherRoleRaw, avatar: openConv?.other_participant?.avatar_url, sub: otherRole },
+    whoCanSee:
+      roleKey(otherRoleRaw) === 'student'
+        ? `You and ${otherName}, plus their parent if one is linked to their account. iTutor's safety team only looks if something is reported.`
+        : `Only you and ${otherName}. iTutor's safety team only looks if something is reported.`,
+  });
 
   // Student↔student message requests (same rules as ConversationView).
   const isStudentPair =
@@ -615,6 +624,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
           viewerRole="tutor"
           offerForStudent={roleKey(otherRoleRaw) === 'student' ? otherId : null}
           personOf={() => ({ name: otherName, role: otherRoleRaw, avatar: openConv?.other_participant?.avatar_url })}
+          onReport={safety.reportMessage}
         />
         </>
       )}
@@ -642,7 +652,9 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     </p>
   ) : declined ? (
     <p className="p-ds-3 font-body text-[14px] text-ink-muted">This message request was declined.</p>
-  ) : !canChat ? null : (
+  ) : !canChat ? null : safety.isBlocked ? (
+    safety.note
+  ) : (
     <Composer
       key={openId}
       inputId="tutor-message-draft"
@@ -676,6 +688,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
       avatar={openConv.other_participant?.avatar_url}
       role={otherRoleRaw}
       onBack={threadOnly ? backToList : undefined}
+      right={safety.infoButton}
     />
   ) : null;
 
@@ -839,6 +852,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   return (
     <TutorV2Shell width="wide" title="Messages" nav={!threadOnly} bottomBar={bottomBar}>
       {body}
+      {safety.sheets}
       <OfferPicker
         open={picker}
         onClose={() => setPicker(false)}

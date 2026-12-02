@@ -13,13 +13,16 @@
  * - delivery under my newest message: "Delivered", then "Read";
  * - a message carrying a class link (lib/messaging/offerLink) renders as a
  *   live class / offer card (S18-1) instead of the raw link.
+ * - with onReport, tapping someone else's bubble shows "Report message"
+ *   (S22-6).
  *
  * Runs: consecutive messages from one person within 5 minutes sit close
  * together and only the first shows the name, only the last the avatar.
  * Timestamps are in Trinidad time (AST), as everywhere else.
  */
 
-import type { ReactNode } from 'react';
+import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { Flag } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
 import MessageAttachment, { type AttachmentMessage } from '@/components/messaging/MessageAttachment';
 import OfferCard from '@/components/messaging/OfferCard';
@@ -78,6 +81,7 @@ export default function MessageThread({
   viewerRole,
   offerForStudent,
   showDelivery = true,
+  onReport,
 }: {
   messages: ThreadMessage[];
   /** Which side a message sits on (right = "mine"). */
@@ -93,7 +97,10 @@ export default function MessageThread({
   /** A tutor reading a student's chat: price cards for that student. */
   offerForStudent?: string | null;
   showDelivery?: boolean;
+  /** Report someone else's message; tapping their bubble offers it. */
+  onReport?: (m: ThreadMessage) => void;
 }) {
+  const [actionFor, setActionFor] = useState<string | null>(null);
   // Delivery shows once, under my newest message.
   let lastMineId: string | null = null;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -159,8 +166,27 @@ export default function MessageThread({
               <div className={cn('flex min-w-0 max-w-[82%] flex-col gap-[6px]', mine ? 'items-end' : 'items-start')}>
                 {hasBubble ? (
                   <div
+                    {...(onReport && !mine
+                      ? {
+                          role: 'button',
+                          tabIndex: 0,
+                          'aria-expanded': actionFor === m.id,
+                          'aria-label': 'Message options',
+                          onClick: (e: MouseEvent<HTMLDivElement>) => {
+                            if ((e.target as HTMLElement).closest('a,button,audio,video')) return;
+                            setActionFor((cur) => (cur === m.id ? null : m.id));
+                          },
+                          onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setActionFor((cur) => (cur === m.id ? null : m.id));
+                            }
+                          },
+                        }
+                      : {})}
                     className={cn(
                       'flex min-w-0 max-w-full flex-col gap-ds-2 rounded-[12px] px-[14px] py-[10px] font-body text-[15px] leading-[21px]',
+                      onReport && !mine && 'cursor-pointer',
                       mine
                         ? 'bg-ink text-white'
                         : cn('bw-hair border-border text-ink', otherTone === 'sunken' ? 'bg-surface-sunken' : 'bg-surface-card')
@@ -169,6 +195,20 @@ export default function MessageThread({
                     <MessageAttachment m={m} />
                     {text ? <p className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p> : null}
                   </div>
+                ) : null}
+                {onReport && !mine && actionFor === m.id ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionFor(null);
+                      onReport(m);
+                    }}
+                    className="inline-flex items-center gap-[6px] rounded-ds-full bw-hair border-border bg-surface-card px-ds-3 py-[6px] font-body text-[13px] font-extrabold cursor-pointer"
+                    style={{ color: '#b8401f' }}
+                  >
+                    <Flag size={14} weight="bold" aria-hidden />
+                    Report message
+                  </button>
                 ) : null}
                 {offer ? (
                   <OfferCard

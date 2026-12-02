@@ -305,6 +305,7 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
           { href: '/admin/strikes', label: 'Strikes & Warnings', icon: icons.shield },
           { href: '/admin/no-shows', label: 'No-Show Resolution', icon: icons.shield },
           { href: '/admin/rating-appeals', label: 'Review Moderation', icon: icons.shield },
+          { href: '/admin/message-reports', label: 'Message Reports', icon: icons.shield },
         ]},
         { label: 'System', items: [
           { href: '/admin/emails', label: 'Email Management', icon: icons.mail },

@@ -37,6 +37,7 @@ import type { ConversationWithParticipant, Message } from '@/lib/types/notificat
 import { Button } from '@/components/ui';
 import { DsIcon } from '@/components/ui/icons';
 import MessageThread from '@/components/messaging/MessageThread';
+import { useChatSafety } from '@/components/messaging/Safety';
 import {
   Composer,
   InboxList,
@@ -281,6 +282,18 @@ export default function ParentMessagesV2() {
   };
 
   const showThreadOnly = !wide && openTutor !== null;
+  const safety = useChatSafety({
+    conversationId,
+    other: {
+      id: openTutor?.id ?? null,
+      name: openTutor?.name ?? 'this teacher',
+      role: 'tutor',
+      avatar: openTutor?.avatar,
+      sub: openTutor ? (openTutor.teaches.length > 0 ? openTutor.teaches.join(', ') : openTutor.via) : null,
+      profileHref: openTutor ? `/parent/tutors/${openTutor.id}` : null,
+    },
+    whoCanSee: `Only you and ${openTutor?.name ?? 'this teacher'}. Your child doesn't see this chat. iTutor's safety team only looks if something is reported.`,
+  });
   const first = openTutor?.name.split(' ')[0] ?? '';
 
   const list = (
@@ -340,7 +353,9 @@ export default function ParentMessagesV2() {
     </div>
   );
 
-  const composer = openTutor && conversationId ? (
+  const composer = openTutor && conversationId && safety.isBlocked ? (
+    safety.note
+  ) : openTutor && conversationId ? (
     <Composer
       key={conversationId}
       inputId="parent-message-draft"
@@ -374,9 +389,12 @@ export default function ParentMessagesV2() {
           role="tutor"
           onBack={wide ? undefined : backToList}
           right={
-            <Button size="sm" variant="outline" onClick={() => router.push(`/parent/tutors/${openTutor.id}`)}>
-              Profile
-            </Button>
+            <>
+              <Button size="sm" variant="outline" onClick={() => router.push(`/parent/tutors/${openTutor.id}`)}>
+                Profile
+              </Button>
+              {safety.infoButton}
+            </>
           }
         />
       </div>
@@ -406,6 +424,7 @@ export default function ParentMessagesV2() {
               isMine={(m) => m.sender_id === me}
               viewerRole="parent"
               personOf={() => ({ name: openTutor.name, role: 'tutor', avatar: openTutor.avatar })}
+              onReport={safety.reportMessage}
             />
           </>
         )}
@@ -454,6 +473,7 @@ export default function ParentMessagesV2() {
           list
         )}
       </div>
+      {safety.sheets}
     </ParentV2Shell>
   );
 }

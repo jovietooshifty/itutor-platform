@@ -44,6 +44,7 @@ import { getDisplayName } from '@/lib/utils/displayName';
 import { onLiveMessage } from '@/lib/messaging/live';
 import { uploadMessageAttachment } from '@/lib/utils/messageAttachments';
 import MessageThread from '@/components/messaging/MessageThread';
+import { useChatSafety } from '@/components/messaging/Safety';
 import {
   Composer,
   FilterChips,
@@ -379,6 +380,21 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
   const otherName = nameOf(openConv) || 'them';
   const otherRoleRaw = status ? (status.participant_1_id === me ? status.participant_2_role : status.participant_1_role) : null;
   const otherRole = openConv?.other_participant?.role ?? otherRoleRaw ?? null;
+  const otherId = (openConv?.other_participant?.id as string | undefined) ?? null;
+  const safety = useChatSafety({
+    conversationId: openId,
+    other: {
+      id: otherId,
+      name: otherName,
+      role: otherRole,
+      avatar: openConv?.other_participant?.avatar_url,
+      sub: roleKey(otherRole) === 'tutor' ? 'Teacher' : roleKey(otherRole) === 'student' ? 'Student' : null,
+      profileHref: otherId && roleKey(otherRole) === 'tutor' ? `/tutors/${otherId}` : null,
+    },
+    whoCanSee: visibility?.linked
+      ? `You, ${otherName} and ${visibility.parentName ?? 'your parent'}. iTutor's safety team only looks if something is reported.`
+      : `Only you and ${otherName}. iTutor's safety team only looks if something is reported.`,
+  });
 
   const isStudentPair =
     status?.status === 'PENDING' &&
@@ -498,6 +514,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
                 isMine={(m) => m.sender_id === me}
                 viewerRole="student"
                 personOf={() => ({ name: otherName, role: otherRole, avatar: openConv?.other_participant?.avatar_url })}
+                onReport={safety.reportMessage}
               />
             </>
           )}
@@ -525,7 +542,9 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     </p>
   ) : declined ? (
     <p className="m-0 p-ds-3 text-center font-body text-[14px] font-extrabold text-ink-muted">This message request was declined.</p>
-  ) : !canChat ? null : (
+  ) : !canChat ? null : safety.isBlocked ? (
+    safety.note
+  ) : (
     <Composer
       key={openId}
       inputId="student-message-draft"
@@ -552,6 +571,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
       avatar={openConv.other_participant?.avatar_url}
       role={otherRole}
       onBack={threadOnly ? backToList : undefined}
+      right={safety.infoButton}
     />
   ) : null;
 
@@ -639,6 +659,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
   return (
     <StudentV2Shell width="wide" title="Messages" nav={!threadOnly} bottomBar={bottomBar}>
       {body}
+      {safety.sheets}
     </StudentV2Shell>
   );
 }
