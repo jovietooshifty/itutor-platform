@@ -81,13 +81,10 @@ export interface ClassMatchSession {
    * How long the reduced price holds once enrolled, counted from the enrolment
    * — not from when the class starts. Finite by design.
    *
-   * CAPTURED BUT NOT YET ENFORCED. The value reaches the coupon and the savings
-   * quote, and checkout then ignores it: `groupSubscriptionCheckout` selects
-   * `price_duration_months` and computes the price-hold from `duration_days`
-   * instead, which campaign coupons never set. Nothing reads
-   * `group_enrollments.promotion_expires_at` either, and Stripe owns the billing
-   * cycle, so a discounted subscription currently stays discounted. Tracked in
-   * docs 03; do not present this to a teacher as a guarantee until that lands.
+   * ENFORCED since the coupons sprint (migration 300): checkout sizes the
+   * Stripe coupon from `price_duration_months` (1 = 'once', N = 'repeating'
+   * for N months; see stripeDurationFor in lib/promotions/pricing), so the
+   * discount stops after N payments and renewals bill the full price.
    */
   price_duration_months: number;
   /**

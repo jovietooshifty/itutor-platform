@@ -10,8 +10,10 @@ import { classOccupancy } from '@/lib/services/classOccupancy';
 import { syncScheduleSessions } from '@/lib/classes/scheduleSessions';
 import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
+import { isPaidGroup } from '@/lib/payments/groupPricing';
 import { canSeeClassLink, readClassLinkState } from '@/lib/classes/classLinkState';
 import { normalizeClassLinkUrl } from '@/lib/utils/meetingLink';
+import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
 
 type Params = { params: Promise<{ groupId: string }> };
 function isSchemaMismatch(error: any): boolean {
@@ -366,8 +368,18 @@ export async function GET(req: NextRequest, { params }: Params) {
     }
 
     const viewerMemberStatus = currentUserMembership?.status ? String(currentUserMembership.status) : null;
+    // On a PAID class a roster row is permission to pay, not a seat. A tutor
+    // approving a join request writes 'approved' and nothing else; counting
+    // that as enrolled showed "Open class" to a student who had never paid,
+    // and hid the checkout from them. Only a live enrolment is a paid seat.
+    // (Falls back to the old rule when a select tier dropped pricing_model —
+    // isPaidGroup is then false, which is the permissive, pre-existing answer.)
+    const memberGrantsSeat =
+      !!viewerMemberStatus &&
+      ['approved', 'active', 'invited'].includes(viewerMemberStatus) &&
+      !isPaidGroup(group);
     const viewerEnrolled =
-      (!!viewerMemberStatus && ['approved', 'active', 'invited'].includes(viewerMemberStatus)) ||
+      memberGrantsSeat ||
       (!!viewerEnrollmentStatus && ['SECURED', 'ACTIVE', 'GRACE', 'SUSPENDED'].includes(viewerEnrollmentStatus));
     const viewerMembership = {
       member_status: viewerMemberStatus,
@@ -510,21 +522,23 @@ export async function GET(req: NextRequest, { params }: Params) {
       // This runs on the service client, so RLS does not scope it.
       const { data: promos } = await service
         .from('group_promotions')
-        .select('id, kind, discount, student_cap, duration_days, created_at')
+        .select('id, kind, discount, student_cap, duration_days, created_at, expires_at, price_duration_months')
         .eq('group_id', groupId)
         .eq('active', true)
         .is('user_id', null)
+        // Class-wide kinds only: a coupon (migration 300) is a code-only
+        // discount and must never badge the class or leak its existence.
+        .in('kind', CLASS_WIDE_KINDS as string[])
         .order('created_at', { ascending: false });
 
       const now = new Date();
       for (const promo of promos ?? []) {
-        if (promo.kind === 'open-ended') { activePromotion = promo; break; }
-        if (promo.kind === 'early-bird' && promo.student_cap && approvedMembers.length < promo.student_cap) { activePromotion = promo; break; }
-        if (promo.kind === 'time-limited' && promo.duration_days) {
-          const exp = new Date(promo.created_at);
-          exp.setDate(exp.getDate() + promo.duration_days);
-          if (now < exp) { activePromotion = promo; break; }
-        }
+        // isPromotionLive: the legacy duration_days window AND an explicit
+        // end date (expires_at, "20% off until 15 January").
+        if (!isPromotionLive(promo as any, now)) continue;
+        if (promo.kind === 'early-bird' && !(promo.student_cap && approvedMembers.length < promo.student_cap)) continue;
+        activePromotion = promo;
+        break;
       }
     } catch { /* non-fatal */ }
 

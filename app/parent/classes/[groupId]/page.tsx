@@ -32,6 +32,8 @@ import { Sheet } from '@/components/parent/v2/Sheet';
 import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
 import { ParentClassDetailV2, type ChildEnrolment } from '@/components/parent/v2/ParentClassDetailV2';
 import { Button } from '@/components/ui';
+import { useCouponCode, usePriceQuote } from '@/lib/promotions/couponLink';
+import { CouponPriceNote } from '@/components/promotions/CouponPriceNote';
 
 /** Class ids are uuids. Anything else cannot be a class, so it is not fetched. */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -87,6 +89,18 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
   // The parent's own credits (migration 268) can pay a whole month of the
   // child's class.
   const [creditChoice, setCreditChoice] = useState<CreditChoice>('none');
+  // A coupon from the class's share link (?coupon=), and the price the chosen
+  // child will be charged: the class promotion, the child's own scholarship
+  // (which a parent's browser cannot read — the quote route proves the link)
+  // and the coupon, cheapest first. Same resolver as checkout.
+  const [couponCode, clearCoupon] = useCouponCode(groupId);
+  const childQuote = usePriceQuote(groupId, {
+    coupon: couponCode,
+    childId: readyChildId,
+    enabled: v2 && pickerOpen && Boolean(readyChildId),
+  });
+  // A free scholarship for this child: no card, no credits.
+  const childFree = Boolean(readyChildId) && childQuote?.best?.price === 0;
   /** Set once the enrolment has actually happened — the modal then reports it. */
   const [done, setDone] = useState<{
     kind: 'enrolled' | 'requested' | 'waitlisted';
@@ -116,6 +130,22 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
     void load(true);
   }, [load]);
 
+  // A child the tutor approved for this (paid) class and who is not paid for
+  // yet. The class payload describes the PARENT's own membership, so this is
+  // read separately — it is what makes the button say "Pay now to join".
+  const [approvedChildName, setApprovedChildName] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/classes/awaiting-payment', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((j) => {
+        if (cancelled) return;
+        const hit = (Array.isArray(j?.items) ? j.items : []).find((i: any) => i.groupId === groupId);
+        setApprovedChildName(hit ? (hit.studentName ?? 'Your child') : null);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [groupId, done]);
   // Held until the children are known too: rendering before then drew the
   // browse view ("Choose a child and pay") for a class a child is already
   // in, and then swapped it for the enrolled view.
@@ -190,7 +220,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
       // routing it to the plain join would give the child a roster row where the
       // student path gives them a held place. The direct route still refuses
       // anything priced, so a mistake here cannot hand out a paid seat.
-      const credits = isPaid && !isPreorder ? creditChoice : 'none';
+      const credits = isPaid && !isPreorder && !childFree ? creditChoice : 'none';
       const endpoint = isPreorder
         ? '/api/parent/enroll-child/secure-spot'
         : credits === 'one_month'
@@ -204,11 +234,17 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ childId, groupId: group.id }),
+          body: JSON.stringify({
+            childId,
+            groupId: group.id,
+            // Only the monthly subscribe reads a coupon.
+            ...(endpoint === '/api/parent/enroll-child/subscribe' && couponCode ? { couponCode } : {}),
+          }),
         }
       );
       if (credits !== 'none') invalidateCredits();
       const json = await res.json();
+      if (json?.reason === 'coupon_unavailable') clearCoupon();
       if (!res.ok) {
         // detail carries the database's own words when a write fails. Without it
         // the banner said only "Failed to create enrollment", which named
@@ -302,7 +338,9 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
                   : isPaid
                     ? isPreorder
                       ? 'Continue to secure the spot'
-                      : 'Continue to payment'
+                      : childFree
+                        ? 'Join for free'
+                        : 'Continue to payment'
                     : group.require_join_requests
                       ? 'Send request'
                       : 'Join class'}
@@ -320,8 +358,11 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
               {/* ChildPickerCheck runs the §5 checks (schedule clash, level)
                   before any card is entered. Reused as is. */}
               <ChildPickerCheck groupId={group.id} onReady={setReadyChildId} showHeading={false} variant="ds" />
-              {isPaid && !isPreorder ? (
-                <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} />
+              {/* The chosen child's price: a coupon from the link, their
+                  scholarship, or the class promotion. */}
+              {isPaid && !isPreorder && readyChildId ? <CouponPriceNote quote={childQuote} /> : null}
+              {isPaid && !isPreorder && !childFree ? (
+                <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} variant="ds" />
               ) : null}
               {/* Securing a spot: the terms again at the point of choosing,
                   before the parent is sent to the card form. */}
@@ -353,6 +394,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
       <Detail
         group={group}
         variant="parent"
+        approvedChildName={approvedChildName}
         onJoin={() => {
           setError(null);
           setReadyChildId(null);

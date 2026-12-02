@@ -18,6 +18,8 @@ import { useParams } from 'next/navigation';
 import { CheckCircle2, Gift, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase/client';
 import { fmtCredits, invalidateCredits } from '@/lib/credits/useCredits';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
+import { AuthAlert, AuthButton, AuthFrame, AuthLead, AuthMain, AuthTitle, AuthTopBar, ULink, Wordmark } from '@/components/auth/v2/AuthKit';
 
 type Preview = {
   ok: boolean;
@@ -86,6 +88,78 @@ export default function RedeemPage() {
   };
 
   const rewardsHref = role === 'parent' ? '/parent/rewards' : '/student/rewards';
+
+  // New UI: the same states and the same single Redeem press, drawn with the
+  // auth screens' kit (a QR scan usually lands a signed-out visitor here, so
+  // it should look like the sign-in and sign-up screens it leads to).
+  if (isNewUiEnabled()) {
+    const codeChip = (
+      <span className="w-fit rounded-ds-xs bw-hair border-border bg-surface-card px-ds-3 py-ds-1 font-display text-[15px] font-bold tracking-[1.2px] text-ink">
+        {code}
+      </span>
+    );
+    return (
+      <AuthFrame>
+        <AuthTopBar backHref="/" />
+        <AuthMain>
+          <Wordmark />
+          {phase === 'loading' ? (
+            <div className="flex flex-col gap-ds-3" aria-busy>
+              <div className="h-[34px] w-3/4 animate-pulse rounded-ds-sm bg-surface-sunken" />
+              <div className="h-[20px] w-1/2 animate-pulse rounded-ds-sm bg-surface-sunken" />
+              <div className="h-14 animate-pulse rounded-[10px] bg-surface-sunken" />
+            </div>
+          ) : phase === 'signed_out' ? (
+            <>
+              <AuthTitle>You have an iTutor credit code</AuthTitle>
+              {codeChip}
+              <AuthLead>Create a free account or sign in to add it to your credits. You&apos;ll come straight back here.</AuthLead>
+              <AuthButton tone="student" href={`/signup?redirect=${encodeURIComponent(back)}`}>Create an account</AuthButton>
+              <AuthButton tone="outline" href={`/login?redirect=${encodeURIComponent(back)}`}>Sign in</AuthButton>
+            </>
+          ) : phase === 'wrong_role' ? (
+            <>
+              <AuthTitle>Codes are for students and parents</AuthTitle>
+              {codeChip}
+              <AuthLead>This code can only be redeemed from a student or parent account.</AuthLead>
+              <AuthButton tone="outline" href="/">Go to iTutor</AuthButton>
+            </>
+          ) : phase === 'done' && result ? (
+            <>
+              <AuthTitle>{fmtCredits(result.amount)} added to your credits</AuthTitle>
+              <AuthLead>
+                From {result.campaign}.{result.expires ? ` Use them within ${result.expires} days.` : ''} Spend them on any group class.
+              </AuthLead>
+              <AuthButton tone="student" href={rewardsHref}>See my credits</AuthButton>
+            </>
+          ) : preview?.ok ? (
+            <>
+              <AuthTitle>{fmtCredits(preview.amount_ttd)} in iTutor credits</AuthTitle>
+              {codeChip}
+              <AuthLead>
+                {preview.campaign}
+                {preview.expires_in_days ? ` · use within ${preview.expires_in_days} days of redeeming` : ''}
+              </AuthLead>
+              {preview.state === 'redeemable' ? (
+                <AuthButton tone="student" onClick={() => void redeem()} busy={busy}>Redeem</AuthButton>
+              ) : (
+                <AuthAlert tone="info">{preview.message}</AuthAlert>
+              )}
+              {error ? <AuthAlert>{error}</AuthAlert> : null}
+              <ULink href={rewardsHref}>Go to my credits</ULink>
+            </>
+          ) : (
+            <>
+              <AuthTitle>This code can&apos;t be used</AuthTitle>
+              {codeChip}
+              <AuthLead>{preview?.error ?? 'We couldn’t find that code.'}</AuthLead>
+              <AuthButton tone="outline" href={rewardsHref}>Go to my credits</AuthButton>
+            </>
+          )}
+        </AuthMain>
+      </AuthFrame>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-muted/30 px-4 py-10">

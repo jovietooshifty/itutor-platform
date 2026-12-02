@@ -13,7 +13,7 @@
  * `paymentPending` answer stands.
  */
 
-import { preorderFor, type GroupData, type ParentGate } from '@/components/classes/ClassDetailView';
+import { needsTutorRequest, preorderFor, type GroupData, type ParentGate } from '@/components/classes/ClassDetailView';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
 
 export type ClassCtaKind =
@@ -68,9 +68,12 @@ export function classCta(group: GroupData, parentGate: ParentGate | null, now: n
               ? ['ask-parent', 'Ask parent to enrol']
               : preorder
                 ? ['secure-spot', 'Secure your spot']
-                : group.require_join_requests
+                : needsTutorRequest(group)
                   ? ['request', 'Request to join']
-                  : ['join', 'Join class'];
+                  : group.require_join_requests && price > 0
+                    // The tutor said yes; on a paid class that is permission to pay.
+                    ? ['join', 'Pay now to join']
+                    : ['join', 'Join class'];
 
   const caption = group.enrolled
     ? "You're enrolled"
@@ -90,9 +93,11 @@ export function classCta(group: GroupData, parentGate: ParentGate | null, now: n
               ? `${parentLabel} approves this · you will not be asked to pay`
               : preorder
                 ? `${price > 0 ? `${fmtTTD(price)} today, covering your first month` : 'Free to reserve'} · Classes start ${preorder.firstSession.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`
-                : group.require_join_requests
+                : needsTutorRequest(group)
                   ? 'Tutor approval required'
-                  : 'Join instantly · cancel anytime';
+                  : group.require_join_requests
+                    ? 'Approved by your tutor · complete payment to join'
+                    : 'Join instantly · cancel anytime';
 
   return {
     kind,

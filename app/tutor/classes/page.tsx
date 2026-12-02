@@ -7,7 +7,7 @@ import {
   BookOpen, Globe, Lock, Plus, Users, Search,
   TrendingUp, Eye, Settings as SettingsIcon,
   MoreVertical, Calendar as CalendarIcon, Trash2,
-  Sparkles,
+  Sparkles, Share2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
@@ -16,6 +16,7 @@ import { supabase } from '@/lib/supabase/client';
 import TutorShell from '@/components/tutor/TutorShell';
 import { formatLevel } from '@/lib/utils/formatLevel';
 import PauseAllClasses from '@/components/tutor/PauseAllClasses';
+import ShareClassModal from '@/components/tutor/ShareClassModal';
 import TeacherCampaignPanel from '@/components/classMatchWeek/teacher/TeacherCampaignPanel';
 import { useTeacherCampaignEntry } from '@/lib/hooks/useTeacherCampaignEntry';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
@@ -142,6 +143,19 @@ function LessonsContent() {
 
       if (apiGroups.length === 0) { setLessons([]); return; }
 
+      // Members and next session come from the tutor's own stats endpoint, not
+      // the marketplace listing: when the listing call fell back to the bare
+      // `groups` read above, every card showed "0/15 · Next —" for classes
+      // with paying students and sessions booked twice a week.
+      const stats = new Map<string, { memberCount: number; nextSessionAt: string | null }>();
+      try {
+        const sRes = await fetch('/api/tutor/class-stats', { cache: 'no-store' });
+        if (sRes.ok) {
+          const sJson = await sRes.json();
+          for (const c of sJson.classes ?? []) stats.set(c.id, c);
+        }
+      } catch { /* cards fall back to the listing's own figures */ }
+
       setLessons(apiGroups.map((g: any, i: number): Lesson => ({
         id: g.id,
         title: g.name || 'Untitled class',
@@ -149,14 +163,14 @@ function LessonsContent() {
         level: g.form_level || g.level || '—',
         kind: (g.max_students ?? g.maxStudents ?? 20) === 1 ? '1on1-recurring' : 'group-recurring',
         capacity: g.max_students ?? g.maxStudents ?? 0,
-        enrolled: g.member_count ?? g.enrollmentCount ?? 0,
+        enrolled: stats.get(g.id)?.memberCount ?? g.member_count ?? g.enrollmentCount ?? 0,
         pricePerSession: g.price_per_session ?? g.price_monthly ?? null,
         visibility: g.visibility === 'private' ? 'private' : 'public',
         thumbnailGradient: GRADIENTS[i % GRADIENTS.length],
         coverImage: g.cover_image ?? g.coverImage ?? g.header_image ?? null,
         totalSessionsRun: g.session_count ?? 0,
         earningsTtd: g.estimated_earnings ?? 0,
-        nextSessionDate: g.nextSession?.scheduledAt ?? g.next_occurrence?.scheduled_start_at ?? null,
+        nextSessionDate: stats.get(g.id)?.nextSessionAt ?? g.nextSession?.scheduledAt ?? g.next_occurrence?.scheduled_start_at ?? null,
         createdAt: g.created_at,
       })));
     } catch (e) {
@@ -420,6 +434,7 @@ function LessonCard({
 }) {
   const m = LESSON_KIND_META[l.kind] ?? LESSON_KIND_META['group-recurring'];
   const [menuOpen, setMenuOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const isPublic = l.visibility === 'public';
 
@@ -467,9 +482,8 @@ function LessonCard({
         <h3 className="font-bold text-ink leading-tight truncate">{l.title}</h3>
 
         {/* Stat strip */}
-        <div className="mt-4 grid grid-cols-3 divide-x divide-border rounded-xl border border-border overflow-hidden text-center bg-background">
+        <div className="mt-4 grid grid-cols-2 divide-x divide-border rounded-xl border border-border overflow-hidden text-center bg-background">
           <Stat label="Members" value={`${l.enrolled}/${l.capacity || '∞'}`} />
-          <Stat label="Upcoming" value={(l.totalSessionsRun ?? 0).toString()} />
           <Stat label="Next" value={upcoming ? next!.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'} tint={upcoming ? 'brand' : undefined} />
         </div>
 
@@ -496,10 +510,14 @@ function LessonCard({
             className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-ink text-white text-xs font-semibold hover:bg-ink/90 transition">
             <Eye className="size-3.5" /> Open class
           </Link>
-          <Link href={`/tutor/classes/${l.id}?tab=settings`} aria-label="Class settings"
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            aria-label="Share class"
+            title="Share class"
             className="inline-flex items-center justify-center size-9 rounded-lg border border-border bg-background text-muted-foreground hover:text-ink hover:border-ink transition">
-            <SettingsIcon className="size-4" />
-          </Link>
+            <Share2 className="size-4" />
+          </button>
           <div ref={menuRef} className="relative">
             <button
               aria-label="More options"
@@ -509,7 +527,9 @@ function LessonCard({
             </button>
             {menuOpen && (
               <div className="absolute right-0 bottom-full mb-1 w-52 bg-card border border-border rounded-xl shadow-lg z-20 py-1 text-sm">
-                <Link href={`/tutor/classes/${l.id}`}
+                {/* Carries ?tab=settings now that the gear button, which was
+                    the only direct route to that tab, has become Share. */}
+                <Link href={`/tutor/classes/${l.id}?tab=settings`}
                   className="flex items-center gap-2 px-3 py-2 hover:bg-muted text-ink transition">
                   <SettingsIcon className="size-4 text-muted-foreground" /> Open settings
                 </Link>
@@ -533,6 +553,13 @@ function LessonCard({
           </div>
         </div>
       </div>
+
+      <ShareClassModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        classId={l.id}
+        title={l.title}
+      />
     </div>
   );
 }

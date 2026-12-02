@@ -11,6 +11,7 @@
 import { useState } from 'react';
 import { Gift, Loader2 } from 'lucide-react';
 import { fmtCredits, invalidateCredits, useCredits } from '@/lib/credits/useCredits';
+import { cn } from '@/lib/utils';
 
 function fmtDate(iso: string | null | undefined) {
   return iso ? new Date(iso).toLocaleDateString('en-TT', { day: 'numeric', month: 'short', year: 'numeric' }) : 'your next payment';
@@ -21,11 +22,14 @@ export default function RenewalCreditsControl({
   billingProvider,
   status,
   cancelling,
+  variant = 'legacy',
 }: {
   enrollmentId: string;
   billingProvider: string | null | undefined;
   status: string;
   cancelling: boolean;
+  /** 'ds' draws it in the new design system (new-UI billing). Same rules. */
+  variant?: 'legacy' | 'ds';
 }) {
   const { data } = useCredits('lite');
   const [busy, setBusy] = useState(false);
@@ -67,6 +71,51 @@ export default function RenewalCreditsControl({
       setBusy(false);
     }
   };
+
+  if (variant === 'ds') {
+    const line = 'm-0 font-body text-[14px] leading-[1.4]';
+    return (
+      <div className="flex flex-col gap-ds-2 rounded-ds-card bw-hair border-border bg-surface-card p-ds-3">
+        <span className="font-body text-[11px] font-extrabold uppercase tracking-[0.55px] text-ink-muted">Credits</span>
+        {pending ? (
+          <div className="flex flex-wrap items-center justify-between gap-ds-2">
+            <p className={cn(line, 'text-ink')}>
+              {fmtCredits(pending.credits)} in credits will pay your payment on {fmtDate(pending.applies_on)}.
+            </p>
+            <button
+              type="button"
+              onClick={() => void call('DELETE')}
+              disabled={busy}
+              className="ds-link min-h-[44px] border-0 bg-transparent p-0 font-body text-[14px] font-extrabold text-ink-muted cursor-pointer disabled:opacity-50"
+            >
+              Remove
+            </button>
+          </div>
+        ) : billingProvider === 'lunipay' ? (
+          <p className={cn(line, 'text-ink-muted')}>Credits can’t be used on this subscription: it uses our previous payment method.</p>
+        ) : billingProvider === 'stripe' && live ? (
+          <>
+            <p className={cn(line, 'text-ink')}>You have {fmtCredits(balance)} in credits.</p>
+            <button
+              type="button"
+              onClick={() => void call('POST')}
+              disabled={busy}
+              className="ds-press h-12 w-full rounded-ds-sm bw-hair border-ink bg-brand font-body text-[15px] font-extrabold text-ink cursor-pointer disabled:opacity-60"
+            >
+              {busy ? 'Working…' : 'Pay my next payment with credits'}
+            </button>
+          </>
+        ) : (
+          <p className={cn(line, 'text-ink-muted')}>Credits can pay the next payment of an active monthly card subscription.</p>
+        )}
+        {message ? (
+          <p role={message.tone === 'ok' ? 'status' : 'alert'} className={cn('m-0 font-body text-[13px] font-bold', message.tone === 'ok' ? 'text-brand-edge' : 'text-danger')}>
+            {message.text}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-xl border border-brand/30 bg-brand/5 px-4 py-3 text-sm">

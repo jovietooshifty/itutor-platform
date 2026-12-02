@@ -77,29 +77,28 @@ export function scheduleToDisplay(entries: ScheduleEntry[]): string {
   return entries.map(formatScheduleEntry).join('\n');
 }
 
-/** "Monday and Wednesday", "Monday, Wednesday and Friday". */
-function joinDayNames(days: number[]): string {
-  const names = days.map((d) => DAY_SINGULAR[d]).filter(Boolean);
-  if (names.length === 0) return '';
-  if (names.length === 1) return names[0];
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
+const BULLET = ' • ';
 
-/** Collapses the common all-week / weekday-only cases so cards stay short. */
-function describeDays(days: number[]): string {
+/**
+ * The days as bullet items: ["Mon", "Wed"]. Collapses the common all-week /
+ * weekday-only / weekend cases to one item so cards stay short.
+ */
+function dayItems(days: number[]): string[] {
   const set = new Set(days);
-  if (set.size === 7) return 'day';
+  if (set.size === 7) return ['Every day'];
   const isWeekdaysOnly = set.size === 5 && [1, 2, 3, 4, 5].every((d) => set.has(d));
-  if (isWeekdaysOnly) return 'weekday';
+  if (isWeekdaysOnly) return ['Weekdays'];
   const isWeekendOnly = set.size === 2 && set.has(0) && set.has(6);
-  if (isWeekendOnly) return 'weekend';
-  return joinDayNames(days);
+  if (isWeekendOnly) return ['Weekends'];
+  return days.map((d) => DAY_SHORT[d]).filter(Boolean) as string[];
 }
 
 /**
- * Single-line recurring summary for a card:
- *   "Recurring every Monday and Wednesday · 5:00–7:00 PM AST"
+ * Single-line schedule summary for a card:
+ *   "Mon • Wed • 5:00–7:00 PM AST"
+ *
+ * No "Recurring every" prefix: almost every class recurs, so the word only
+ * cost card width (owner feedback 2026-11-30).
  *
  * Days that share the same time and duration are grouped so the time is stated
  * once. When days genuinely run at different times we list the days and say
@@ -139,11 +138,11 @@ export function scheduleToCompact(entries: ScheduleEntry[] | null | undefined): 
     const [slot] = [...slots.values()];
     const days = [...slot.days].sort((a, b) => a - b);
     const when = slot.durationMin > 0 ? formatTimeRange(slot.time, slot.durationMin) : formatStartTime(slot.time);
-    return `Recurring every ${describeDays(days)} · ${when}`;
+    return [...dayItems(days), when].join(BULLET);
   }
 
   const allDays = [...new Set(valid.map((e) => e.day))].sort((a, b) => a - b);
-  return `Recurring every ${describeDays(allDays)} · times vary`;
+  return [...dayItems(allDays), 'Times vary'].join(BULLET);
 }
 
 export function parseScheduleData(raw: string | null | undefined): ScheduleEntry[] {
@@ -602,4 +601,28 @@ export function sessionPatternWeekdays(patterns: SessionPattern[] | null | undef
 export function sessionPatternsDuration(patterns: SessionPattern[] | null | undefined, opts?: { now?: Date }): number | null {
   const now = opts?.now ?? new Date();
   return preparePatterns(patterns, now)[0]?.durationMin ?? null;
+}
+
+/**
+ * The schedule split for the class card (owner, 1 Dec 2026): the days for the
+ * pill on the cover ("Sun · Wed", "Mon · Wed · Fri +1") and the time for the
+ * meta row ("4:00–5:00 PM AST", or "Times vary"). Both null when there is no
+ * real recurring schedule.
+ */
+export function scheduleCardParts(
+  entries: ScheduleEntry[] | null | undefined
+): { days: string | null; time: string | null } {
+  const valid = (entries ?? []).filter(
+    (e) => e && Number.isInteger(e.day) && e.day >= 0 && e.day <= 6 && typeof e.time === 'string' && e.time.trim() !== ''
+  );
+  if (valid.length === 0) return { days: null, time: null };
+
+  const allDays = [...new Set(valid.map((e) => e.day))].sort((a, b) => a - b);
+  const items = dayItems(allDays);
+  const days = items.length > 3 ? `${items.slice(0, 3).join(' · ')} +${items.length - 3}` : items.join(' · ');
+
+  const slots = new Set(valid.map((e) => `${e.time}|${Number(e.durationMin) || 0}`));
+  if (slots.size > 1) return { days, time: 'Times vary' };
+  const dur = Number(valid[0].durationMin) || 0;
+  return { days, time: dur > 0 ? formatTimeRange(valid[0].time, dur) : formatStartTime(valid[0].time) };
 }

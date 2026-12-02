@@ -20,6 +20,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { supabase } from '@/lib/supabase/client';
+import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
 import { getDisplayName } from '@/lib/utils/displayName';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import UserAvatar from '@/components/UserAvatar';
@@ -120,6 +121,12 @@ type GroupLesson = {
    */
   tutorRating: number | null;
   tutorReviews: number;
+  /**
+   * The class's OWN rating (group_reviews, the 3-category class ratings), from
+   * /api/groups/ratings. The new-UI card shows this; null with no ratings.
+   */
+  classRating: number | null;
+  classReviews: number;
   tags: string[];
   color: string;
   description?: string | null;
@@ -663,7 +670,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
 
       // Fetch tutor names, tutor ratings, enrollment status, server-side member
       // counts and the marketplace ranking in parallel
-      const [{ data: tutorProfiles }, { data: tutorRatingRows }, { data: memberRows }, { data: subEnrollments }, countsRes, { data: rankRows }] = await Promise.all([
+      const [{ data: tutorProfiles }, { data: tutorRatingRows }, { data: memberRows }, { data: subEnrollments }, countsRes, { data: rankRows }, classRatingsRes] = await Promise.all([
         tutorIds.length
           ? supabase.from('profiles').select('id, full_name, display_name, avatar_url, is_dev_account').in('id', tutorIds)
           : Promise.resolve({ data: [] as any[] }),
@@ -690,7 +697,12 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           .from('group_marketplace_rankings')
           .select('group_id, pin_rank, tutor_pin_rank, ranking_score')
           .in('group_id', groupIds),
+        // Each class's own rating for the card. A failure only drops the stars.
+        fetch(`/api/groups/ratings?ids=${groupIds.join(',')}`, { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : { ratings: {} }))
+          .catch(() => ({ ratings: {} })),
       ]);
+      const classRatings: Record<string, { average: number; count: number }> = classRatingsRes?.ratings ?? {};
 
       // Remove groups owned by dev-account tutors — but dev-account viewers
       // (test/QA students) still see them, mirroring the viewer is_dev_account
@@ -809,6 +821,8 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
             const tally = ratingTally.get(g.tutor_id);
             return { tutorRating: tally ? tally.sum / tally.n : null, tutorReviews: tally?.n ?? 0 };
           })(),
+          classRating: classRatings[g.id]?.average ?? null,
+          classReviews: classRatings[g.id]?.count ?? 0,
           tags: [],
           color,
           description: g.description ?? null,
@@ -837,10 +851,12 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           // classes generically — a coupon belongs on the campaign surfaces.
           supabase
             .from('group_promotions')
-            .select('id, group_id, kind, discount, student_cap, duration_days, created_at')
+            .select('id, group_id, kind, discount, student_cap, duration_days, created_at, expires_at')
             .in('group_id', groupIds)
             .eq('active', true)
             .is('user_id', null)
+            // Class-wide kinds only; coupon rows are also hidden by RLS (migration 300).
+            .in('kind', CLASS_WIDE_KINDS as string[])
             .order('created_at', { ascending: false }),
           supabase
             .from('group_enrollments')
@@ -860,14 +876,8 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
         for (const promo of promos ?? []) {
           if (bestPromoByGroup.has(promo.group_id)) continue;
           const usedCount = usageByPromoId.get(promo.id) ?? 0;
-          let valid = false;
-          if (promo.kind === 'open-ended') valid = true;
-          else if (promo.kind === 'early-bird' && promo.student_cap && usedCount < promo.student_cap) valid = true;
-          else if (promo.kind === 'time-limited' && promo.duration_days) {
-            const exp = new Date(promo.created_at);
-            exp.setDate(exp.getDate() + promo.duration_days);
-            if (now < exp) valid = true;
-          }
+          let valid = isPromotionLive(promo, now);
+          if (valid && promo.kind === 'early-bird') valid = Boolean(promo.student_cap && usedCount < promo.student_cap);
           if (valid) bestPromoByGroup.set(promo.group_id, { ...promo, used_count: usedCount });
         }
         mapped.forEach((g) => { g.activePromotion = bestPromoByGroup.get(g.id) ?? null; });

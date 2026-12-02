@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase/client';
+import { getUnreadMessageCount } from '@/lib/services/notificationService';
+import { onConversationRead, onLiveMessage } from '@/lib/messaging/live';
 
 interface MessagesIconProps {
   userId: string;
@@ -17,65 +18,28 @@ export default function MessagesIcon({ userId, role, variant = 'dark' }: Message
   useEffect(() => {
     loadUnreadCount();
 
-    // Subscribe to real-time message updates
-    const subscription = supabase
-      .channel(`messages_count:${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages'
-        },
-        async (payload: any) => {
-          // Check if this message is for the current user
-          const { data: conversation } = await supabase
-            .from('conversations')
-            .select('participant_1_id, participant_2_id')
-            .eq('id', payload.new.conversation_id)
-            .single();
-
-          if (conversation && 
-              (conversation.participant_1_id === userId || conversation.participant_2_id === userId) &&
-              payload.new.sender_id !== userId) {
-            await loadUnreadCount();
-          }
-        }
-      )
-      .subscribe();
+    // Live: this user's own private channel only (lib/messaging/live,
+    // migration 291). A message from someone else bumps the badge straight
+    // from the payload; reading a conversation in this tab re-counts.
+    const stopLive = onLiveMessage(userId, (e) => {
+      if (e.audience !== 'participant' || e.message.sender_id === userId) return;
+      setUnreadCount((n) => n + 1);
+    });
+    const stopRead = onConversationRead(() => {
+      void loadUnreadCount();
+    });
 
     return () => {
-      subscription.unsubscribe();
+      stopLive();
+      stopRead();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
   async function loadUnreadCount() {
-    try {
-      // Get all conversations for this user
-      const { data: conversations } = await supabase
-        .from('conversations')
-        .select('id')
-        .or(`participant_1_id.eq.${userId},participant_2_id.eq.${userId}`);
-
-      if (!conversations || conversations.length === 0) {
-        setUnreadCount(0);
-        return;
-      }
-
-      const conversationIds = conversations.map(c => c.id);
-
-      // Count unread messages in these conversations
-      const { count } = await supabase
-        .from('messages')
-        .select('*', { count: 'exact', head: true })
-        .in('conversation_id', conversationIds)
-        .eq('is_read', false)
-        .neq('sender_id', userId);
-
-      setUnreadCount(count || 0);
-    } catch (error) {
-      console.error('Error loading unread count:', error);
-    }
+    // One call (get_unread_count, migration 293), counted from this user's
+    // read times rather than the old never-updated is_read flag.
+    setUnreadCount(await getUnreadMessageCount());
   }
 
   function handleClick() {

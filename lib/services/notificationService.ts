@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase/client';
-import type { 
+import { notifyConversationRead, onLiveMessage } from '@/lib/messaging/live';
+import type {
   Notification, 
   Message, 
   Conversation,
@@ -116,36 +117,22 @@ export function subscribeToNotifications(
  * Get or create a conversation between two users
  */
 export async function getOrCreateConversation(
-  userId1: string,
-  userId2: string
+  _currentUserId: string,
+  otherUserId: string,
+  groupContextId?: string | null
 ): Promise<string> {
-  // Try to find existing conversation
-  const { data: existing, error: findError } = await supabase
-    .from('conversations')
-    .select('id')
-    .or(`and(participant_1_id.eq.${userId1},participant_2_id.eq.${userId2}),and(participant_1_id.eq.${userId2},participant_2_id.eq.${userId1})`)
-    .single();
-
-  if (existing) {
-    return existing.id;
+  // get_or_create_conversation (migration 292) acts as the signed-in user,
+  // reuses a thread in either participant order, and refuses pairs the
+  // messaging rules do not allow. The first argument is kept for callers.
+  const { data, error } = await supabase.rpc('get_or_create_conversation', {
+    p_other_id: otherUserId,
+    p_group_context_id: groupContextId ?? null,
+  });
+  if (error || !data) {
+    console.error('Error opening conversation:', error);
+    throw new Error(error?.message || 'This conversation could not be opened.');
   }
-
-  // Create new conversation
-  const { data: newConv, error: createError } = await supabase
-    .from('conversations')
-    .insert({
-      participant_1_id: userId1,
-      participant_2_id: userId2
-    })
-    .select('id')
-    .single();
-
-  if (createError) {
-    console.error('Error creating conversation:', createError);
-    throw createError;
-  }
-
-  return newConv.id;
+  return data as string;
 }
 
 export interface ConversationWithStatus extends Conversation {
@@ -181,41 +168,23 @@ export async function getConversationWithStatus(
 }
 
 /**
- * Accept a message request (receiver only). Sets conversation status to ACCEPTED.
+ * Answer a student-to-student message request (recipient only), through
+ * respond_to_message_request (migration 293). `userId` is kept for callers.
  */
-export async function acceptConversationRequest(
-  conversationId: string,
-  userId: string
-): Promise<void> {
-  const conv = await getConversationWithStatus(conversationId);
-  if (!conv) throw new Error('Conversation not found');
-  if (conv.status !== 'PENDING') throw new Error('No pending request');
-  const receiverId = conv.initiated_by_id === conv.participant_1_id ? conv.participant_2_id : conv.participant_1_id;
-  if (receiverId !== userId) throw new Error('Only the recipient can accept');
-  const { error } = await supabase
-    .from('conversations')
-    .update({ status: 'ACCEPTED' })
-    .eq('id', conversationId);
-  if (error) throw error;
+async function respondToRequest(conversationId: string, accept: boolean): Promise<void> {
+  const { error } = await supabase.rpc('respond_to_message_request', {
+    p_conversation_id: conversationId,
+    p_accept: accept,
+  });
+  if (error) throw new Error(error.message || 'That did not work. Try again.');
 }
 
-/**
- * Decline a message request (receiver only). Sets conversation status to DECLINED.
- */
-export async function declineConversationRequest(
-  conversationId: string,
-  userId: string
-): Promise<void> {
-  const conv = await getConversationWithStatus(conversationId);
-  if (!conv) throw new Error('Conversation not found');
-  if (conv.status !== 'PENDING') throw new Error('No pending request');
-  const receiverId = conv.initiated_by_id === conv.participant_1_id ? conv.participant_2_id : conv.participant_1_id;
-  if (receiverId !== userId) throw new Error('Only the recipient can decline');
-  const { error } = await supabase
-    .from('conversations')
-    .update({ status: 'DECLINED' })
-    .eq('id', conversationId);
-  if (error) throw error;
+export async function acceptConversationRequest(conversationId: string, _userId: string): Promise<void> {
+  await respondToRequest(conversationId, true);
+}
+
+export async function declineConversationRequest(conversationId: string, _userId: string): Promise<void> {
+  await respondToRequest(conversationId, false);
 }
 
 /**
@@ -235,14 +204,8 @@ export async function canSendMessageInConversation(
     (conv.participant_1_role ?? '').toLowerCase() === 'student' &&
     (conv.participant_2_role ?? '').toLowerCase() === 'student';
   if (!isStudentStudent) return { allowed: true };
-  const { count } = await supabase
-    .from('messages')
-    .select('*', { count: 'exact', head: true })
-    .eq('conversation_id', conversationId);
-  const messageCount = count ?? 0;
-  if (messageCount === 0) {
-    return { allowed: true };
-  }
+  // PENDING is only ever set by the first message (send_message), so no count
+  // is needed. This is a UI hint; send_message enforces the same rule.
   const initiatedBy = conv.initiated_by_id;
   if (initiatedBy === senderId) {
     return { allowed: false, reason: 'Waiting for them to accept your message request.' };
@@ -250,211 +213,192 @@ export async function canSendMessageInConversation(
   return { allowed: false, reason: 'Accept the message request to continue chatting.' };
 }
 
+type InboxRow = {
+  id: string;
+  participant_1_id: string;
+  participant_2_id: string;
+  created_at: string;
+  last_message_at: string | null;
+  last_message_preview: string | null;
+  status: ConversationStatus;
+  initiated_by_id: string | null;
+  group_context_id: string | null;
+  other_id: string;
+  other_username: string | null;
+  other_display_name: string | null;
+  other_full_name: string | null;
+  other_avatar_url: string | null;
+  other_role: string | null;
+  unread_count: number;
+};
+
 /**
- * Get all conversations for a user with participant details
+ * The inbox in one request (get_inbox, migration 293): every conversation of
+ * the signed-in user, newest first, with the other person, the preview and an
+ * unread count from that person's read time. `userId` is kept for callers.
  */
 export async function getConversations(
-  userId: string
+  _userId: string
 ): Promise<ConversationWithParticipant[]> {
-  const { data, error } = await supabase
-    .from('conversations')
-    .select(`
-      *,
-      participant_1:profiles!conversations_participant_1_id_fkey(id, username, display_name, full_name, avatar_url),
-      participant_2:profiles!conversations_participant_2_id_fkey(id, username, display_name, full_name, avatar_url)
-    `)
-    .or(`participant_1_id.eq.${userId},participant_2_id.eq.${userId}`)
-    .order('last_message_at', { ascending: false, nullsFirst: false });
-
+  const { data, error } = await supabase.rpc('get_inbox', { p_limit: 200 });
   if (error) {
     console.error('Error fetching conversations:', error);
     throw error;
   }
+  return ((data ?? []) as InboxRow[]).map((r) => ({
+    id: r.id,
+    participant_1_id: r.participant_1_id,
+    participant_2_id: r.participant_2_id,
+    created_at: r.created_at,
+    last_message_at: r.last_message_at ?? undefined,
+    last_message_preview: r.last_message_preview ?? undefined,
+    status: r.status ?? null,
+    initiated_by_id: r.initiated_by_id,
+    group_context_id: r.group_context_id,
+    other_participant: {
+      id: r.other_id,
+      username: r.other_username ?? undefined,
+      display_name: r.other_display_name ?? undefined,
+      full_name: r.other_full_name ?? undefined,
+      avatar_url: r.other_avatar_url ?? undefined,
+      role: (r.other_role ?? undefined) as ConversationWithParticipant['other_participant']['role'],
+    },
+    unread_count: r.unread_count ?? 0,
+  }));
+}
 
-  // Enrich with other participant and unread count
-  const enriched = await Promise.all(
-    data.map(async (conv: any) => {
-      const otherParticipant = conv.participant_1_id === userId ? conv.participant_2 : conv.participant_1;
-      
-      // Get unread count
-      const { count } = await supabase
-        .from('messages')
-        .select('*', { count: 'exact', head: true })
-        .eq('conversation_id', conv.id)
-        .eq('is_read', false)
-        .neq('sender_id', userId);
-
-      return {
-        ...conv,
-        other_participant: otherParticipant,
-        unread_count: count || 0
-      } as ConversationWithParticipant;
-    })
-  );
-
-  return enriched;
+/** Total unread messages for the badge (get_unread_count, migration 293). */
+export async function getUnreadMessageCount(): Promise<number> {
+  const { data, error } = await supabase.rpc('get_unread_count');
+  if (error) {
+    console.error('Error loading unread count:', error);
+    return 0;
+  }
+  return typeof data === 'number' ? data : Number(data) || 0;
 }
 
 // ==================== MESSAGES ====================
 
+export const MESSAGE_PAGE_SIZE = 50;
+
+type MessagePageRow = Message & {
+  has_attachment: boolean;
+  sender_username: string | null;
+  sender_display_name: string | null;
+  sender_full_name: string | null;
+  sender_avatar_url: string | null;
+};
+
+export type MessagePage = { messages: MessageWithSender[]; hasMore: boolean };
+
 /**
- * Get messages for a conversation with sender details
+ * One page of a conversation (get_messages, migration 294), returned OLDEST
+ * FIRST for display. Without `before` it is the latest page; with it, the page
+ * just older than that message. Works for participants and for a parent
+ * reading a child's tutor thread (from the link date on).
  */
+export async function getMessagePage(
+  conversationId: string,
+  currentUserId: string,
+  before?: Pick<Message, 'id' | 'created_at'> | null,
+  limit: number = MESSAGE_PAGE_SIZE
+): Promise<MessagePage> {
+  const { data, error } = await supabase.rpc('get_messages', {
+    p_conversation_id: conversationId,
+    p_before_created_at: before?.created_at ?? null,
+    p_before_id: before?.id ?? null,
+    p_limit: limit,
+  });
+  if (error) {
+    console.error('Error fetching messages:', error);
+    throw error;
+  }
+  const rows = (data ?? []) as MessagePageRow[];
+  const messages = rows
+    .slice()
+    .reverse()
+    .map((r) => ({
+      ...r,
+      sender: {
+        id: r.sender_id,
+        username: r.sender_username ?? undefined,
+        display_name: r.sender_display_name ?? undefined,
+        full_name: r.sender_full_name ?? undefined,
+        avatar_url: r.sender_avatar_url ?? undefined,
+      },
+      is_own_message: r.sender_id === currentUserId,
+    })) as MessageWithSender[];
+  return { messages, hasMore: rows.length >= limit };
+}
+
+/** The latest page of a conversation, oldest first (kept for existing callers). */
 export async function getMessages(
   conversationId: string,
   currentUserId: string
 ): Promise<MessageWithSender[]> {
-  console.log('🔍 getMessages called:', { conversationId, currentUserId });
-  
-  // Fetch messages without join to avoid constraint violations
-  const { data: messages, error: messagesError } = await supabase
-    .from('messages')
-    .select('*')
-    .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true });
-
-  if (messagesError) {
-    console.error('❌ Error fetching messages:', messagesError);
-    throw messagesError;
-  }
-
-  console.log('✅ Messages fetched:', messages?.length || 0, 'messages');
-
-  if (!messages || messages.length === 0) {
-    return [];
-  }
-
-  // Get unique sender IDs
-  const senderIds = [...new Set(messages.map(m => m.sender_id))];
-  
-  // Fetch sender profiles separately
-  const { data: profiles, error: profilesError } = await supabase
-    .from('profiles')
-    .select('id, username, display_name, full_name, avatar_url')
-    .in('id', senderIds);
-
-  if (profilesError) {
-    console.error('⚠️ Error fetching sender profiles:', profilesError);
-    // Continue without profiles
-  }
-
-  // Create a map of profiles
-  const profileMap = new Map(
-    (profiles || []).map(p => [p.id, p])
-  );
-
-  // Enrich messages with sender info
-  const enrichedMessages = messages.map((msg: any) => ({
-    ...msg,
-    sender: profileMap.get(msg.sender_id) || {
-      id: msg.sender_id,
-      username: 'Unknown',
-      display_name: null,
-      full_name: null,
-      avatar_url: null
-    },
-    is_own_message: msg.sender_id === currentUserId
-  })) as MessageWithSender[];
-
-  console.log('📨 First message:', enrichedMessages[0]);
-
-  return enrichedMessages;
+  return (await getMessagePage(conversationId, currentUserId)).messages;
 }
 
 export type SendMessageOptions = {
-  attachmentUrl?: string | null;
+  /** Path returned by uploadMessageAttachment (private bucket, migration 290). */
+  attachmentPath?: string | null;
   attachmentType?: 'image' | 'file' | 'voice' | null;
   attachmentName?: string | null;
+  attachmentMime?: string | null;
+  attachmentSize?: number | null;
 };
 
 /**
- * Send a message. For student-student, first message becomes a request (conversation set to PENDING).
+ * Send a message through send_message (migration 292): one database call that
+ * checks the sender may post here (participant, request rules, not a parent
+ * reading a child's thread), validates the attachment, applies the rate limit,
+ * saves the row, updates the preview and delivers it live — or does nothing.
+ * `senderId` is kept for callers; the database uses the signed-in user.
  */
 export async function sendMessage(
   conversationId: string,
-  senderId: string,
+  _senderId: string,
   content: string,
   options?: SendMessageOptions
 ): Promise<Message> {
-  const canSend = await canSendMessageInConversation(conversationId, senderId);
-  if (!canSend.allowed) {
-    throw new Error(canSend.reason ?? 'You cannot send a message in this conversation.');
-  }
-
   const text = content.trim();
-  const hasAttachment = options?.attachmentUrl?.trim();
-  if (!text && !hasAttachment) {
+  const path = options?.attachmentPath?.trim() || null;
+  if (!text && !path) {
     throw new Error('Message must have text or an attachment.');
   }
 
-  const { data, error } = await supabase
-    .from('messages')
-    .insert({
-      conversation_id: conversationId,
-      sender_id: senderId,
-      content: text || null,
-      attachment_url: options?.attachmentUrl ?? null,
-      attachment_type: options?.attachmentType ?? null,
-      attachment_name: options?.attachmentName ?? null,
-    })
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc('send_message', {
+    p_conversation_id: conversationId,
+    p_content: text || null,
+    p_attachment_path: path,
+    p_attachment_type: path ? options?.attachmentType ?? null : null,
+    p_attachment_name: path ? options?.attachmentName ?? null : null,
+  });
 
-  if (error) {
+  if (error || !data) {
     console.error('Error sending message:', error);
-    throw error;
+    throw new Error(error?.message || 'That did not send. Try again.');
   }
 
-  const preview = (text || (hasAttachment ? (options?.attachmentType === 'voice' ? '🎤 Voice note' : '📎 Attachment') : '')).substring(0, 100);
-  const now = new Date().toISOString();
-
-  const { count } = await supabase
-    .from('messages')
-    .select('*', { count: 'exact', head: true })
-    .eq('conversation_id', conversationId);
-  const messageCount = count ?? 0;
-
-  const conv = await getConversationWithStatus(conversationId);
-  const isStudentStudent =
-    conv &&
-    (conv.participant_1_role ?? '').toLowerCase() === 'student' &&
-    (conv.participant_2_role ?? '').toLowerCase() === 'student';
-
-  const updates: Record<string, unknown> = {
-    last_message_at: now,
-    last_message_preview: preview,
-  };
-  if (messageCount === 1 && isStudentStudent && conv && (conv.status ?? null) === null) {
-    updates.status = 'PENDING';
-    updates.initiated_by_id = senderId;
-  }
-
-  await supabase
-    .from('conversations')
-    .update(updates)
-    .eq('id', conversationId);
-
-  return data as Message;
+  const row = (Array.isArray(data) ? data[0] : data) as Message;
+  emitLocalSent(row);
+  return row;
 }
 
 /**
- * Mark messages in a conversation as read
+ * Record that the signed-in user has read this conversation up to now
+ * (mark_conversation_read, migration 293). `currentUserId` is kept for callers.
  */
 export async function markMessagesAsRead(
   conversationId: string,
-  currentUserId: string
+  _currentUserId: string
 ): Promise<void> {
-  const { error } = await supabase
-    .from('messages')
-    .update({ is_read: true })
-    .eq('conversation_id', conversationId)
-    .neq('sender_id', currentUserId)
-    .eq('is_read', false);
-
+  const { error } = await supabase.rpc('mark_conversation_read', { p_conversation_id: conversationId });
   if (error) {
     console.error('Error marking messages as read:', error);
-    // Don't throw, this is not critical
+    // Not critical.
   }
+  notifyConversationRead(conversationId);
 }
 
 /**
@@ -463,22 +407,45 @@ export async function markMessagesAsRead(
 export function subscribeToMessages(
   conversationId: string,
   callback: (message: Message) => void
-) {
-  return supabase
-    .channel(`messages:${conversationId}`)
-    .on(
-      'postgres_changes',
-      {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'messages',
-        filter: `conversation_id=eq.${conversationId}`
-      },
-      (payload) => {
-        callback(payload.new as Message);
-      }
-    )
-    .subscribe();
+): { unsubscribe: () => void } {
+  // Messages from the other side arrive on the viewer's own private channel
+  // (lib/messaging/live, migration 291), filtered to this conversation. The
+  // viewer's own sends in this tab are echoed locally by sendMessage, so a
+  // screen that relies on this subscription still shows what it just sent.
+  let stopLive: (() => void) | null = null;
+  let cancelled = false;
+  const stopLocal = onLocalSent(conversationId, callback);
+  void supabase.auth.getSession().then(({ data }) => {
+    const uid = data.session?.user?.id;
+    if (cancelled || !uid) return;
+    stopLive = onLiveMessage(uid, (e) => {
+      if (e.message.conversation_id === conversationId) callback(e.message);
+    });
+  });
+  return {
+    unsubscribe: () => {
+      cancelled = true;
+      stopLocal();
+      stopLive?.();
+    },
+  };
+}
+
+type SentListener = { conversationId: string; cb: (message: Message) => void };
+const sentListeners = new Set<SentListener>();
+
+function onLocalSent(conversationId: string, cb: (message: Message) => void): () => void {
+  const entry = { conversationId, cb };
+  sentListeners.add(entry);
+  return () => {
+    sentListeners.delete(entry);
+  };
+}
+
+function emitLocalSent(message: Message) {
+  sentListeners.forEach((l) => {
+    if (l.conversationId === message.conversation_id) l.cb(message);
+  });
 }
 
 // ==================== UTILITIES ====================

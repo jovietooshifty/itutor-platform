@@ -26,6 +26,8 @@ import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import StudentV2Shell from '@/components/student/v2/StudentV2Shell';
 import { StudentClassDetailV2, StudentClassJoinBar } from '@/components/student/v2/StudentClassDetailV2';
 import { StudentJoinSheet } from '@/components/student/v2/StudentJoinSheet';
+import { useCouponCode, usePriceQuote } from '@/lib/promotions/couponLink';
+import { CouponPriceNote } from '@/components/promotions/CouponPriceNote';
 
 export default function ExploreClassDetailPage() {
   const { groupId } = useParams<{ groupId: string }>();
@@ -39,6 +41,17 @@ export default function ExploreClassDetailPage() {
   // guessing — a button that flickers from "Secure your spot" to "Ask parent"
   // is worse than one that arrives a beat late.
   const [parentGate, setParentGate] = useState<ParentGate | null>(null);
+  // A coupon link (?coupon=CODE). Remembered per class so it survives sign-in.
+  const [couponCode, clearCoupon] = useCouponCode(groupId);
+  // Shown on the class page itself, signed in or not, before the join sheet.
+  const couponQuote = usePriceQuote(groupId, { coupon: couponCode, enabled: Boolean(couponCode) });
+
+  // A parent opening a coupon link belongs on the parent's class page, which
+  // enrols a child and carries the coupon to checkout.
+  useEffect(() => {
+    if (profileLoading || profile?.role !== 'parent' || !groupId || !couponCode) return;
+    router.replace(`/parent/classes/${groupId}?coupon=${encodeURIComponent(couponCode)}`);
+  }, [profileLoading, profile?.role, groupId, couponCode, router]);
 
   // Wait for the profile before fetching: the linked-parent lookup below needs
   // profile.id, and firing while it is still null used to silently skip it.
@@ -95,7 +108,9 @@ export default function ExploreClassDetailPage() {
   // links), everyone else opens the join flow.
   const startJoin = () => {
     if (!profile?.id) {
-      router.push(`/login?redirect=${encodeURIComponent(`/student/explore/${groupId}`)}`);
+      // The coupon rides along in the redirect (and is remembered locally).
+      const back = `/student/explore/${groupId}${couponCode ? `?coupon=${encodeURIComponent(couponCode)}` : ''}`;
+      router.push(`/login?redirect=${encodeURIComponent(back)}`);
       return;
     }
     setStep('join');
@@ -149,14 +164,26 @@ export default function ExploreClassDetailPage() {
         title={group.name}
         bottomBar={<StudentClassJoinBar group={group} parentGate={parentGate} onJoin={startJoin} />}
       >
+        {couponCode && couponQuote ? (
+          <div className="mb-ds-4 flex flex-col gap-ds-2">
+            <CouponPriceNote quote={couponQuote} />
+          </div>
+        ) : null}
         <StudentClassDetailV2 group={group} parentGate={parentGate} onJoin={startJoin} />
         <StudentJoinSheet
           group={group}
           step={step}
           onClose={() => setStep('detail')}
-          onSuccess={(s) => { setStep(s); void fetchGroup(); }}
+          onSuccess={(s) => {
+            setStep(s);
+            // A used coupon is not offered again on this device.
+            if (s === 'joined') clearCoupon();
+            void fetchGroup();
+          }}
           profile={profile}
           parentGate={parentGate}
+          couponCode={couponCode}
+          onCouponRejected={clearCoupon}
         />
       </StudentV2Shell>
     );
@@ -164,22 +191,18 @@ export default function ExploreClassDetailPage() {
 
   return (
     <>
+      {couponCode && couponQuote ? (
+        <div className="mx-auto max-w-3xl px-4 pt-4">
+          <CouponPriceNote quote={couponQuote} />
+        </div>
+      ) : null}
       <Detail
         group={group}
         parentGate={parentGate}
-        onJoin={() => {
-          // The page itself is public so a QR code or shared link opens for
-          // anyone. Joining is where an account becomes necessary — send them
-          // to sign in with `next` set, so they land back on this class and can
-          // finish joining instead of being dumped on a dashboard.
-          // `redirect` (not `next`) — that is the param the login page reads
-          // when deciding where to send someone after sign-in.
-          if (!profile?.id) {
-            router.push(`/login?redirect=${encodeURIComponent(`/student/explore/${groupId}`)}`);
-            return;
-          }
-          setStep('join');
-        }}
+        // The page itself is public so a QR code or shared link opens for
+        // anyone. Joining is where an account becomes necessary: startJoin
+        // sends them to sign in (carrying the coupon) and back to this class.
+        onJoin={startJoin}
       />
       {step !== 'detail' && (
         <Modal onClose={() => setStep('detail')}>
@@ -189,10 +212,17 @@ export default function ExploreClassDetailPage() {
               onBack={() => setStep('detail')}
               // Re-read membership so dismissing the modal leaves the CTA showing
               // "Open class" / "Request pending" rather than the stale join label.
-              onSuccess={(s) => { setStep(s); void fetchGroup(); }}
+              onSuccess={(s) => {
+                setStep(s);
+                // A used coupon is not offered again on this device.
+                if (s === 'joined') clearCoupon();
+                void fetchGroup();
+              }}
               profile={profile}
               hasLinkedParent={hasLinkedParent}
               parentGate={parentGate}
+              couponCode={couponCode}
+              onCouponRejected={clearCoupon}
             />
           )}
           {step === 'joined' && <JoinedScreen group={group} kind="enrolled" />}

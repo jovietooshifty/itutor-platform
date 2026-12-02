@@ -70,9 +70,11 @@ function BusinessV2() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const raw = searchParams.get('tab') ?? 'overview';
-  const only: Tab | null = raw === 'promotions' || raw === 'venues' ? raw : null;
+  // Promotions moved to their own new-UI section, Coupons & promotions.
+  const only: Tab | null = raw === 'venues' ? raw : null;
   useEffect(() => {
     if (raw === 'class-match-week') router.replace('/tutor/classes?tab=class-match-week');
+    else if (raw === 'promotions') router.replace('/tutor/coupons');
     else if (!only) router.replace(V2_FORWARD[raw as Tab] ?? '/tutor/profile');
   }, [raw, only, router]);
   if (!only) return <TutorV2Shell title="My Business">{null}</TutorV2Shell>;
@@ -169,7 +171,9 @@ function MyBusinessContent({ only }: { only?: Tab } = {}) {
           .select('*')
           .in('group_id', classIds)
           .eq('active', true)
-          .is('user_id', null);
+          .is('user_id', null)
+          // Coupons (migration 300) are not class promotions.
+          .in('kind', ['early-bird', 'time-limited', 'open-ended']);
         (promoData ?? []).forEach((p: any) => {
           if (!promotionsByGroup[p.group_id]) promotionsByGroup[p.group_id] = p;
         });

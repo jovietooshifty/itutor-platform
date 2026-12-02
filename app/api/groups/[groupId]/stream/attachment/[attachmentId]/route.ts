@@ -5,7 +5,10 @@ import { extractStoragePath } from '@/lib/utils/signedAttachmentUrl';
 
 type Params = { params: Promise<{ groupId: string; attachmentId: string }> };
 
-const ATTACHMENTS_BUCKET = 'message-attachments';
+// Stream files written before migration 290 live in the (now private) chat
+// bucket; newer ones in their own private bucket. The stored file_url names the
+// bucket, so pick by that.
+const BUCKETS = ['group-stream-attachments', 'message-attachments'] as const;
 
 export const dynamic = 'force-dynamic';
 
@@ -60,10 +63,12 @@ export async function GET(req: NextRequest, { params }: Params) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    const path = extractStoragePath(ATTACHMENTS_BUCKET, (attachment as any).file_url);
+    const fileUrl = (attachment as any).file_url as string | null;
+    const bucket = BUCKETS.find((b) => fileUrl?.includes(`/object/public/${b}/`)) ?? 'message-attachments';
+    const path = extractStoragePath(bucket, fileUrl);
     if (!path) return NextResponse.json({ error: 'File unavailable' }, { status: 404 });
 
-    const { data: blob, error: dlError } = await service.storage.from(ATTACHMENTS_BUCKET).download(path);
+    const { data: blob, error: dlError } = await service.storage.from(bucket).download(path);
     if (dlError || !blob) {
       console.error('[stream attachment proxy] download failed', dlError);
       return NextResponse.json({ error: 'File unavailable' }, { status: 404 });

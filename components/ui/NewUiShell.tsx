@@ -55,6 +55,8 @@ export interface NewUiShellProps {
   /** Passed to AppHeader's `extra` slot, before the icon buttons. */
   headerExtra?: ReactNode;
   unread?: boolean;
+  /** Red dot on the inbox button (unread messages). */
+  chatUnread?: boolean;
   initials?: string;
   /** Drop the header too, for full-bleed flows. */
   header?: boolean;
@@ -90,6 +92,7 @@ export function NewUiShell({
   logo,
   headerExtra,
   unread,
+  chatUnread,
   initials,
   header = true,
   width = 'reading',
@@ -141,6 +144,7 @@ export function NewUiShell({
             titleVisible={scrolled}
             extra={headerExtra}
             unread={unread}
+            chatUnread={chatUnread}
             initials={initials}
             className="ds-glass sticky top-0 z-10"
           />

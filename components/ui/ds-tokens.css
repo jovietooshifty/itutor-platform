@@ -242,3 +242,58 @@
     animation: none;
   }
 }
+
+/* ── Explore class card (owner spec, 1 Dec 2026) ─────────────────────────
+   Entrance lives on the WRAPPER (.ds-class-card-wrap, with ds-rise), so a
+   held animation transform never blocks the card's own hover / press.
+   Only transform and box-shadow animate. */
+.ds-class-card {
+  box-shadow:
+    0 0 0 0.5px rgb(15 36 24 / 0.1),
+    0 1px 2px rgb(15 36 24 / 0.05),
+    0 6px 16px -6px rgb(15 36 24 / 0.08);
+  transition:
+    transform 200ms var(--ds-ease-out),
+    box-shadow 200ms var(--ds-ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+.ds-class-card:active {
+  transform: scale(0.985);
+  transition-duration: 100ms;
+}
+.ds-class-card:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #f2f4ef, 0 0 0 4px #1f9d55;
+}
+.ds-class-card-bg {
+  transition: transform 250ms var(--ds-ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ds-class-card:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      0 0 0 0.5px rgb(15 36 24 / 0.12),
+      0 2px 4px rgb(15 36 24 / 0.06),
+      0 14px 28px -10px rgb(15 36 24 / 0.2);
+  }
+  .ds-class-card:hover .ds-class-card-bg {
+    transform: scale(1.03);
+  }
+}
+@keyframes ds-fade {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-class-card,
+  .ds-class-card-bg {
+    transition: none;
+  }
+  .ds-class-card:hover,
+  .ds-class-card:active,
+  .ds-class-card:hover .ds-class-card-bg {
+    transform: none !important;
+  }
+  .ds-class-card-wrap.ds-rise {
+    animation: ds-fade 300ms ease both;
+  }
+}

@@ -52,7 +52,7 @@ export async function GET() {
     const admin = getServiceClient();
     const nowIso = new Date().toISOString();
 
-    const [{ data: profile }, { data: enrolments }, { data: members }, bookingCount] =
+    const [{ data: profile }, { data: enrolments }, { data: members }, bookingCount, referralCount] =
       await Promise.all([
         admin.from('profiles').select('subjects_of_study').eq('id', user.id).maybeSingle(),
         admin
@@ -69,6 +69,12 @@ export async function GET() {
           .from('bookings')
           .select('id', { count: 'exact', head: true })
           .eq('student_id', user.id),
+        // "Invite a friend" (owner, 1 Dec 2026): done once anyone has signed
+        // up with this student's referral code, whatever became of it after.
+        admin
+          .from('referrals')
+          .select('id', { count: 'exact', head: true })
+          .eq('referrer_id', user.id),
       ]);
 
     const groupIds = Array.from(
@@ -199,6 +205,18 @@ export async function GET() {
       }
     }
 
+    // Shared the invite link at least once (mig 303). Its own query, so an
+    // unapplied migration only costs this tick, not the whole page.
+    let sharedInvite = false;
+    {
+      const { data: shared, error: sharedErr } = await admin
+        .from('profiles')
+        .select('invite_shared_at')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (!sharedErr) sharedInvite = !!(shared as { invite_shared_at?: string | null } | null)?.invite_shared_at;
+    }
+
     const subjects = ((profile as { subjects_of_study?: string[] | null } | null)
       ?.subjects_of_study ?? []) as string[];
 
@@ -206,8 +224,12 @@ export async function GET() {
       next,
       quests: {
         subjects: subjects.length > 0,
+        // One quest since 1 Dec 2026: a class OR a 1:1 counts.
         joinedClass: groupIds.length > 0,
         bookedTutor: (bookingCount.count ?? 0) > 0,
+        // Ticks on the first tap of a share button (owner, 1 Dec 2026), or
+        // once a friend has signed up with the code.
+        invitedFriend: sharedInvite || (referralCount.count ?? 0) > 0,
       },
       finder: isFinderEnabled(),
     });

@@ -42,11 +42,22 @@ import { releaseStaleSecureSpotHold, type ReleaseHoldOutcome } from '@/lib/payme
 import { cancelIncompleteSubscription } from '@/lib/credits/stripeCoupon';
 import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
+import { performGroupJoin } from '@/lib/server/classJoinRequests';
+import { basePriceOf, stripeDurationFor, type PromotionRow } from '@/lib/promotions/pricing';
+import {
+  COUPON_MESSAGES,
+  normaliseCouponCode,
+  redeemPromotion,
+  reserveCoupon,
+  resolvePromotion,
+  type CouponStatus,
+} from '@/lib/promotions/resolve';
+import type { CheckoutContext } from '@/lib/payments/groupEnrollmentEligibility';
 
 const SEAT_RESERVATION_MS = 30 * 60 * 1000; // 30 minutes
 
 export type CheckoutOutcome =
-  | { ok: true; status: 201; body: Record<string, unknown> }
+  | { ok: true; status: 201 | 202; body: Record<string, unknown> }
   | { ok: false; status: number; body: Record<string, unknown> };
 
 export async function createGroupSubscriptionCheckout(params: {
@@ -64,6 +75,12 @@ export async function createGroupSubscriptionCheckout(params: {
    * class can offer — so the default is history rather than a guess.
    */
   seatType?: SeatType | null;
+  /**
+   * A class coupon's code, from the share link (?coupon=). Considered only
+   * when supplied; a code that cannot be used refuses the checkout (409
+   * coupon_unavailable) rather than quietly charging full price.
+   */
+  couponCode?: string | null;
 }): Promise<CheckoutOutcome> {
   // Credits never touch a new subscription: they pay for a whole month or a
   // whole renewal only, and a subscription's first invoice must be a real
@@ -122,6 +139,29 @@ export async function createGroupSubscriptionCheckout(params: {
     loaded = await loadCheckoutContext({ admin, groupId, studentId, seatType });
   }
 
+  // The class needs the tutor's approval and this student has not asked yet.
+  // Pressing the button IS the ask: raise the join request (pending roster row,
+  // tutor's in-app notice and email) instead of refusing. Nothing is charged —
+  // once the tutor approves, the same button runs this checkout again and the
+  // approval check passes. The parent route shares this function, so a parent
+  // enrolling a child gets the same request, on the child's behalf.
+  if (!loaded.ok && loaded.body.reason === 'join_request_required') {
+    const joined = await performGroupJoin(admin, {
+      groupId,
+      studentId,
+      ...(payerId !== studentId ? { onBehalfOf: payerId, seatSource: 'parent_enrol' as const } : {}),
+    });
+    if (!joined.ok) {
+      console.error('[subscribe] could not raise join request:', joined.reason);
+      return { ok: false as const, status: 400, body: { error: 'Could not send your request. Please try again.' } };
+    }
+    return { ok: true as const, status: 202, body: {
+      join_requested: true,
+      status: joined.status,
+      already_pending: joined.alreadyMember,
+    } };
+  }
+
   if (!loaded.ok) return loaded;
   const { ctx } = loaded;
   const { group, requestedSeat } = ctx;
@@ -140,115 +180,128 @@ export async function createGroupSubscriptionCheckout(params: {
     return capacity;
   }
 
-  // Step 9: Check for active promotions
+  // Step 9: Which discount applies — lib/promotions/resolve, the same resolver
+  // the class page's price quote uses, so the family is charged what they were
+  // shown. The cheapest applicable discount wins; a code coupon is considered
+  // only when its code was supplied.
+  const basePrice = basePriceOf(group);
   let promotionData: {
     promotionId: string | null;
+    promotionKind: string | null;
     originalPrice: number;
     discountPercent: number | null;
     discountedPrice: number;
+    /** NULL = every payment. */
+    durationMonths: number | null;
     promotionAppliedAt: string | null;
     promotionDurationDaysSnapshot: number | null;
     promotionExpiresAt: string | null;
   } = {
     promotionId: null,
-    originalPrice: group.price_monthly,
+    promotionKind: null,
+    originalPrice: basePrice,
     discountPercent: null,
-    discountedPrice: group.price_monthly,
+    discountedPrice: basePrice,
+    durationMonths: null,
     promotionAppliedAt: null,
     promotionDurationDaysSnapshot: null,
     promotionExpiresAt: null,
   };
 
-  let promotions: any[] | null = null;
   // A student coming back to finish a held seat ("Complete payment") is quoted
   // the same promotion a first-time checkout would get. A SECURED row converting
   // to monthly is not: that place was bought under secure-spot terms.
+  const couponCode = normaliseCouponCode(params.couponCode);
+  let appliedPromotionRow: PromotionRow | null = null;
   if (!continuingFromSecured) {
-    // This runs on the ADMIN client, so RLS does not scope it — the filter has
-    // to be explicit here. A personal coupon (migration 231) belongs to one
-    // buyer; without `user_id`, one coupon row would discount this class for
-    // everyone who checks out. `user_id IS NULL` is a group-wide promotion,
-    // which is every row created before 231.
-    const nowIso = new Date().toISOString();
-    const { data: promoRows } = await admin
-      .from('group_promotions')
-      .select('id, kind, discount, student_cap, duration_days, user_id, expires_at, price_duration_months, created_at')
-      .eq('group_id', groupId)
-      .eq('active', true)
-      .or(`user_id.is.null,user_id.eq.${studentId}`)
-      .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
-      .is('redeemed_at', null)
-      .order('created_at', { ascending: false })
-      .limit(5);
-    // Precedence is explicit, not newest-first (docs 03: identical created_at
-    // values tie nondeterministically, and a campaign coupon must not lose to
-    // a standing class promotion): the buyer's personal coupon outranks
-    // group-wide offers, then higher discount wins, then id as a stable tie-break.
-    promotions = (promoRows ?? []).slice().sort((a: any, b: any) => {
-      const aPersonal = a.user_id != null ? 0 : 1;
-      const bPersonal = b.user_id != null ? 0 : 1;
-      if (aPersonal !== bPersonal) return aPersonal - bPersonal;
-      if ((b.discount ?? 0) !== (a.discount ?? 0)) return (b.discount ?? 0) - (a.discount ?? 0);
-      return String(a.id).localeCompare(String(b.id));
+    const resolution = await resolvePromotion({
+      admin,
+      groupId,
+      studentId,
+      basePrice,
+      couponCode,
+      excludeEnrollmentId: enrollmentId,
+      now,
     });
 
-    if (promotions && promotions.length > 0) {
-      // Find first applicable promotion, in precedence order (sorted above).
-      for (const promo of promotions) {
-        let applicable = true;
+    // A supplied coupon that cannot be used is refused out loud rather than
+    // silently charging full price the family was not expecting. The page
+    // clears the code, and pressing again checks out without it.
+    if (resolution.coupon && !['applied', 'not_better'].includes(resolution.coupon.status)) {
+      const status = resolution.coupon.status as Exclude<CouponStatus, 'applied'>;
+      return { ok: false as const, status: 409, body: {
+        error: `${COUPON_MESSAGES[status]} Press again to continue at the normal price.`,
+        reason: 'coupon_unavailable',
+        coupon_status: status,
+      } };
+    }
 
-        if (promo.kind === 'early-bird' && promo.student_cap) {
-          // Count how many subscribers have used this promotion. A held seat
-          // being retried is excluded, or it would count against its own place.
-          let usedQuery = admin
-            .from('group_enrollments')
-            .select('id', { count: 'exact', head: true })
-            .eq('group_id', groupId)
-            .eq('promotion_id', promo.id)
-            .neq('status', 'ACTIVATION_FAILED');
-          if (enrollmentId) usedQuery = usedQuery.neq('id', enrollmentId);
-          const { count: usedCount } = await usedQuery;
-
-          if ((usedCount ?? 0) >= promo.student_cap) {
-            applicable = false;
-          }
-        }
-
-        // The window the class page advertises (created_at + duration_days).
-        // Without this an expired offer kept discounting checkouts.
-        if (promo.kind === 'time-limited' && promo.duration_days && promo.created_at) {
-          const windowEnd = new Date(promo.created_at);
-          windowEnd.setDate(windowEnd.getDate() + promo.duration_days);
-          if (windowEnd <= now) applicable = false;
-        }
-
-        if (applicable) {
-          const discountedPrice = Math.round(group.price_monthly * (1 - promo.discount / 100) * 100) / 100;
-          const appliedAt = now.toISOString();
-          let promoExpiresAt: string | null = null;
-
-          if (promo.duration_days) {
-            const expiryDate = new Date(now);
-            expiryDate.setDate(expiryDate.getDate() + promo.duration_days);
-            promoExpiresAt = expiryDate.toISOString();
-          }
-
-          promotionData = {
-            promotionId: promo.id,
-            originalPrice: group.price_monthly,
-            discountPercent: promo.discount,
-            discountedPrice,
-            promotionAppliedAt: appliedAt,
-            promotionDurationDaysSnapshot: promo.duration_days ?? null,
-            promotionExpiresAt: promoExpiresAt,
-          };
-          break;
+    const best = resolution.best;
+    if (best) {
+      // A code coupon holds one of its uses for as long as the seat is held,
+      // so two families cannot both take the last one. The use is counted when
+      // the payment succeeds (redeem_group_promotion).
+      if (best.promo.kind === 'coupon') {
+        const refused = await reserveCoupon(
+          admin,
+          best.promo.id,
+          studentId,
+          new Date(now.getTime() + SEAT_RESERVATION_MS).toISOString()
+        );
+        if (refused) {
+          const status = refused === 'applied' ? 'not_found' : refused;
+          return { ok: false as const, status: 409, body: {
+            error: `${COUPON_MESSAGES[status as Exclude<CouponStatus, 'applied'>]} Press again to continue at the normal price.`,
+            reason: 'coupon_unavailable',
+            coupon_status: status,
+          } };
         }
       }
+
+      let promoExpiresAt: string | null = null;
+      if (best.promo.duration_days) {
+        const expiryDate = new Date(now);
+        expiryDate.setDate(expiryDate.getDate() + best.promo.duration_days);
+        promoExpiresAt = expiryDate.toISOString();
+      }
+      appliedPromotionRow = best.promo;
+      promotionData = {
+        promotionId: best.promo.id,
+        promotionKind: String(best.promo.kind),
+        originalPrice: basePrice,
+        discountPercent: best.discountPercent,
+        discountedPrice: best.price,
+        durationMonths: best.durationMonths,
+        promotionAppliedAt: now.toISOString(),
+        promotionDurationDaysSnapshot: best.promo.duration_days ?? null,
+        promotionExpiresAt: promoExpiresAt,
+      };
     }
   }
+  // The applied row, for the early-bird auto-deactivation after Step 10.
+  const promotions: PromotionRow[] = appliedPromotionRow ? [appliedPromotionRow] : [];
 
   const finalPrice = promotionData.discountedPrice;
+
+  // A free scholarship never reaches Stripe: the processing-fee gross-up turns
+  // a TT$0 base into a TT$2.12 charge. The place is written directly instead.
+  // Only "every payment" can be free — a free first month followed by paid
+  // months would need a card the family never entered (refused at creation;
+  // refused here too in case a row was written some other way).
+  if (finalPrice <= 0) {
+    if (promotionData.durationMonths !== null || !promotionData.promotionId) {
+      return { ok: false as const, status: 409, body: {
+        error: 'This price cannot be checked out online. Please ask the tutor to check the scholarship.',
+        reason: 'free_price_with_duration',
+      } };
+    }
+    return enrolFree({
+      admin, ctx, groupId, studentId, payerId,
+      promotionId: promotionData.promotionId,
+      originalPrice: basePrice,
+      now,
+    });
+  }
   const pendingExpiresAt = new Date(now.getTime() + SEAT_RESERVATION_MS).toISOString();
 
   // Step 10: Create or reuse group_enrollments row
@@ -475,7 +528,11 @@ export async function createGroupSubscriptionCheckout(params: {
     // one Stripe billed full price while checkout quoted and recorded the
     // discount. Sized against the Price's real unit_amount (a cached Price may
     // predate a fee-schedule change) so the invoice lands on amountCents
-    // exactly. 'forever': a promotion price holds for the subscription's life.
+    // exactly. How many invoices it covers is the teacher's choice
+    // (price_duration_months): 'once' = first payment only, 'repeating' = the
+    // first N months, 'forever' = every payment. After a once/repeating
+    // coupon runs out Stripe bills the Price's full amount; the renewal
+    // webhook recognises that total from full_total_cents below.
     const price = await stripe.prices.retrieve(priceId);
     const unitCents = price.unit_amount ?? 0;
     // What every renewal will cost: the Price less any promotion. Stored on
@@ -490,7 +547,7 @@ export async function createGroupSubscriptionCheckout(params: {
           {
             amount_off: amountOff,
             currency: 'ttd',
-            duration: 'forever',
+            ...stripeDurationFor(promotionData.durationMonths),
             max_redemptions: 1,
             name: `${promotionData.discountPercent}% off`,
             metadata: {
@@ -542,6 +599,13 @@ export async function createGroupSubscriptionCheckout(params: {
           payment_id: paymentRow.id,
           base_amount_ttd: String(finalPrice),
           recurring_total_cents: String(recurringCents),
+          // What a renewal costs once a limited discount has run out — the
+          // undiscounted Price — and the base the tutor is paid from then.
+          full_total_cents: String(unitCents),
+          full_base_amount_ttd: String(promotionData.originalPrice),
+          ...(promotionData.promotionId
+            ? { discount_months: promotionData.durationMonths === null ? 'every' : String(promotionData.durationMonths) }
+            : {}),
         },
       },
       { idempotencyKey: `subscribe-${paymentRow.id}` }
@@ -640,6 +704,152 @@ export async function createGroupSubscriptionCheckout(params: {
       amount: finalPrice,
       processing_fee: subFee,
       total: grossFinalPrice,
+      currency: 'TTD',
+    },
+  };
+}
+
+/**
+ * A scholarship priced at TT$0 for every payment: the place is written as
+ * ACTIVE straight away, with no Stripe objects and no payment row.
+ *
+ *   payment_status 'FREE', billing_provider 'scholarship' (migration 301)
+ *   next_payment_due_at NULL, so the process-subscriptions cron never
+ *   reminds, graces or suspends it; current_period_end NULL, so it does not
+ *   lapse. Cancelling sets an end date (cancel route), and the cron's task 1
+ *   then finishes it.
+ *
+ * Capacity was already checked by the caller (Step 8).
+ */
+async function enrolFree(p: {
+  admin: SupabaseClient;
+  ctx: CheckoutContext;
+  groupId: string;
+  studentId: string;
+  payerId: string;
+  promotionId: string;
+  originalPrice: number;
+  now: Date;
+}): Promise<CheckoutOutcome> {
+  const { admin, ctx, groupId, studentId, payerId, promotionId, originalPrice, now } = p;
+  const nowIso = now.toISOString();
+  const state: Record<string, unknown> = {
+    status: 'ACTIVE',
+    payment_status: 'FREE',
+    billing_provider: 'scholarship',
+    plan_price_ttd: 0,
+    original_price_ttd: originalPrice,
+    discount_percent: 100,
+    discounted_price_ttd: 0,
+    promotion_id: promotionId,
+    promotion_applied_at: nowIso,
+    promotion_duration_days_snapshot: null,
+    promotion_expires_at: null,
+    current_period_start: nowIso,
+    current_period_end: null,
+    next_payment_due_at: null,
+    grace_period_ends_at: null,
+    expires_at: null,
+    pending_payment_expires_at: null,
+    cancel_at_period_end: false,
+    reminder_count: 0,
+    last_reminder_sent_at: null,
+    payer_id: payerId === studentId ? null : payerId,
+  };
+
+  let enrollmentId: string | null = ctx.enrollmentId;
+  let writeErr: any = null;
+
+  if (ctx.isReusingEnrollment && enrollmentId) {
+    // An unfinished card checkout for this class is superseded: cancel its
+    // Stripe subscription so a stale tab cannot pay it, and expire its row.
+    const { data: oldPayment } = await admin
+      .from('subscription_payments')
+      .select('id, stripe_subscription_id')
+      .eq('enrollment_id', enrollmentId)
+      .eq('status', 'PENDING')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (oldPayment) {
+      if (oldPayment.stripe_subscription_id && process.env.STRIPE_SECRET_KEY) {
+        await cancelIncompleteSubscription(getStripeClient(), oldPayment.stripe_subscription_id);
+      }
+      await expireSubscriptionPayment(admin as any, oldPayment.id);
+    }
+    const { error } = await admin
+      .from('group_enrollments')
+      .update({ ...state, stripe_subscription_id: null })
+      .eq('id', enrollmentId);
+    writeErr = error;
+  } else {
+    const base = {
+      group_id: groupId,
+      student_id: studentId,
+      enrollment_type: 'SUBSCRIPTION',
+      ...state,
+    };
+    let res = await admin
+      .from('group_enrollments')
+      .insert({ ...base, seat_type: ctx.requestedSeat })
+      .select('id')
+      .single();
+    // Same tolerance as Step 10 for a database without migration 242.
+    if (res.error && ctx.requestedSeat !== 'physical' && /seat_type/i.test(res.error.message ?? '')) {
+      res = await admin.from('group_enrollments').insert(base).select('id').single();
+    }
+    writeErr = res.error;
+    if (!res.error) enrollmentId = (res.data as { id: string }).id;
+  }
+
+  if (writeErr || !enrollmentId) {
+    if (String(writeErr?.code) === '23505') {
+      return { ok: false as const, status: 409, body: {
+        error: 'You already have a place or a checkout in progress for this class. Refresh the page to see it.',
+        reason: 'already_enrolled',
+      } };
+    }
+    // 23514: billing_provider 'scholarship' needs migration 301.
+    console.error('[subscribe] free scholarship enrolment failed (is migration 301 applied?):', writeErr);
+    return { ok: false as const, status: 503, body: {
+      error: 'Free places are not available yet. Please ask the tutor.',
+      reason: 'free_enrolment_unavailable',
+    } };
+  }
+
+  await admin
+    .from('group_members')
+    .upsert(
+      { group_id: groupId, user_id: studentId, status: 'approved' },
+      { onConflict: 'group_id,user_id', ignoreDuplicates: false }
+    );
+
+  await redeemPromotion(admin, { promotionId, studentId });
+
+  const tutorId = ctx.group?.tutor_id as string | undefined;
+  if (tutorId) {
+    const { error: ne } = await admin.from('notifications').insert({
+      user_id: tutorId,
+      type: 'new_class_member',
+      title: 'A student joined on a scholarship',
+      message: `A student joined "${ctx.group?.name ?? 'your class'}" on the free scholarship you gave them.`,
+      link: `/tutor/classes/${groupId}`,
+      group_id: groupId,
+      metadata: { enrollment_id: enrollmentId, student_id: studentId, promotion_id: promotionId },
+    });
+    if (ne) console.warn('[subscribe] tutor notice for free scholarship failed:', ne);
+  }
+
+  return {
+    ok: true as const,
+    status: 201 as const,
+    body: {
+      free: true,
+      enrolled: true,
+      enrollment_id: enrollmentId,
+      amount: 0,
+      processing_fee: 0,
+      total: 0,
       currency: 'TTD',
     },
   };

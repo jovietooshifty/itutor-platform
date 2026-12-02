@@ -5,30 +5,52 @@
  * their children (decision 19 / decision 24: separate from the child's thread,
  * which the parent reads read-only on the child page).
  *
- * PROVISIONAL VISUALS: there is no Figma frame for Messages. Built from system
- * parts (DetailScreen's back link, NavRow, Button) so it reads as the same app.
+ * DESIGN: Figma Student UI → "iTutor Messages" P13-1 (parent messages panel:
+ * teacher rows with the TEACHER label, last message, time, unread square, and
+ * the "these are your own chats" note) and P13-2 (parent and teacher thread).
+ * Built from components/messaging/kit, the parts the student and tutor screens
+ * use. Offer and class cards a teacher sends open the parent's checkout.
  *
  * NAVIGATION. Messages lives under Account, so the list's back link goes to
- * Settings. On a phone a thread replaces the list, and its back link returns to
- * the list (QA 10 Nov: the thread had no way back). From lg up the list and the
- * thread sit side by side and only the Settings link is needed.
+ * Settings. On a phone a thread replaces the list, with a back arrow to it.
+ * From lg up the list and the thread sit side by side.
  *
- * WHO A PARENT CAN MESSAGE. Only tutors who teach one of their children
- * (/api/parent/tutors — "a parent cannot open a thread with an arbitrary
- * tutor"). Row-level security on `conversations` would let any account open a
- * conversation with anyone; the relationship rule is the product's, enforced
- * here and on the tutor profile, which no longer offers "Message" to a tutor
- * with no relationship. A deep link (?tutor=) to such a tutor says why rather
- * than leaving "Pick a tutor" on screen.
+ * WHO A PARENT CAN MESSAGE. Any tutor (owner, 30 Nov 2026). The list is the
+ * tutors who teach one of their children, then every other tutor they already
+ * have a conversation with (/api/parent/tutors `tutors` + `contacts`), ordered
+ * by the newest message. A deep link (?tutor=) opens that tutor's thread.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { ChatCircle, LockSimple } from '@phosphor-icons/react';
 import { useProfile } from '@/lib/hooks/useProfile';
-import { getMessages, getOrCreateConversation, sendMessage } from '@/lib/services/notificationService';
-import { Button, NavRow } from '@/components/ui';
+import {
+  getConversations,
+  getMessagePage,
+  getOrCreateConversation,
+  markMessagesAsRead,
+  sendMessage,
+  subscribeToMessages,
+} from '@/lib/services/notificationService';
+import type { ConversationWithParticipant, Message } from '@/lib/types/notifications';
+import { Button } from '@/components/ui';
 import { DsIcon } from '@/components/ui/icons';
-import { cn } from '@/lib/utils';
+import MessageThread from '@/components/messaging/MessageThread';
+import { useChatSafety } from '@/components/messaging/Safety';
+import {
+  Composer,
+  InboxList,
+  InboxRow,
+  StateNote,
+  ThreadTop,
+  inboxTime,
+  type Outgoing,
+} from '@/components/messaging/kit';
+import { offerPreview } from '@/lib/messaging/offerLink';
+import { onLiveMessage } from '@/lib/messaging/live';
+import { compressImage } from '@/lib/messaging/media';
+import { uploadMessageAttachment } from '@/lib/utils/messageAttachments';
 import ParentV2Shell from './ParentV2Shell';
 import { parentInitials } from './initials';
 import { EmptyCard } from './DetailScreen';
@@ -42,25 +64,6 @@ type Tutor = {
   teaches: string[];
   via: string;
 };
-type Msg = { id: string; content: string; sender_id: string; created_at: string };
-
-const TZ = 'America/Port_of_Spain';
-
-function Avatar({ tutor, size = 44 }: { tutor: Tutor; size?: number }) {
-  return (
-    <span
-      style={{ width: size, height: size }}
-      className="flex shrink-0 items-center justify-center overflow-hidden rounded-ds-full bg-surface-sunken font-display text-[15px] font-extrabold text-ink"
-    >
-      {tutor.avatar ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={tutor.avatar} alt="" className="h-full w-full object-cover" />
-      ) : (
-        tutor.name.charAt(0).toUpperCase()
-      )}
-    </span>
-  );
-}
 
 function BackLink({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -82,84 +85,190 @@ export default function ParentMessagesV2() {
   const searchParams = useSearchParams();
   const { profile } = useProfile();
   const wide = useWide();
+  const me = profile?.id ?? null;
   const [tutors, setTutors] = useState<Tutor[]>([]);
+  const [inbox, setInbox] = useState<ConversationWithParticipant[]>([]);
   const [loading, setLoading] = useState(true);
   const [openTutor, setOpenTutor] = useState<Tutor | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<Msg[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [threadLoading, setThreadLoading] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
+  const [sendError, setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [unreachable, setUnreachable] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
+  const deepLinkTutor = searchParams.get('tutor');
+
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch('/api/parent/tutors', { cache: 'no-store' });
-        if (res.ok) setTutors((await res.json()).tutors ?? []);
+        const [res, conv] = await Promise.all([
+          fetch(`/api/parent/tutors${deepLinkTutor ? `?tutor=${encodeURIComponent(deepLinkTutor)}` : ''}`, { cache: 'no-store' }),
+          getConversations('').catch(() => [] as ConversationWithParticipant[]),
+        ]);
+        const j = res.ok ? await res.json() : {};
+        const connected: Tutor[] = [...(j.tutors ?? []), ...(j.contacts ?? [])];
+        const extra: Tutor[] = conv
+          .filter((c) => c.other_participant?.role === 'tutor' && !connected.some((t) => t.id === c.other_participant.id))
+          .map((c) => ({
+            id: c.other_participant.id as string,
+            name: c.other_participant.display_name || c.other_participant.full_name || 'Tutor',
+            avatar: c.other_participant.avatar_url ?? null,
+            verified: false,
+            teaches: [],
+            via: 'Your conversation',
+          }));
+        setInbox(conv);
+        setTutors([...connected, ...extra]);
       } finally {
         setLoading(false);
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- first load only
   }, []);
+
+  const convOf = useCallback((tutorId: string) => inbox.find((c) => c.other_participant?.id === tutorId), [inbox]);
+
+  // Newest conversation first; tutors never written to keep their order after.
+  const ordered = useMemo(
+    () =>
+      [...tutors].sort((a, b) =>
+        (convOf(b.id)?.last_message_at ?? '').localeCompare(convOf(a.id)?.last_message_at ?? '')
+      ),
+    [tutors, convOf]
+  );
 
   const openThread = useCallback(
     async (tutor: Tutor) => {
-      if (!profile?.id) return;
+      if (!me) return;
       setOpenTutor(tutor);
       setThreadLoading(true);
       setThreadError(null);
+      setSendError(null);
       setMessages([]);
+      setHasMore(false);
       setConversationId(null);
       try {
-        // Created on first open, not up front: a parent who never writes to a
-        // tutor should not accumulate empty conversations.
-        const convId = await getOrCreateConversation(profile.id, tutor.id);
+        // Created on first open: a parent who never writes to a tutor should
+        // not accumulate empty conversations... beyond the one they opened.
+        const convId = await getOrCreateConversation(me, tutor.id);
         setConversationId(convId);
-        setMessages((await getMessages(convId, profile.id)) as unknown as Msg[]);
+        const page = await getMessagePage(convId, me);
+        setMessages(page.messages);
+        setHasMore(page.hasMore);
+        void markMessagesAsRead(convId, me);
+        setInbox((prev) => prev.map((c) => (c.id === convId ? { ...c, unread_count: 0 } : c)));
       } catch {
         setThreadError('This conversation could not be opened. Try again.');
       } finally {
         setThreadLoading(false);
       }
     },
-    [profile?.id]
+    [me]
   );
 
-  // ?tutor=<id> opens that thread directly ("Message tutor" on a profile, or
-  // the link under a child's read-only thread).
-  const deepLinkTutor = searchParams.get('tutor');
   const deepLinked = useRef(false);
   useEffect(() => {
-    if (deepLinked.current || !deepLinkTutor || loading || !profile?.id) return;
+    if (deepLinked.current || !deepLinkTutor || loading || !me) return;
     deepLinked.current = true;
     const match = tutors.find((t) => t.id === deepLinkTutor);
     if (match) void openThread(match);
     else setUnreachable(deepLinkTutor);
-  }, [deepLinkTutor, tutors, loading, profile?.id, openThread]);
+  }, [deepLinkTutor, tutors, loading, me, openThread]);
 
-  // From lg up, open the first thread so the right pane is never blank.
   useEffect(() => {
-    if (wide && !openTutor && !deepLinkTutor && tutors.length > 0 && profile?.id) void openThread(tutors[0]);
-  }, [wide, openTutor, deepLinkTutor, tutors, profile?.id, openThread]);
+    if (wide && !openTutor && !deepLinkTutor && ordered.length > 0 && me) void openThread(ordered[0]);
+  }, [wide, openTutor, deepLinkTutor, ordered, me, openThread]);
 
+  // Live inbox: previews, times and unread squares follow new messages.
+  const openConvRef = useRef<string | null>(null);
+  openConvRef.current = conversationId;
+  useEffect(() => {
+    if (!me) return;
+    return onLiveMessage(me, (e) => {
+      if (e.audience !== 'participant') return;
+      const cid = e.message.conversation_id;
+      setInbox((prev) =>
+        prev.some((c) => c.id === cid)
+          ? prev.map((c) =>
+              c.id === cid
+                ? {
+                    ...c,
+                    last_message_at: e.conversation.last_message_at,
+                    last_message_preview: e.conversation.last_message_preview ?? c.last_message_preview,
+                    unread_count: openConvRef.current === cid ? 0 : c.unread_count + 1,
+                  }
+                : c
+            )
+          : prev
+      );
+    });
+  }, [me]);
+
+  useEffect(() => {
+    if (!conversationId || !me) return;
+    const sub = subscribeToMessages(conversationId, (m) => {
+      setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+      if (m.sender_id !== me) void markMessagesAsRead(conversationId, me);
+    });
+    return () => sub.unsubscribe();
+  }, [conversationId, me]);
+
+  const lastMessageId = messages[messages.length - 1]?.id ?? null;
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length]);
+  }, [lastMessageId]);
 
-  const send = async () => {
-    const text = draft.trim();
-    if (!text || !conversationId || !profile?.id) return;
-    setSending(true);
-    setThreadError(null);
+  const loadOlder = async () => {
+    const oldest = messages[0];
+    if (!conversationId || !me || !oldest || loadingOlder) return;
+    setLoadingOlder(true);
     try {
-      await sendMessage(conversationId, profile.id, text);
-      setMessages((await getMessages(conversationId, profile.id)) as unknown as Msg[]);
-      setDraft('');
+      const page = await getMessagePage(conversationId, me, oldest);
+      setMessages((prev) => [...page.messages.filter((m) => !prev.some((x) => x.id === m.id)), ...prev]);
+      setHasMore(page.hasMore);
+    } catch {
+      setThreadError('Older messages did not load. Try again.');
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  const deliver = async (text: string, attachment?: Outgoing): Promise<boolean> => {
+    if (!conversationId || !me || sending) return false;
+    const id = conversationId;
+    setSending(true);
+    setSendError(null);
+    try {
+      let opts: Parameters<typeof sendMessage>[3];
+      if (attachment) {
+        const blob =
+          attachment.kind === 'image' && attachment.blob instanceof File ? await compressImage(attachment.blob) : attachment.blob;
+        const up = await uploadMessageAttachment(me, blob, attachment.kind, blob instanceof File ? blob.name : undefined);
+        opts = {
+          attachmentPath: up.path,
+          attachmentType: attachment.kind,
+          attachmentName: up.name,
+          attachmentMime: up.mime,
+          attachmentSize: up.size,
+        };
+      }
+      const row = await sendMessage(id, me, text, opts);
+      setMessages((prev) => (prev.some((x) => x.id === row.id) ? prev : [...prev, row]));
+      const preview = text || (attachment?.kind === 'voice' ? '🎤 Voice note' : '📎 Attachment');
+      setInbox((prev) =>
+        prev.some((c) => c.id === id)
+          ? prev.map((c) => (c.id === id ? { ...c, last_message_at: row.created_at, last_message_preview: preview } : c))
+          : prev
+      );
+      return true;
     } catch (e) {
-      setThreadError(e instanceof Error && e.message ? e.message : 'That did not send. Try again.');
+      setSendError(e instanceof Error && e.message ? e.message : 'Failed · Tap send to retry.');
+      return false;
     } finally {
       setSending(false);
     }
@@ -169,143 +278,183 @@ export default function ParentMessagesV2() {
     setOpenTutor(null);
     setConversationId(null);
     setMessages([]);
-    // Drop ?tutor= so a refresh lands on the list, not back in the thread.
     if (deepLinkTutor) router.replace('/parent/messages');
   };
 
   const showThreadOnly = !wide && openTutor !== null;
+  const safety = useChatSafety({
+    conversationId,
+    other: {
+      id: openTutor?.id ?? null,
+      name: openTutor?.name ?? 'this teacher',
+      role: 'tutor',
+      avatar: openTutor?.avatar,
+      sub: openTutor ? (openTutor.teaches.length > 0 ? openTutor.teaches.join(', ') : openTutor.via) : null,
+      profileHref: openTutor ? `/parent/tutors/${openTutor.id}` : null,
+    },
+    whoCanSee: `Only you and ${openTutor?.name ?? 'this teacher'}. Your child doesn't see this chat. iTutor's safety team only looks if something is reported.`,
+  });
+  const first = openTutor?.name.split(' ')[0] ?? '';
 
   const list = (
-    <div className="flex min-w-0 flex-col gap-ds-2">
+    <div className="flex min-w-0 flex-col gap-ds-3">
       {unreachable ? (
         <EmptyCard
-          title="You can’t message this tutor yet"
-          body="You can message a tutor once one of your children is taught by them. Until then, your child can ask them anything from their own account."
+          title="This conversation can’t be opened"
+          body="That link does not lead to a tutor. Open the tutor’s profile and press Message there."
         />
       ) : null}
       {tutors.length === 0 ? (
-        <EmptyCard
-          title="No tutors yet"
-          body="Once one of your children is taught by a tutor, you can message them here."
+        <StateNote
+          icon={<ChatCircle size={34} weight="bold" aria-hidden />}
+          title="No messages yet"
+          body="Press Message on a teacher’s profile or a class page to ask them anything. Teachers who teach your children show up here too."
+          action={
+            <Button className="mt-ds-3" variant="primary" onClick={() => router.push('/parent/classes')}>
+              Explore classes
+            </Button>
+          }
         />
       ) : (
-        tutors.map((t) => (
-          <NavRow
-            key={t.id}
-            onClick={() => {
-              setUnreachable(null);
-              void openThread(t);
-            }}
-            chevron={!wide}
-            className={cn(wide && openTutor?.id === t.id && 'border-ink shadow-edge-ink')}
-            tile={<Avatar tutor={t} />}
-            title={t.name}
-            meta={t.teaches.length > 0 ? `Teaches ${t.teaches.join(', ')}` : t.via}
-          />
-        ))
+        <InboxList>
+          {ordered.map((t) => {
+            const c = convOf(t.id);
+            return (
+              <InboxRow
+                key={t.id}
+                name={t.name}
+                role="tutor"
+                avatar={t.avatar}
+                preview={
+                  offerPreview(c?.last_message_preview) ??
+                  (c?.last_message_preview || (t.teaches.length > 0 ? `Teaches ${t.teaches.join(', ')}` : t.via))
+                }
+                time={inboxTime(c?.last_message_at)}
+                unread={c?.unread_count ?? 0}
+                active={wide && openTutor?.id === t.id}
+                onClick={() => {
+                  setUnreachable(null);
+                  void openThread(t);
+                }}
+              />
+            );
+          })}
+        </InboxList>
       )}
+      {tutors.length > 0 ? (
+        <p
+          role="note"
+          className="m-0 flex items-start gap-ds-2 rounded-ds-sm bg-[#e3e9f2] px-ds-3 py-ds-2 font-body text-[13px] leading-[18px] text-ink"
+        >
+          <LockSimple size={15} weight="bold" aria-hidden className="mt-[1px] shrink-0" />
+          These are your own chats with teachers. Your children’s chats are on their pages, to read only.
+        </p>
+      ) : null}
     </div>
   );
 
+  const composer = openTutor && conversationId && safety.isBlocked ? (
+    safety.note
+  ) : openTutor && conversationId ? (
+    <Composer
+      key={conversationId}
+      inputId="parent-message-draft"
+      placeholder={`Message ${first}`}
+      sending={sending}
+      onSend={deliver}
+      onError={setSendError}
+      sheetTitle={`Share with ${first}`}
+    />
+  ) : null;
+
+  const sendErrorLine = sendError ? (
+    <p role="alert" className="m-0 px-ds-3 pt-ds-2 text-right font-body text-[13px] font-extrabold text-danger">
+      {sendError}
+    </p>
+  ) : null;
+
   const thread = openTutor ? (
-    <div className="flex min-h-[420px] min-w-0 flex-col overflow-hidden rounded-ds-card bw-hair border-border bg-surface-card">
-      <div className="flex items-center gap-ds-3 bw-b-hair border-line-soft p-ds-card">
-        <Avatar tutor={openTutor} size={40} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-display text-[15px] font-extrabold text-ink">{openTutor.name}</p>
-          <p className="truncate font-body text-[13px] text-ink-muted">
-            {openTutor.teaches.length > 0 ? `Teaches ${openTutor.teaches.join(', ')}` : openTutor.via}
-          </p>
-        </div>
-        <Button size="sm" variant="outline" onClick={() => router.push(`/parent/tutors/${openTutor.id}`)}>
-          Profile
-        </Button>
+    <div
+      className={
+        wide
+          ? 'flex h-[calc(100dvh-260px)] min-h-[480px] min-w-0 flex-col overflow-hidden rounded-ds-card bw-hair border-border bg-surface-card'
+          : 'flex min-w-0 flex-col gap-ds-4'
+      }
+    >
+      <div className={wide ? 'bw-b-hair border-line-soft px-ds-card py-ds-3' : ''}>
+        <ThreadTop
+          name={openTutor.name}
+          sub={openTutor.teaches.length > 0 ? openTutor.teaches.join(', ') : openTutor.via}
+          avatar={openTutor.avatar}
+          role="tutor"
+          onBack={wide ? undefined : backToList}
+          right={
+            <>
+              <Button size="sm" variant="outline" onClick={() => router.push(`/parent/tutors/${openTutor.id}`)}>
+                Profile
+              </Button>
+              {safety.infoButton}
+            </>
+          }
+        />
       </div>
 
-      <div className="flex flex-1 flex-col gap-ds-2 overflow-y-auto bg-surface-page p-ds-card">
+      <div className={wide ? 'flex min-h-0 flex-1 flex-col gap-ds-2 overflow-y-auto bg-surface-page p-ds-card' : 'flex flex-col gap-ds-2'}>
         {threadLoading ? (
-          <div className="h-[72px] animate-pulse rounded-ds-card bg-surface-sunken" aria-busy />
+          <div className="h-[72px] animate-pulse rounded-[12px] bg-surface-sunken" aria-busy />
+        ) : threadError ? (
+          <p role="alert" className="m-0 font-body text-[13px] font-extrabold text-danger">
+            {threadError}
+          </p>
         ) : messages.length === 0 ? (
-          <p className="py-ds-8 text-center font-body text-[13px] text-ink-muted">
-            No messages yet. Anything you send here goes to {openTutor.name.split(' ')[0]} only. Your child does not
-            see this thread.
+          <p className="m-0 py-ds-8 text-center font-body text-[14px] text-ink-muted">
+            Anything you send here goes to {first} only. Your child does not see this chat.
           </p>
         ) : (
-          messages.map((m) => {
-            const mine = m.sender_id === profile?.id;
-            return (
-              <div key={m.id} className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
-                <div className="max-w-[82%]">
-                  <div
-                    className={cn(
-                      'whitespace-pre-line rounded-ds-card px-ds-3 py-ds-2 font-body text-[14px] leading-[20px] text-ink',
-                      mine ? 'bg-brand' : 'bw-hair border-border bg-surface-card'
-                    )}
-                  >
-                    {m.content}
-                  </div>
-                  <p className={cn('mt-[2px] font-body text-[12px] text-ink-muted', mine ? 'text-right' : 'text-left')}>
-                    {new Date(m.created_at).toLocaleString('en-TT', {
-                      day: 'numeric',
-                      month: 'short',
-                      hour: 'numeric',
-                      minute: '2-digit',
-                      timeZone: TZ,
-                    })}
-                  </p>
-                </div>
+          <>
+            {hasMore ? (
+              <div className="flex justify-center">
+                <Button size="sm" variant="outline" disabled={loadingOlder} onClick={() => void loadOlder()}>
+                  {loadingOlder ? 'Loading…' : 'Load older messages'}
+                </Button>
               </div>
-            );
-          })
+            ) : null}
+            <MessageThread
+              messages={messages}
+              isMine={(m) => m.sender_id === me}
+              viewerRole="parent"
+              personOf={() => ({ name: openTutor.name, role: 'tutor', avatar: openTutor.avatar })}
+              onReport={safety.reportMessage}
+            />
+          </>
         )}
         <div ref={bottomRef} />
       </div>
 
-      {threadError ? (
-        <p role="alert" className="px-ds-card pt-ds-2 font-body text-[13px] font-extrabold text-danger">
-          {threadError}
-        </p>
+      {wide ? (
+        <>
+          {sendErrorLine}
+          {composer ? <div className="bw-t-hair border-line-soft bg-surface-card">{composer}</div> : null}
+        </>
       ) : null}
-      <form
-        className="flex items-end gap-ds-2 bw-t-hair border-line-soft p-ds-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
-        <label className="sr-only" htmlFor="parent-message-draft">
-          Message {openTutor.name.split(' ')[0]}
-        </label>
-        <input
-          id="parent-message-draft"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={`Message ${openTutor.name.split(' ')[0]}…`}
-          className="min-w-0 flex-1 rounded-ds-card bw-hair border-border bg-surface-card px-ds-3 py-ds-2 font-body text-[15px] text-ink placeholder:text-ink-muted focus:[outline-style:solid] focus:outline-2 focus:outline-ink"
-        />
-        <Button type="submit" size="md" variant="primary" disabled={sending || !draft.trim() || !conversationId}>
-          {sending ? 'Sending…' : 'Send'}
-        </Button>
-      </form>
     </div>
   ) : wide ? (
-    <EmptyCard title="Pick a tutor" body="Choose a conversation on the left." />
+    <EmptyCard title="Pick a teacher" body="Choose a conversation on the left." />
   ) : null;
 
+  const bottomBar =
+    showThreadOnly && (composer || sendError) ? (
+      <div className="bw-t-hair border-line-soft bg-surface-card pb-[env(safe-area-inset-bottom)]">
+        {sendErrorLine}
+        {composer}
+      </div>
+    ) : undefined;
+
   return (
-    <ParentV2Shell initials={parentInitials(profile)} nav={false} width="wide" title="Messages">
+    <ParentV2Shell initials={parentInitials(profile)} nav={false} width="wide" title="Messages" bottomBar={bottomBar}>
       <div className="flex flex-col gap-ds-4">
-        {showThreadOnly ? (
-          <BackLink label="Messages" onClick={backToList} />
-        ) : (
-          <BackLink label="Settings" onClick={() => router.push('/parent/settings')} />
-        )}
-        {!showThreadOnly ? <h1 className="ds-page-title">Messages</h1> : null}
-        {!showThreadOnly ? (
-          <p className="-mt-ds-2 font-body text-[13px] text-ink-muted">
-            Your own conversation with each tutor. Your child’s conversations are on their page, to read only.
-          </p>
-        ) : null}
+        {!showThreadOnly ? <BackLink label="Settings" onClick={() => router.push('/parent/settings')} /> : null}
+        {!showThreadOnly ? <h1 className="ds-page-title m-0">Messages</h1> : null}
 
         {loading ? (
           <div className="flex flex-col gap-ds-2" aria-busy>
@@ -324,6 +473,7 @@ export default function ParentMessagesV2() {
           list
         )}
       </div>
+      {safety.sheets}
     </ParentV2Shell>
   );
 }

@@ -3,52 +3,29 @@
 /**
  * Student Messages, new UI — /student/messages and /student/messages/[id].
  *
- * PROVISIONAL VISUALS: no Figma frame for student messages was given for this
- * build (the student file has MS01–MS10, not consulted). Built from the same
- * parts as ParentMessagesV2 — back link, cards, Button, phosphor icons — so the
- * two read as one app.
+ * DESIGN: Figma Student UI → "iTutor Messages" (1 Dec 2026): S22-1 inbox
+ * (All · Teachers · Unread chips, rows with role labels and the red unread
+ * square), S22-9 search, S22-10 nothing yet, S22-2 thread (bubbles, delivery,
+ * round composer), S22-12 attach sheet. Drawn from components/messaging/kit,
+ * the same parts the tutor and parent screens use. Squads do not exist yet,
+ * so there is no Squads chip.
  *
  * LAYOUT. Phone and tablet: the list and a thread are separate views; a thread
- * has a back link to the list and its composer is pinned to the bottom of the
- * screen through the shell's `bottomBar`. From 1024px: list and thread side by
- * side, both panes scroll inside a fixed-height frame, composer at the bottom
- * of the thread pane.
+ * has a back arrow and its composer is pinned to the bottom through the shell's
+ * `bottomBar`. From 1024px: list and thread side by side.
  *
  * URL. Opening a thread rewrites the address to /student/messages/<id> with
- * history.replaceState (no navigation, so the component is not remounted), so a
- * refresh or a shared link reopens the same thread. Both routes render this
- * component; the [conversationId] route passes the id in.
+ * history.replaceState, so a refresh or shared link reopens it.
  *
- * BEHAVIOUR KEPT FROM THE OLD PAGES (app/student/messages*, ConversationView):
- * conversation list with unread counts and search over name + last message;
- * mark-as-read on open; realtime INSERT subscription for the open thread;
- * text, file/image and voice-note attachments; the student↔student message
- * request flow (accept / decline / waiting / declined). Not kept: the emoji
- * picker (the OS keyboard has one) and ConversationView's manual refresh button
- * (realtime makes it redundant).
- *
- * PARENT VISIBILITY (§9.4). A linked parent can read these threads and the
- * student must be told — persistently, non-dismissibly, with the date the
- * access starts. It is a one-line note here rather than the old banner, shown
- * under the page title and again at the top of a thread on a phone. Asked of
- * the server (/api/messages/parent-visibility), never passed in, for the same
- * reason as components/messaging/ParentVisibilityNotice.
+ * KEPT: unread counts, search, mark-as-read on open, realtime, paged history,
+ * photo / PDF / voice attachments, the student↔student request flow, and the
+ * §9.4 parent-visibility note (asked of the server, never passed in).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  CaretLeft,
-  ChatsCircle,
-  Eye,
-  MagnifyingGlass,
-  Microphone,
-  Paperclip,
-  PaperPlaneRight,
-  X,
-} from '@phosphor-icons/react';
+import { ChatCircle, MagnifyingGlass, X } from '@phosphor-icons/react';
 import { Button } from '@/components/ui';
-import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
 import {
@@ -56,7 +33,7 @@ import {
   declineConversationRequest,
   getConversations,
   getConversationWithStatus,
-  getMessages,
+  getMessagePage,
   markMessagesAsRead,
   sendMessage,
   subscribeToMessages,
@@ -64,17 +41,33 @@ import {
 } from '@/lib/services/notificationService';
 import type { ConversationWithParticipant, Message } from '@/lib/types/notifications';
 import { getDisplayName } from '@/lib/utils/displayName';
-import { getRelativeTime } from '@/lib/utils/calendar';
+import { onLiveMessage } from '@/lib/messaging/live';
 import { uploadMessageAttachment } from '@/lib/utils/messageAttachments';
-import { parentInitials } from '@/components/parent/v2/initials';
+import MessageThread from '@/components/messaging/MessageThread';
+import { useChatSafety } from '@/components/messaging/Safety';
+import {
+  Composer,
+  FilterChips,
+  InboxList,
+  InboxRow,
+  InboxSearch,
+  PrivacyNote,
+  StateNote,
+  ThreadTop,
+  inboxTime,
+  roleKey,
+  type Outgoing,
+} from '@/components/messaging/kit';
+import { offerPreview } from '@/lib/messaging/offerLink';
+import { compressImage } from '@/lib/messaging/media';
 import { useWide } from '@/components/parent/v2/useWide';
 import StudentV2Shell from './StudentV2Shell';
 
-const TZ = 'America/Port_of_Spain';
 const LIST_PATH = '/student/messages';
 
 type Conv = ConversationWithParticipant;
 type Visibility = { linked: boolean; parentName: string | null; since: string | null };
+type Filter = 'all' | 'teachers' | 'unread';
 
 function nameOf(c: Conv | undefined): string {
   return c ? getDisplayName(c.other_participant) : '';
@@ -84,126 +77,24 @@ function firstName(name: string): string {
   return name.split(' ')[0] || name;
 }
 
-function initialsOf(name: string): string {
-  return (
-    name
-      .split(' ')
-      .map((w) => w[0])
-      .filter(Boolean)
-      .slice(0, 2)
-      .join('')
-      .toUpperCase() || '?'
-  );
-}
-
-function stamp(iso: string): string {
-  return new Date(iso).toLocaleString('en-TT', {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: TZ,
-  });
-}
-
-/** Only render storage URLs we can trust to be a plain https link. */
-function safeUrl(url: string | null | undefined): string | null {
-  return url && /^https:\/\//i.test(url) ? url : null;
-}
-
-/** Keep the browser address in step with the open thread without remounting the page. */
 function setAddress(path: string) {
   if (typeof window === 'undefined' || window.location.pathname === path) return;
   window.history.replaceState(window.history.state, '', path);
 }
 
-function Avatar({ conv, size = 44 }: { conv: Conv; size?: number }) {
-  const name = nameOf(conv);
-  const src = safeUrl(conv.other_participant?.avatar_url ?? null);
-  return (
-    <span
-      style={{ width: size, height: size }}
-      className="flex shrink-0 items-center justify-center overflow-hidden rounded-ds-full bg-surface-sunken font-display text-[14px] font-extrabold text-ink"
-      aria-hidden
-    >
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" className="h-full w-full object-cover" />
-      ) : (
-        initialsOf(name)
-      )}
-    </span>
-  );
-}
-
-function BackLink({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="ds-link flex items-center gap-ds-1 self-start border-0 bg-transparent p-0 font-display text-[16px] font-extrabold text-ink cursor-pointer focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink"
-    >
-      <CaretLeft size={20} weight="bold" aria-hidden />
-      {label}
-    </button>
-  );
+function previewOf(c: Conv): string {
+  return offerPreview(c.last_message_preview) ?? (c.last_message_preview || 'No messages yet');
 }
 
 /** §9.4 — persistent, no close button, states the date the access starts. */
-function ParentNote({ v }: { v: Visibility | null }) {
+function parentLine(v: Visibility | null): ReactNode {
   if (!v?.linked) return null;
-  const who = v.parentName ?? 'Your parent';
   return (
-    <p role="note" className="flex items-start gap-ds-2 font-body text-[13px] leading-[18px] text-ink-muted">
-      <Eye size={16} weight="bold" aria-hidden className="mt-[1px] shrink-0 text-ink" />
-      <span className="min-w-0">
-        <span className="font-extrabold text-ink">{who} can read your messages</span>
-        {v.since ? ` from ${v.since} on` : ''}. Anything sent before that stays private.
-      </span>
-    </p>
+    <>
+      {v.parentName ?? 'Your parent'} can read this conversation{v.since ? ` from ${v.since} on` : ''}. Anything sent before
+      that stays private.
+    </>
   );
-}
-
-function CenterNote({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: string; action?: ReactNode }) {
-  return (
-    <div className="flex flex-col items-center gap-ds-2 px-ds-4 py-ds-8 text-center">
-      {icon ? <span className="text-ink-muted">{icon}</span> : null}
-      <p className="font-display text-[16px] font-extrabold text-ink">{title}</p>
-      {body ? <p className="max-w-[340px] font-body text-[13px] text-ink-muted">{body}</p> : null}
-      {action}
-    </div>
-  );
-}
-
-function Attachment({ m }: { m: Message }) {
-  const url = safeUrl(m.attachment_url);
-  if (!url) return null;
-  if (m.attachment_type === 'image') {
-    return (
-      <a href={url} target="_blank" rel="noreferrer" className="block">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt={m.attachment_name ?? 'Image'} className="max-h-60 max-w-full rounded-ds-sm object-cover" />
-      </a>
-    );
-  }
-  if (m.attachment_type === 'voice') {
-    return <audio controls preload="none" src={url} className="h-10 w-[240px] max-w-full" />;
-  }
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noreferrer"
-      className="flex min-w-0 items-center gap-ds-2 font-extrabold text-ink underline underline-offset-2"
-    >
-      <Paperclip size={16} weight="bold" aria-hidden className="shrink-0" />
-      <span className="min-w-0 [overflow-wrap:anywhere]">{m.attachment_name || 'Attachment'}</span>
-    </a>
-  );
-}
-
-function fmtSecs(s: number) {
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 export default function StudentMessagesV2({ initialConversationId }: { initialConversationId?: string }) {
@@ -216,32 +107,25 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState(false);
   const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
   const [visibility, setVisibility] = useState<Visibility | null>(null);
 
   const [openId, setOpenId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [status, setStatus] = useState<ConversationWithStatus | null>(null);
   const [threadLoading, setThreadLoading] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
-  const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
   const [requestBusy, setRequestBusy] = useState(false);
 
-  const [recording, setRecording] = useState(false);
-  const [recSecs, setRecSecs] = useState(0);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const recChunks = useRef<Blob[]>([]);
-  const recSend = useRef(false);
-  const recTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const fileInput = useRef<HTMLInputElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const paneRef = useRef<HTMLDivElement | null>(null);
   const threadReq = useRef(0);
 
-  // Students only, as the old pages enforced.
   useEffect(() => {
     if (profileLoading) return;
     if (!profile || profile.role !== 'student') router.push(nonStudentRedirect(profile));
@@ -275,8 +159,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
         const json = (await res.json()) as Visibility;
         if (!cancelled) setVisibility(json);
       } catch {
-        // Fail silent so messaging still works; the disclosure is also in the
-        // parent-invite email the student accepted (see ParentVisibilityNotice).
+        // Fail silent; the disclosure is also in the parent-invite email.
       }
     })();
     return () => {
@@ -294,18 +177,18 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
       setThreadError(null);
       setSendError(null);
       setMessages([]);
+      setHasMore(false);
       setStatus(null);
-      setDraft('');
-      setFile(null);
       try {
-        const [conv, msgs] = await Promise.all([getConversationWithStatus(id), getMessages(id, me)]);
+        const [conv, page] = await Promise.all([getConversationWithStatus(id), getMessagePage(id, me)]);
         if (req !== threadReq.current) return;
         if (!conv || (conv.participant_1_id !== me && conv.participant_2_id !== me)) {
           setThreadError('This conversation could not be opened.');
           return;
         }
         setStatus(conv);
-        setMessages(msgs);
+        setMessages(page.messages);
+        setHasMore(page.hasMore);
         void markMessagesAsRead(id, me);
         setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, unread_count: 0 } : c)));
       } catch {
@@ -317,7 +200,6 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     [me]
   );
 
-  // Deep link (/student/messages/<id>) opens that thread once the list is in.
   const deepLinked = useRef(false);
   useEffect(() => {
     if (deepLinked.current || !initialConversationId || loading || !me) return;
@@ -325,24 +207,52 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     void openThread(initialConversationId);
   }, [initialConversationId, loading, me, openThread]);
 
-  // From 1024px, open the newest thread so the right pane is not blank (the old
-  // page also selected the first conversation).
   useEffect(() => {
     if (wide && !openId && !initialConversationId && !loading && conversations.length > 0) {
       void openThread(conversations[0].id);
     }
   }, [wide, openId, initialConversationId, loading, conversations, openThread]);
 
-  // Realtime: new rows in the open thread.
+  const openIdRef = useRef<string | null>(null);
+  openIdRef.current = openId;
+  const convsRef = useRef<Conv[]>([]);
+  convsRef.current = conversations;
+  useEffect(() => {
+    if (!me) return;
+    return onLiveMessage(me, (e) => {
+      if (e.audience !== 'participant') return;
+      const cid = e.message.conversation_id;
+      if (!convsRef.current.some((c) => c.id === cid)) {
+        void getConversations(me)
+          .then(setConversations)
+          .catch(() => {});
+        return;
+      }
+      setConversations((prev) => {
+        const next = prev.map((c) =>
+          c.id === cid
+            ? {
+                ...c,
+                last_message_at: e.conversation.last_message_at,
+                last_message_preview: e.conversation.last_message_preview ?? c.last_message_preview,
+                status: e.conversation.status ?? c.status,
+                initiated_by_id: e.conversation.initiated_by_id ?? c.initiated_by_id,
+                unread_count: openIdRef.current === cid ? 0 : c.unread_count + 1,
+              }
+            : c
+        );
+        return [...next].sort((a, b) => (b.last_message_at ?? '').localeCompare(a.last_message_at ?? ''));
+      });
+    });
+  }, [me]);
+
   useEffect(() => {
     if (!openId || !me) return;
     const sub = subscribeToMessages(openId, (m) => {
       setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
       setConversations((prev) =>
         prev.map((c) =>
-          c.id === openId
-            ? { ...c, last_message_at: m.created_at, last_message_preview: m.content || c.last_message_preview }
-            : c
+          c.id === openId ? { ...c, last_message_at: m.created_at, last_message_preview: m.content || c.last_message_preview } : c
         )
       );
       if (m.sender_id !== me) void markMessagesAsRead(openId, me);
@@ -352,102 +262,75 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     };
   }, [openId, me]);
 
-  // Wide: scroll the thread pane only, so the page itself does not jump.
-  // Phone: the thread is the page, so scroll the window to the last message.
+  const lastMessageId = messages[messages.length - 1]?.id ?? null;
   useEffect(() => {
     const pane = paneRef.current;
     if (pane) pane.scrollTop = pane.scrollHeight;
     else bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length, openId, threadLoading]);
+  }, [lastMessageId, openId, threadLoading]);
 
-  // Stop a recording (and its mic) if the student leaves the page mid-note.
-  useEffect(
-    () => () => {
-      if (recTimer.current) clearInterval(recTimer.current);
-      recSend.current = false;
-      if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-    },
-    []
-  );
+  const loadOlder = async () => {
+    const id = openId;
+    const oldest = messages[0];
+    if (!id || !me || !oldest || loadingOlder) return;
+    setLoadingOlder(true);
+    const pane = paneRef.current;
+    const fromBottom = pane ? pane.scrollHeight - pane.scrollTop : document.documentElement.scrollHeight - window.scrollY;
+    try {
+      const page = await getMessagePage(id, me, oldest);
+      if (id !== openIdRef.current) return;
+      setMessages((prev) => [...page.messages.filter((m) => !prev.some((x) => x.id === m.id)), ...prev]);
+      setHasMore(page.hasMore);
+      requestAnimationFrame(() => {
+        if (pane) pane.scrollTop = pane.scrollHeight - fromBottom;
+        else window.scrollTo(0, document.documentElement.scrollHeight - fromBottom);
+      });
+    } catch {
+      setThreadError('Older messages did not load. Try again.');
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   const refreshStatus = async (id: string) => {
     const conv = await getConversationWithStatus(id);
-    if (conv && id === openId) setStatus(conv);
+    if (conv && id === openIdRef.current) setStatus(conv);
   };
 
-  const deliver = async (text: string, attachment?: { blob: File | Blob; kind: 'image' | 'file' | 'voice' }) => {
-    if (!openId || !me || sending) return;
+  const deliver = async (text: string, attachment?: Outgoing): Promise<boolean> => {
+    if (!openId || !me || sending) return false;
     const id = openId;
     setSending(true);
     setSendError(null);
     try {
       let opts: Parameters<typeof sendMessage>[3];
       if (attachment) {
-        const { url, name } = await uploadMessageAttachment(
-          me,
-          attachment.blob,
-          attachment.kind,
-          attachment.blob instanceof File ? attachment.blob.name : undefined
-        );
-        opts = { attachmentUrl: url, attachmentType: attachment.kind, attachmentName: name };
+        const blob =
+          attachment.kind === 'image' && attachment.blob instanceof File ? await compressImage(attachment.blob) : attachment.blob;
+        const up = await uploadMessageAttachment(me, blob, attachment.kind, blob instanceof File ? blob.name : undefined);
+        opts = {
+          attachmentPath: up.path,
+          attachmentType: attachment.kind,
+          attachmentName: up.name,
+          attachmentMime: up.mime,
+          attachmentSize: up.size,
+        };
       }
       const row = await sendMessage(id, me, text, opts);
       setMessages((prev) => (prev.some((x) => x.id === row.id) ? prev : [...prev, row]));
       const preview = text || (attachment?.kind === 'voice' ? '🎤 Voice note' : '📎 Attachment');
       setConversations((prev) => {
-        const next = prev.map((c) =>
-          c.id === id ? { ...c, last_message_at: row.created_at, last_message_preview: preview } : c
-        );
+        const next = prev.map((c) => (c.id === id ? { ...c, last_message_at: row.created_at, last_message_preview: preview } : c));
         return [...next].sort((a, b) => (b.last_message_at ?? '').localeCompare(a.last_message_at ?? ''));
       });
-      if (!attachment || attachment.kind !== 'voice') {
-        setDraft('');
-        setFile(null);
-      }
       await refreshStatus(id);
+      return true;
     } catch (e) {
-      setSendError(e instanceof Error && e.message ? e.message : 'That did not send. Try again.');
+      setSendError(e instanceof Error && e.message ? e.message : 'Failed · Tap send to retry.');
+      return false;
     } finally {
       setSending(false);
     }
-  };
-
-  const send = () => {
-    const text = draft.trim();
-    if (!text && !file) return;
-    void deliver(text, file ? { blob: file, kind: file.type.startsWith('image/') ? 'image' : 'file' } : undefined);
-  };
-
-  const startRecording = async () => {
-    setSendError(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
-      recChunks.current = [];
-      recSend.current = false;
-      rec.ondataavailable = (e) => {
-        if (e.data.size) recChunks.current.push(e.data);
-      };
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        if (recTimer.current) clearInterval(recTimer.current);
-        setRecording(false);
-        const blob = new Blob(recChunks.current, { type: 'audio/webm' });
-        if (recSend.current && blob.size > 0) void deliver('', { blob, kind: 'voice' });
-      };
-      recorderRef.current = rec;
-      rec.start();
-      setRecSecs(0);
-      setRecording(true);
-      recTimer.current = setInterval(() => setRecSecs((s) => s + 1), 1000);
-    } catch {
-      setSendError('Your microphone is not available. Check the browser’s permission and try again.');
-    }
-  };
-
-  const stopRecording = (andSend: boolean) => {
-    recSend.current = andSend;
-    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
   };
 
   const answerRequest = async (accept: boolean) => {
@@ -467,7 +350,6 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
 
   const backToList = () => {
     threadReq.current++;
-    if (recording) stopRecording(false);
     setOpenId(null);
     setMessages([]);
     setStatus(null);
@@ -475,23 +357,45 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     setAddress(LIST_PATH);
   };
 
+  const counts = useMemo(
+    () => ({
+      all: conversations.length,
+      teachers: conversations.filter((c) => roleKey(c.other_participant?.role) === 'tutor').length,
+      unread: conversations.filter((c) => c.unread_count > 0).length,
+    }),
+    [conversations]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return conversations;
-    return conversations.filter(
-      (c) => nameOf(c).toLowerCase().includes(q) || (c.last_message_preview || '').toLowerCase().includes(q)
-    );
-  }, [conversations, query]);
+    return conversations.filter((c) => {
+      if (filter === 'teachers' && roleKey(c.other_participant?.role) !== 'tutor') return false;
+      if (filter === 'unread' && !(c.unread_count > 0)) return false;
+      if (!q) return true;
+      return nameOf(c).toLowerCase().includes(q) || (c.last_message_preview || '').toLowerCase().includes(q);
+    });
+  }, [conversations, query, filter]);
 
   const openConv = conversations.find((c) => c.id === openId);
   const otherName = nameOf(openConv) || 'them';
-  const otherRole = status
-    ? status.participant_1_id === me
-      ? status.participant_2_role
-      : status.participant_1_role
-    : null;
+  const otherRoleRaw = status ? (status.participant_1_id === me ? status.participant_2_role : status.participant_1_role) : null;
+  const otherRole = openConv?.other_participant?.role ?? otherRoleRaw ?? null;
+  const otherId = (openConv?.other_participant?.id as string | undefined) ?? null;
+  const safety = useChatSafety({
+    conversationId: openId,
+    other: {
+      id: otherId,
+      name: otherName,
+      role: otherRole,
+      avatar: openConv?.other_participant?.avatar_url,
+      sub: roleKey(otherRole) === 'tutor' ? 'Teacher' : roleKey(otherRole) === 'student' ? 'Student' : null,
+      profileHref: otherId && roleKey(otherRole) === 'tutor' ? `/tutors/${otherId}` : null,
+    },
+    whoCanSee: visibility?.linked
+      ? `You, ${otherName} and ${visibility.parentName ?? 'your parent'}. iTutor's safety team only looks if something is reported.`
+      : `Only you and ${otherName}. iTutor's safety team only looks if something is reported.`,
+  });
 
-  // Student↔student message requests (same rules as ConversationView).
   const isStudentPair =
     status?.status === 'PENDING' &&
     (status.participant_1_role ?? '').toLowerCase() === 'student' &&
@@ -506,138 +410,115 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
 
   /* ---------- pieces ---------- */
 
-  const searchBox = (
-    <label className="relative block">
-      <span className="sr-only">Search messages</span>
-      <MagnifyingGlass
-        size={18}
-        weight="bold"
-        aria-hidden
-        className="pointer-events-none absolute left-ds-3 top-1/2 -translate-y-1/2 text-ink-muted"
-      />
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search messages"
-        className="h-11 w-full rounded-ds-card bw-hair border-border bg-surface-card pl-[40px] pr-ds-3 font-body text-[15px] text-ink placeholder:text-ink-muted focus:[outline-style:solid] focus:outline-2 focus:outline-ink"
-      />
-    </label>
+  const inboxHead = (
+    <div className="flex items-center justify-between gap-ds-3">
+      <h1 className="ds-page-title m-0">Messages</h1>
+      <button
+        type="button"
+        onClick={() => {
+          setSearching((s) => !s);
+          setQuery('');
+        }}
+        aria-label={searching ? 'Close search' : 'Search messages'}
+        aria-expanded={searching}
+        className="flex h-11 w-11 items-center justify-center rounded-ds-full border-0 bg-transparent text-ink cursor-pointer hover:bg-surface-sunken"
+      >
+        {searching ? <X size={22} weight="bold" aria-hidden /> : <MagnifyingGlass size={22} weight="bold" aria-hidden />}
+      </button>
+    </div>
+  );
+
+  const chips = (
+    <FilterChips<Filter>
+      value={filter}
+      onChange={setFilter}
+      options={[
+        { id: 'all', label: 'All' },
+        { id: 'teachers', label: 'Teachers' },
+        { id: 'unread', label: 'Unread', count: counts.unread || null },
+      ]}
+    />
   );
 
   const rows =
     filtered.length === 0 ? (
-      <p className="px-ds-1 py-ds-4 font-body text-[13px] text-ink-muted">
-        No conversations match “{query.trim()}”.
+      <p className="px-ds-1 py-ds-4 font-body text-[14px] text-ink-muted">
+        {query.trim()
+          ? `No messages match “${query.trim()}”.`
+          : filter === 'unread'
+            ? 'You’re all caught up.'
+            : 'No conversations here yet.'}
       </p>
     ) : (
-      <ul className="flex flex-col gap-ds-2">
-        {filtered.map((c) => {
-          const unread = c.unread_count > 0;
-          const active = wide && c.id === openId;
-          return (
-            <li key={c.id}>
-              <button
-                type="button"
-                onClick={() => void openThread(c.id)}
-                aria-current={active ? 'true' : undefined}
-                className={cn(
-                  'ds-press flex w-full items-center gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-3 text-left cursor-pointer',
-                  'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
-                  active && 'border-ink shadow-edge-ink'
-                )}
-              >
-                <Avatar conv={c} />
-                <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-                  <span className="flex items-baseline justify-between gap-ds-2">
-                    <span className="min-w-0 truncate font-display text-[15px] font-extrabold text-ink">{nameOf(c)}</span>
-                    {c.last_message_at ? (
-                      <span className="shrink-0 font-body text-[12px] text-ink-muted">
-                        {getRelativeTime(c.last_message_at)}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="flex items-center justify-between gap-ds-2">
-                    <span
-                      className={cn(
-                        'min-w-0 truncate font-body text-[13px]',
-                        unread ? 'font-extrabold text-ink' : 'text-ink-muted'
-                      )}
-                    >
-                      {c.last_message_preview || 'No messages yet'}
-                    </span>
-                    {unread ? (
-                      <span
-                        className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-ds-full bg-danger px-[6px] font-body text-[11px] font-extrabold tabular-nums text-on-ink"
-                        aria-label={`${c.unread_count} unread`}
-                      >
-                        {c.unread_count > 9 ? '9+' : c.unread_count}
-                      </span>
-                    ) : null}
-                  </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <InboxList>
+        {filtered.map((c) => (
+          <InboxRow
+            key={c.id}
+            name={nameOf(c)}
+            role={c.other_participant?.role}
+            avatar={c.other_participant?.avatar_url}
+            preview={previewOf(c)}
+            time={inboxTime(c.last_message_at)}
+            unread={c.unread_count}
+            active={wide && c.id === openId}
+            onClick={() => void openThread(c.id)}
+          />
+        ))}
+      </InboxList>
     );
 
   const noConversations = (
-    <div className="rounded-ds-card bw-hair border-border bg-surface-card">
-      <CenterNote
-        icon={<ChatsCircle size={36} weight="bold" aria-hidden />}
-        title="No messages yet"
-        body="When you message a tutor, or a tutor messages you, the conversation shows up here."
-        action={
-          <Button className="mt-ds-2" variant="primary" onClick={() => router.push('/student/find-tutors?tab=tutors')}>
-            Explore tutors
+    <StateNote
+      icon={<ChatCircle size={34} weight="bold" aria-hidden />}
+      title="No messages yet"
+      body="Chats show up here when you enrol in a class or message a teacher."
+      action={
+        <div className="mt-ds-4 flex w-full max-w-[360px] flex-col gap-ds-2">
+          <Button variant="primary" onClick={() => router.push('/student/find-tutors')}>
+            Explore classes
           </Button>
-        }
-      />
-    </div>
+          <Button variant="outline" onClick={() => router.push('/student/find-tutors?tab=tutors')}>
+            Find a teacher
+          </Button>
+        </div>
+      }
+    />
   );
 
   const bubbles = (
     <>
       {threadLoading ? (
         <div className="flex flex-col gap-ds-2" aria-busy>
-          <div className="h-12 w-3/5 animate-pulse rounded-ds-card bg-surface-sunken" />
-          <div className="ml-auto h-12 w-1/2 animate-pulse rounded-ds-card bg-surface-sunken" />
-          <div className="h-12 w-2/5 animate-pulse rounded-ds-card bg-surface-sunken" />
+          <div className="h-12 w-3/5 animate-pulse rounded-[12px] bg-surface-sunken" />
+          <div className="ml-auto h-12 w-1/2 animate-pulse rounded-[12px] bg-surface-sunken" />
+          <div className="h-12 w-2/5 animate-pulse rounded-[12px] bg-surface-sunken" />
         </div>
       ) : threadError ? (
-        <CenterNote title="Can’t open this conversation" body={threadError} />
-      ) : messages.length === 0 ? (
-        <CenterNote
-          icon={<ChatsCircle size={32} weight="bold" aria-hidden />}
-          title="No messages yet"
-          body={`Say hello to ${firstName(otherName)}.`}
-        />
+        <StateNote icon={<ChatCircle size={30} weight="bold" aria-hidden />} title="Can’t open this chat" body={threadError} />
       ) : (
-        <ol className="flex flex-col gap-ds-2">
-          {messages.map((m) => {
-            const mine = m.sender_id === me;
-            return (
-              <li key={m.id} className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
-                <div className={cn('flex max-w-[82%] min-w-0 flex-col', mine ? 'items-end' : 'items-start')}>
-                  <div
-                    className={cn(
-                      'flex min-w-0 max-w-full flex-col gap-ds-2 rounded-ds-card px-ds-3 py-ds-2 font-body text-[14px] leading-[20px] text-ink',
-                      mine ? 'rounded-br-ds-sm bg-brand' : 'rounded-bl-ds-sm bw-hair border-border bg-surface-card'
-                    )}
-                  >
-                    <Attachment m={m} />
-                    {m.content ? (
-                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.content}</p>
-                    ) : null}
-                  </div>
-                  <p className="mt-[2px] px-[2px] font-body text-[12px] text-ink-muted">{stamp(m.created_at)}</p>
+        <div className="flex flex-col gap-ds-3">
+          {parentLine(visibility) ? <PrivacyNote>{parentLine(visibility)}</PrivacyNote> : null}
+          {messages.length === 0 ? (
+            <p className="m-0 py-ds-6 text-center font-body text-[14px] text-ink-muted">Say hello to {firstName(otherName)}.</p>
+          ) : (
+            <>
+              {hasMore ? (
+                <div className="flex justify-center">
+                  <Button size="sm" variant="outline" disabled={loadingOlder} onClick={() => void loadOlder()}>
+                    {loadingOlder ? 'Loading…' : 'Load older messages'}
+                  </Button>
                 </div>
-              </li>
-            );
-          })}
-        </ol>
+              ) : null}
+              <MessageThread
+                messages={messages}
+                isMine={(m) => m.sender_id === me}
+                viewerRole="student"
+                personOf={() => ({ name: otherName, role: otherRole, avatar: openConv?.other_participant?.avatar_url })}
+                onReport={safety.reportMessage}
+              />
+            </>
+          )}
+        </div>
       )}
       <div ref={bottomRef} />
     </>
@@ -645,9 +526,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
 
   const composer = !openId ? null : showAccept ? (
     <div className="flex flex-col gap-ds-2 p-ds-3">
-      <p className="font-body text-[14px] text-ink">
-        {firstName(otherName)} wants to message you. Accept to start chatting.
-      </p>
+      <p className="m-0 font-body text-[14px] text-ink">{firstName(otherName)} wants to message you. Accept to start chatting.</p>
       <div className="flex gap-ds-2">
         <Button size="sm" variant="primary" disabled={requestBusy} onClick={() => void answerRequest(true)}>
           Accept
@@ -658,128 +537,42 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
       </div>
     </div>
   ) : showWaiting ? (
-    <p className="p-ds-3 font-body text-[14px] text-ink-muted">
+    <p className="m-0 p-ds-3 text-center font-body text-[14px] font-extrabold text-ink-muted">
       Waiting for {firstName(otherName)} to accept your message request.
     </p>
   ) : declined ? (
-    <p className="p-ds-3 font-body text-[14px] text-ink-muted">This message request was declined.</p>
-  ) : !canChat ? null : recording ? (
-    <div className="flex items-center gap-ds-2 p-ds-3">
-      <button
-        type="button"
-        onClick={() => stopRecording(false)}
-        aria-label="Discard voice note"
-        className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-ds-full border-0 bg-surface-sunken text-ink cursor-pointer"
-      >
-        <X size={18} weight="bold" aria-hidden />
-      </button>
-      <p className="flex min-w-0 flex-1 items-center gap-ds-2 font-body text-[14px] font-extrabold text-ink" aria-live="polite">
-        <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-ds-full bg-danger" aria-hidden />
-        Recording {fmtSecs(recSecs)}
-      </p>
-      <Button size="md" variant="primary" onClick={() => stopRecording(true)}>
-        <PaperPlaneRight size={18} weight="bold" aria-hidden />
-        Send
-      </Button>
-    </div>
+    <p className="m-0 p-ds-3 text-center font-body text-[14px] font-extrabold text-ink-muted">This message request was declined.</p>
+  ) : !canChat ? null : safety.isBlocked ? (
+    safety.note
   ) : (
-    <form
-      className="flex flex-col gap-ds-2 p-ds-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        send();
-      }}
-    >
-      {file ? (
-        <div className="flex items-center gap-ds-2 self-start rounded-ds-sm bg-surface-sunken px-ds-2 py-ds-1 font-body text-[13px] text-ink">
-          <Paperclip size={14} weight="bold" aria-hidden className="shrink-0" />
-          <span className="max-w-[220px] truncate">{file.name}</span>
-          <button
-            type="button"
-            onClick={() => setFile(null)}
-            aria-label="Remove attachment"
-            className="flex border-0 bg-transparent p-0 text-ink cursor-pointer"
-          >
-            <X size={14} weight="bold" aria-hidden />
-          </button>
-        </div>
-      ) : null}
-      <div className="flex items-end gap-ds-2">
-        <input
-          ref={fileInput}
-          type="file"
-          className="hidden"
-          accept="image/*,.pdf,.doc,.docx,.txt"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) setFile(f);
-            e.target.value = '';
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => fileInput.current?.click()}
-          disabled={sending}
-          aria-label="Attach a file"
-          className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-ds-full border-0 bg-transparent text-ink cursor-pointer hover:bg-surface-sunken disabled:opacity-45"
-        >
-          <Paperclip size={20} weight="bold" aria-hidden />
-        </button>
-        <label className="sr-only" htmlFor="student-message-draft">
-          Message {firstName(otherName)}
-        </label>
-        <textarea
-          id="student-message-draft"
-          rows={1}
-          value={draft}
-          disabled={sending}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            // Enter sends; Shift+Enter is a new line. Never mid-IME composition.
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              send();
-            }
-          }}
-          placeholder={`Message ${firstName(otherName)}…`}
-          className="max-h-32 min-h-[42px] min-w-0 flex-1 resize-none rounded-ds-card bw-hair border-border bg-surface-card px-ds-3 py-[10px] font-body text-[15px] leading-[20px] text-ink placeholder:text-ink-muted focus:[outline-style:solid] focus:outline-2 focus:outline-ink disabled:opacity-60"
-        />
-        {draft.trim() || file ? (
-          <Button type="submit" size="md" variant="primary" disabled={sending} className="shrink-0 px-ds-3">
-            <PaperPlaneRight size={18} weight="bold" aria-hidden />
-            <span className="sr-only sm:not-sr-only">{sending ? 'Sending…' : 'Send'}</span>
-          </Button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void startRecording()}
-            disabled={sending}
-            aria-label="Record a voice note"
-            className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-ds-full border-0 bg-transparent text-ink cursor-pointer hover:bg-surface-sunken disabled:opacity-45"
-          >
-            <Microphone size={20} weight="bold" aria-hidden />
-          </button>
-        )}
-      </div>
-    </form>
+    <Composer
+      key={openId}
+      inputId="student-message-draft"
+      placeholder={`Message ${firstName(otherName)}`}
+      sending={sending}
+      onSend={deliver}
+      onError={setSendError}
+      sheetTitle={`Share with ${firstName(otherName)}`}
+    />
   );
 
   const sendErrorLine = sendError ? (
-    <p role="alert" className="px-ds-3 pt-ds-2 font-body text-[13px] font-extrabold text-danger">
+    <p role="alert" className="m-0 px-ds-3 pt-ds-2 text-right font-body text-[13px] font-extrabold text-danger">
       {sendError}
     </p>
   ) : null;
 
+  const subLine = roleKey(otherRole) === 'tutor' ? 'Teacher' : roleKey(otherRole) === 'student' ? 'Student' : otherRole;
+
   const threadHeader = openConv ? (
-    <div className="flex min-w-0 items-center gap-ds-3">
-      <Avatar conv={openConv} size={40} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-display text-[16px] font-extrabold text-ink">{otherName}</p>
-        {otherRole ? (
-          <p className="truncate font-body text-[13px] capitalize text-ink-muted">{otherRole}</p>
-        ) : null}
-      </div>
-    </div>
+    <ThreadTop
+      name={otherName}
+      sub={subLine}
+      avatar={openConv.other_participant?.avatar_url}
+      role={otherRole}
+      onBack={threadOnly ? backToList : undefined}
+      right={safety.infoButton}
+    />
   ) : null;
 
   /* ---------- layouts ---------- */
@@ -792,9 +585,10 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     </div>
   );
 
-  const listError_ = (
-    <div className="rounded-ds-card bw-hair border-border bg-surface-card">
-      <CenterNote title="Messages didn’t load" body="Check your connection and refresh the page." />
+  const inbox = (
+    <div className="flex min-h-0 min-w-0 flex-col gap-ds-3">
+      {searching ? <InboxSearch value={query} onChange={setQuery} /> : chips}
+      <div className={wide ? 'min-h-0 flex-1 overflow-y-auto pr-[2px]' : ''}>{rows}</div>
     </div>
   );
 
@@ -802,57 +596,43 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
   if (profileLoading || !profile || loading) {
     body = listSkeleton;
   } else if (listError) {
-    body = listError_;
+    body = <StateNote icon={<ChatCircle size={30} weight="bold" aria-hidden />} title="Messages didn’t load" body="Check your connection and refresh the page." />;
   } else if (threadOnly) {
-    // Phone / tablet thread. The composer lives in the shell's bottomBar.
     body = (
       <div className="flex min-w-0 flex-col gap-ds-4">
-        <BackLink label="Messages" onClick={backToList} />
         {threadHeader}
-        <ParentNote v={visibility} />
         <div className="min-w-0">{bubbles}</div>
       </div>
     );
   } else if (conversations.length === 0) {
     body = (
       <div className="flex flex-col gap-ds-4">
-        <h1 className="ds-page-title">Messages</h1>
-        <ParentNote v={visibility} />
+        <h1 className="ds-page-title m-0">Messages</h1>
         {noConversations}
       </div>
     );
   } else if (wide) {
     body = (
       <div className="flex flex-col gap-ds-4">
-        <h1 className="ds-page-title">Messages</h1>
-        <ParentNote v={visibility} />
-        <div className="grid h-[calc(100dvh-230px)] min-h-[520px] grid-cols-[minmax(0,340px)_minmax(0,1fr)] gap-ds-5">
-          <div className="flex min-h-0 min-w-0 flex-col gap-ds-3">
-            {searchBox}
-            <div className="min-h-0 flex-1 overflow-y-auto pb-ds-2 pr-[2px]">{rows}</div>
-          </div>
+        {inboxHead}
+        <div className="grid h-[calc(100dvh-230px)] min-h-[520px] grid-cols-[minmax(0,360px)_minmax(0,1fr)] gap-ds-5">
+          {inbox}
           <section
             aria-label={openConv ? `Conversation with ${otherName}` : 'Conversation'}
             className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-ds-card bw-hair border-border bg-surface-card"
           >
             {openId ? (
               <>
-                <div className="bw-b-hair border-line-soft p-ds-card">
-                  {threadHeader ?? <div className="h-10" />}
-                </div>
+                <div className="bw-b-hair border-line-soft px-ds-card py-ds-3">{threadHeader ?? <div className="h-10" />}</div>
                 <div ref={paneRef} className="min-h-0 flex-1 overflow-y-auto bg-surface-page p-ds-card">
                   {bubbles}
                 </div>
                 {sendErrorLine}
-                {composer ? <div className="bw-t-hair border-line-soft">{composer}</div> : null}
+                {composer ? <div className="bw-t-hair border-line-soft bg-surface-card">{composer}</div> : null}
               </>
             ) : (
               <div className="flex flex-1 items-center justify-center">
-                <CenterNote
-                  icon={<ChatsCircle size={36} weight="bold" aria-hidden />}
-                  title="Pick a conversation"
-                  body="Choose someone on the left to read and reply."
-                />
+                <StateNote icon={<ChatCircle size={30} weight="bold" aria-hidden />} title="Pick a chat" body="Choose someone on the left to read and reply." />
               </div>
             )}
           </section>
@@ -861,11 +641,9 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     );
   } else {
     body = (
-      <div className="flex min-w-0 flex-col gap-ds-4">
-        <h1 className="ds-page-title">Messages</h1>
-        <ParentNote v={visibility} />
-        {searchBox}
-        {rows}
+      <div className="flex min-w-0 flex-col gap-ds-3">
+        {inboxHead}
+        {inbox}
       </div>
     );
   }
@@ -881,6 +659,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
   return (
     <StudentV2Shell width="wide" title="Messages" nav={!threadOnly} bottomBar={bottomBar}>
       {body}
+      {safety.sheets}
     </StudentV2Shell>
   );
 }

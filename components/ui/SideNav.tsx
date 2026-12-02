@@ -80,7 +80,7 @@ export function SideNav({ items = DEFAULT_NAV, active, onSelect, logo, mark, foo
               </span>
               <span
                 className={cn(
-                  'text-[11px] font-bold leading-[13px] lg:text-[15px] lg:leading-[18px]',
+                  'text-center text-[11px] font-bold leading-[13px] lg:text-left lg:text-[15px] lg:leading-[18px]',
                   current ? 'text-on-ink' : 'text-on-ink-muted'
                 )}
               >

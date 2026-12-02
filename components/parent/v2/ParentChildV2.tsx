@@ -20,7 +20,9 @@
  * - "Remove from my account" is a plain row that opens a confirm sheet.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import MessageThread from '@/components/messaging/MessageThread';
+import { useReadOnlyThread } from '@/components/messaging/useReadOnlyThread';
 import { useParams, useRouter } from 'next/navigation';
 import { Button, NavRow, SubjectTile, Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -389,8 +391,61 @@ export default function ParentChildV2() {
 
 /* ── Messages: port of ChildMessageHistory (§9.4) ───────────────────────── */
 
-type Message = { id: string; fromChild: boolean; text: string; at: string };
-type Thread = { id: string; tutorId?: string; tutorName: string; tutorAvatar: string | null; messages: Message[] };
+type Thread = {
+  id: string;
+  conversationId: string | null;
+  tutorId?: string;
+  tutorName: string;
+  tutorAvatar: string | null;
+  messageCount: number;
+  lastMessageAt: string | null;
+  lastMessagePreview: string | null;
+};
+
+/**
+ * The open thread, VIEW ONLY: paged through get_messages (the database applies
+ * the 225 rules), attachments through the signed-link route, new messages live
+ * on the parent's own channel. No composer, by design.
+ */
+function ChildThreadV2({ thread, childId, first }: { thread: Thread; childId: string; first: string }) {
+  const { messages, hasMore, loading, loadingOlder, error, loadOlder } = useReadOnlyThread(thread.conversationId);
+  const lastId = messages[messages.length - 1]?.id;
+  const endRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' });
+  }, [lastId]);
+
+  if (!thread.conversationId) {
+    return <p className="font-body text-[14px] text-ink-muted">Nothing since you were linked.</p>;
+  }
+  if (loading) return <div className="h-[72px] animate-pulse rounded-ds-card bg-surface-sunken" aria-busy />;
+  return (
+    <>
+      {error ? (
+        <p role="alert" className="font-body text-[13px] font-extrabold text-danger">
+          {error}
+        </p>
+      ) : null}
+      {hasMore ? (
+        <Button size="sm" variant="outline" className="self-center" disabled={loadingOlder} onClick={() => void loadOlder()}>
+          {loadingOlder ? 'Loading…' : 'Load older messages'}
+        </Button>
+      ) : null}
+      {messages.length === 0 ? (
+        <p className="font-body text-[14px] text-ink-muted">Nothing since you were linked.</p>
+      ) : (
+        <MessageThread
+          messages={messages}
+          isMine={(m) => m.sender_id === childId}
+          otherTone="sunken"
+          showDelivery={false}
+          metaPrefix={(m) => (m.sender_id === childId ? first : thread.tutorName)}
+        />
+      )}
+      <div ref={endRef} />
+    </>
+  );
+}
 
 function ChildMessagesV2({ childId, first }: { childId: string; first: string }) {
   const [threads, setThreads] = useState<Thread[]>([]);
@@ -441,9 +496,9 @@ function ChildMessagesV2({ childId, first }: { childId: string; first: string })
             }
             title={t.tutorName}
             meta={
-              t.messages.length === 0
+              t.messageCount === 0
                 ? 'Nothing since you were linked'
-                : `${t.messages.length} ${t.messages.length === 1 ? 'message' : 'messages'}`
+                : `${t.messageCount} ${t.messageCount === 1 ? 'message' : 'messages'}`
             }
           />
         ))
@@ -460,34 +515,18 @@ function ChildMessagesV2({ childId, first }: { childId: string; first: string })
       >
         {open ? (
           <>
-            {/* self-start: in the sheet's column the tag would otherwise
-                stretch to the full width and read as a banner. */}
-            <Tag tone="outline" className="self-start">
-              Read only
-            </Tag>
-            {open.messages.length === 0 ? (
-              <p className="font-body text-[14px] text-ink-muted">Nothing since you were linked.</p>
-            ) : (
-              open.messages.map((m) => (
-                <div key={m.id} className={cn('flex', m.fromChild ? 'justify-end' : 'justify-start')}>
-                  <div className="max-w-[82%]">
-                    <div
-                      className={cn(
-                        'rounded-ds-card px-ds-3 py-ds-2 font-body text-[14px] leading-[20px] text-ink',
-                        m.fromChild ? 'bg-brand' : 'bw-hair border-border bg-surface-sunken'
-                      )}
-                    >
-                      {m.text}
-                    </div>
-                    <p className={cn('mt-[2px] font-body text-[12px] text-ink-muted', m.fromChild ? 'text-right' : 'text-left')}>
-                      {m.fromChild ? first : open.tutorName} · {m.at}
-                    </p>
-                  </div>
-                </div>
-              ))
-            )}
+            {/* View only, said before any message: the parent reads, never sends. */}
+            <div role="note" className="flex flex-col gap-ds-1 self-stretch rounded-ds-card bw-hair border-border bg-surface-sunken p-ds-3">
+              <Tag tone="outline" className="self-start">
+                Read only
+              </Tag>
+              <p className="font-body text-[13px] text-ink">
+                You can read this conversation but you cannot send messages in it. {first} can see that you have access.
+              </p>
+            </div>
+            <ChildThreadV2 thread={open} childId={childId} first={first} />
             <p className="font-body text-[13px] text-ink-muted">
-              You cannot reply here. To speak to {open.tutorName},{' '}
+              To speak to {open.tutorName},{' '}
               <a
                 href={open.tutorId ? `/parent/messages?tutor=${encodeURIComponent(open.tutorId)}` : '/parent/messages'}
                 className="ds-link font-extrabold text-ink underline"

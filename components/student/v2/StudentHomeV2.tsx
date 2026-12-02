@@ -40,6 +40,7 @@ import {
   GraduationCap,
   Plus,
   Sparkle,
+  UserPlus,
   VideoCamera,
 } from '@phosphor-icons/react';
 import { Button, Countdown, Tag } from '@/components/ui';
@@ -47,6 +48,7 @@ import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
 import EditSubjectsSheetV2 from './EditSubjectsSheetV2';
+import ApprovedAwaitingPaymentCard from '@/components/classes/ApprovedAwaitingPaymentCard';
 import CampaignDashboardBanner from '@/components/classMatchWeek/CampaignDashboardBanner';
 import CampaignJoinCard from '@/components/classMatchWeek/CampaignJoinCard';
 import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
@@ -69,7 +71,7 @@ type NextClass = {
 
 type HomePayload = {
   next: NextClass | null;
-  quests: { subjects: boolean; joinedClass: boolean; bookedTutor: boolean };
+  quests: { subjects: boolean; joinedClass: boolean; bookedTutor: boolean; invitedFriend?: boolean };
   finder: boolean;
 };
 
@@ -342,7 +344,11 @@ function QuestsCard({
   onSubjects: () => void;
 }) {
   const router = useRouter();
-  const list = [quests.subjects, quests.joinedClass, quests.bookedTutor];
+  // Owner, 1 Dec 2026: "join a class" and "book a 1:1" are one quest (either
+  // counts), and the third quest is inviting a friend.
+  const learning = quests.joinedClass || quests.bookedTutor;
+  const invited = !!quests.invitedFriend;
+  const list = [quests.subjects, learning, invited];
   const done = list.filter(Boolean).length;
   return (
     <section className="flex flex-col gap-[10px] rounded-ds-card bg-surface-card bw-hair border-border px-[17px] pb-[5px] pt-[17px]">
@@ -370,15 +376,15 @@ function QuestsCard({
         />
         <QuestRow
           icon={<VideoCamera size={20} aria-hidden />}
-          label="Join your first class"
-          done={quests.joinedClass}
+          label="Join a class or book a 1:1 tutor"
+          done={learning}
           onClick={() => router.push('/student/find-tutors')}
         />
         <QuestRow
-          icon={<GraduationCap size={20} aria-hidden />}
-          label="Book a 1:1 tutor"
-          done={quests.bookedTutor}
-          onClick={() => router.push('/student/find-tutors?tab=tutors')}
+          icon={<UserPlus size={20} aria-hidden />}
+          label="Invite a friend"
+          done={invited}
+          onClick={() => router.push('/student/rewards')}
         />
       </div>
     </section>
@@ -502,6 +508,10 @@ export default function StudentHomeV2() {
           </Button>
         </section>
       ) : null}
+
+      {/* Approved for a paid class and not paid yet: the Pay now card. Renders
+          nothing otherwise. */}
+      <ApprovedAwaitingPaymentCard variant="student" />
 
       {/* Phone: one column in the frame's order (next, streak, quests,
           subjects). lg: the two wrappers become columns. */}

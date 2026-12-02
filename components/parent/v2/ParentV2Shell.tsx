@@ -29,6 +29,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { NewUiShell, type NavItem } from '@/components/ui';
 import ParentAccountSheet from '@/components/parent/v2/ParentAccountSheet';
 import { useProfile } from '@/lib/hooks/useProfile';
+import { useUnreadMessages } from '@/lib/messaging/useUnreadMessages';
 import { supabase } from '@/lib/supabase/client';
 import { NotificationsPopover, prefersNotificationsPopover } from '@/components/ui/NotificationsPopover';
 
@@ -89,6 +90,8 @@ export interface ParentV2ShellProps {
   width?: 'reading' | 'wide';
   /** Header title once scrolled, from md up. Defaults to the current tab's name. */
   title?: string;
+  /** Pinned under the content, e.g. a chat composer on a phone. */
+  bottomBar?: ReactNode;
 }
 
 export default function ParentV2Shell({
@@ -98,6 +101,7 @@ export default function ParentV2Shell({
   header = true,
   width = 'reading',
   title,
+  bottomBar,
 }: ParentV2ShellProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -111,6 +115,7 @@ export default function ParentV2Shell({
   const [notifOpen, setNotifOpen] = useState(false);
   const closeNotif = useCallback(() => setNotifOpen(false), []);
   const { profile } = useProfile();
+  const unreadMessages = useUnreadMessages(profile?.id, pathname);
   const profileName = profile?.display_name || profile?.full_name || undefined;
 
   useEffect(() => {
@@ -147,11 +152,20 @@ export default function ParentV2Shell({
       title={title ?? TABS.find((t) => t.id === active)?.label}
       items={items}
       nav={nav}
+      bottomBar={bottomBar}
       header={header}
       width={width}
       unread={unread}
       initials={initials}
+      // Inbox beside the bell, as on the student and tutor bars (owner,
+      // 2026-11-30), with a dot while any message is unread.
+      chatUnread={unreadMessages > 0}
+      headerActions={['chat', 'bell']}
       onHeaderAction={(action) => {
+        if (action === 'chat') {
+          router.push('/parent/messages');
+          return;
+        }
         if (action !== 'bell') return;
         if (prefersNotificationsPopover() && pathname !== '/parent/notifications') setNotifOpen((o) => !o);
         else router.push('/parent/notifications');

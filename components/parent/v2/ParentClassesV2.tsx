@@ -54,7 +54,6 @@ import {
   NavRow,
   Segmented,
   SubjectTile,
-  Tag,
 } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { ClassPreviewPane } from './ClassPreviewPane';
@@ -130,17 +129,31 @@ function isPast(s: Subscription): boolean {
   return s.cancelled || s.status === 'COMPLETED' || s.status === 'CANCELLED';
 }
 
-function statusTag(s: Subscription) {
-  if (s.cancelled) return <Tag tone="outline">Ended</Tag>;
-  if (s.status === 'COMPLETED') return <Tag tone="outline">Completed</Tag>;
-  if (s.cancelScheduled) return <Tag tone="warning">Ending soon</Tag>;
-  if (s.paused) {
-    return <Tag tone="warning">{s.pausedByTutor ? 'Tutor break' : 'Paused'}</Tag>;
-  }
-  if (s.status === 'SUSPENDED') return <Tag tone="danger">Suspended</Tag>;
-  if (s.status === 'GRACE') return <Tag tone="warning">Payment due</Tag>;
-  if (s.status === 'PENDING_PAYMENT') return <Tag tone="warning">Awaiting payment</Tag>;
-  return <Tag tone="brand">Active</Tag>;
+/**
+ * The section a class is listed under. Since 1 Dec 2026 (owner) the list is
+ * grouped by status instead of tagging every row, so the order here is the
+ * order the sections appear in.
+ */
+const STATUS_GROUPS = [
+  'Payment due',
+  'Active',
+  'Ending soon',
+  'Paused',
+  'Suspended',
+  'Completed',
+  'Ended',
+] as const;
+type StatusGroup = (typeof STATUS_GROUPS)[number];
+
+function statusGroup(s: Subscription): StatusGroup {
+  if (s.cancelled) return 'Ended';
+  if (s.status === 'COMPLETED') return 'Completed';
+  if (s.status === 'CANCELLED') return 'Ended';
+  if (s.cancelScheduled) return 'Ending soon';
+  if (s.paused) return 'Paused';
+  if (s.status === 'SUSPENDED') return 'Suspended';
+  if (s.status === 'GRACE' || s.status === 'PENDING_PAYMENT') return 'Payment due';
+  return 'Active';
 }
 
 function subMeta(s: Subscription) {
@@ -155,7 +168,9 @@ function subMeta(s: Subscription) {
       : 'Free';
   return (
     <>
-      {[s.childName, price].join(' · ')} {statusTag(s)}
+      {[s.childName, price, s.paused && s.pausedByTutor ? 'tutor on a break' : null]
+        .filter(Boolean)
+        .join(' · ')}
     </>
   );
 }
@@ -378,8 +393,7 @@ export default function ParentClassesV2() {
               meta={
                 <>
                   {r.isFree ? 'Free class' : money(r.priceTtd)}
-                  {r.scheduleLabel ? ` · ${r.scheduleLabel}` : ''}{' '}
-                  <Tag tone="warning">Needs you</Tag>
+                  {r.scheduleLabel ? ` · ${r.scheduleLabel}` : ''}
                 </>
               }
             />
@@ -398,12 +412,8 @@ export default function ParentClassesV2() {
               title={`${r.childName.split(' ')[0]} asked for a session with ${r.tutorName}`}
               meta={
                 <>
-                  {r.when} · {r.isFree ? 'Free' : money(r.priceWhenRequested)}{' '}
-                  {r.closed ? (
-                    <Tag tone="outline">Closed</Tag>
-                  ) : (
-                    <Tag tone="warning">Needs you</Tag>
-                  )}
+                  {r.when} · {r.isFree ? 'Free' : money(r.priceWhenRequested)}
+                  {r.closed ? ' · Closed' : ''}
                 </>
               }
             />
@@ -412,30 +422,36 @@ export default function ParentClassesV2() {
       )}
 
       {shown.length > 0 ? (
-        <section className="flex flex-col gap-ds-2">
-          {tab === 'upcoming' && requestCount > 0 && (
-            <h2 className="font-display text-[18px] font-extrabold text-ink">
-              Enrolled
-            </h2>
-          )}
-          {shown.map((s) => (
-            <NavRow
-              key={s.id}
-              href={!wide && s.groupId ? `/parent/classes/${s.groupId}` : undefined}
-              onClick={wide && s.groupId ? () => setSelectedId(s.id) : undefined}
-              chevron={!wide}
-              className={cn(wide && selected?.id === s.id && 'border-ink shadow-edge-ink')}
-              tile={
-                <SubjectTile
-                  code={subjectCode(s.className)}
-                  color={subjectColor(s.className)}
-                />
-              }
-              title={s.className}
-              meta={subMeta(s)}
-            />
-          ))}
-        </section>
+        <>
+          {STATUS_GROUPS.map((g) => {
+            const rows = shown.filter((x) => statusGroup(x) === g);
+            if (rows.length === 0) return null;
+            return (
+              <section key={g} className="flex flex-col gap-ds-2">
+                <h2 className="font-display text-[18px] font-extrabold text-ink">
+                  {g} <span className="font-body text-[14px] font-semibold text-ink-muted">({rows.length})</span>
+                </h2>
+                {rows.map((s) => (
+                  <NavRow
+                    key={s.id}
+                    href={!wide && s.groupId ? `/parent/classes/${s.groupId}` : undefined}
+                    onClick={wide && s.groupId ? () => setSelectedId(s.id) : undefined}
+                    chevron={!wide}
+                    className={cn(wide && selected?.id === s.id && 'border-ink shadow-edge-ink')}
+                    tile={
+                      <SubjectTile
+                        code={subjectCode(s.className)}
+                        color={subjectColor(s.className)}
+                      />
+                    }
+                    title={s.className}
+                    meta={subMeta(s)}
+                  />
+                ))}
+              </section>
+            );
+          })}
+        </>
       ) : tab === 'upcoming' && requestCount === 0 ? (
         <Card>
           <p className="font-body text-[15px] font-extrabold text-ink">

@@ -157,12 +157,33 @@ export type CreateClassRequestResult =
   | { ok: true; requestId: string; alreadyPending: boolean; parentId: string }
   | { ok: false; reason: string };
 
+// A coupon code as a coupon link carries it, or null. Same shape the 300/302
+// constraints accept; anything else is dropped rather than stored.
+const COUPON_CODE_RE = /^[A-Z0-9-]{4,24}$/;
+function normaliseCouponCode(code: string | null | undefined): string | null {
+  const c = typeof code === 'string' ? code.trim().toUpperCase() : '';
+  return COUPON_CODE_RE.test(c) ? c : null;
+}
+
+// class_join_requests.coupon_code arrives with migration 302. Until it is
+// applied, PostgREST refuses any statement naming it; a request must still be
+// raised and listed, just without the coupon.
+function isMissingCouponColumn(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === '42703' ||
+    error.code === 'PGRST204' ||
+    /coupon_code/.test(error.message ?? '')
+  );
+}
+
 export async function createClassJoinRequest(
   admin: SupabaseClient,
-  params: { groupId: string; studentId: string; parentId: string }
+  params: { groupId: string; studentId: string; parentId: string; couponCode?: string | null }
 ): Promise<CreateClassRequestResult> {
   const group = await loadGroup(admin, params.groupId);
   if (!group || group.archived_at) return { ok: false, reason: 'class_unavailable' };
+  const couponCode = normaliseCouponCode(params.couponCode);
 
   // A second press must find the first request, not raise a duplicate the
   // parent has to answer twice. The partial unique index enforces this in the
@@ -178,19 +199,38 @@ export async function createClassJoinRequest(
 
   if (existing) {
     const row = existing as { id: string; parent_id: string };
+    // Asking again through a coupon link attaches that coupon to the request
+    // already waiting. Best effort: the request stands either way.
+    if (couponCode) {
+      const { error: couponErr } = await admin
+        .from('class_join_requests')
+        .update({ coupon_code: couponCode })
+        .eq('id', row.id);
+      if (couponErr && !isMissingCouponColumn(couponErr)) {
+        console.error('[classJoinRequests] coupon attach failed:', couponErr.message);
+      }
+    }
     return { ok: true, requestId: row.id, alreadyPending: true, parentId: row.parent_id };
   }
 
-  const { data: inserted, error } = await admin
+  const baseRow = {
+    group_id: params.groupId,
+    student_id: params.studentId,
+    parent_id: params.parentId,
+    status: 'PENDING',
+  };
+  let { data: inserted, error } = await admin
     .from('class_join_requests')
-    .insert({
-      group_id: params.groupId,
-      student_id: params.studentId,
-      parent_id: params.parentId,
-      status: 'PENDING',
-    })
+    .insert(couponCode ? { ...baseRow, coupon_code: couponCode } : baseRow)
     .select('id')
     .single();
+  if (couponCode && isMissingCouponColumn(error)) {
+    ({ data: inserted, error } = await admin
+      .from('class_join_requests')
+      .insert(baseRow)
+      .select('id')
+      .single());
+  }
 
   if (error || !inserted) return { ok: false, reason: error?.message ?? 'insert_failed' };
 
@@ -259,6 +299,11 @@ export async function performGroupJoin(
   if (!group || group.archived_at) return { ok: false, reason: 'class_unavailable' };
   if (group.tutor_id === params.studentId) return { ok: false, reason: 'own_class' };
 
+  // A paid class must go through the subscribe flow, not this free-join path.
+  // approveClassJoinRequest enforces the same rule so no path can hand out a
+  // paid seat for free.
+  if (costsMoney(group)) return { ok: false, reason: 'payment_required' };
+
   const { data: existing } = await admin
     .from('group_members')
     .select('id, status')
@@ -267,6 +312,10 @@ export async function performGroupJoin(
     .maybeSingle();
 
   const row = existing as { id: string; status: string } | null;
+
+  // A banned member must not be able to reinstate themselves via any free path.
+  if (row?.status === 'banned') return { ok: false, reason: 'banned' };
+
   if (row && classifyMembership(row.status)) {
     return {
       ok: true,
@@ -545,6 +594,8 @@ export type ParentClassRequest = {
   scheduleLabel: string | null;
   requestedAt: string;
   requiresTutorApproval: boolean;
+  /** The coupon from the link the child joined through; the pay step carries it. */
+  couponCode: string | null;
 };
 
 export type DecidedClassRequest = {
@@ -560,14 +611,20 @@ export async function listParentClassRequests(
   admin: SupabaseClient,
   parentId: string
 ): Promise<{ pending: ParentClassRequest[]; decided: DecidedClassRequest[] }> {
-  const { data } = await admin
-    .from('class_join_requests')
-    .select('id, group_id, student_id, status, requested_at, decided_at, decline_reason')
-    .eq('parent_id', parentId)
-    .order('requested_at', { ascending: false })
-    .limit(50);
+  const BASE_COLS = 'id, group_id, student_id, status, requested_at, decided_at, decline_reason';
+  const listQuery = (cols: string) =>
+    admin
+      .from('class_join_requests')
+      .select(cols)
+      .eq('parent_id', parentId)
+      .order('requested_at', { ascending: false })
+      .limit(50);
+  let { data, error } = await listQuery(`${BASE_COLS}, coupon_code`);
+  // Before migration 302 the column does not exist; list without it rather
+  // than show the parent an empty queue.
+  if (isMissingCouponColumn(error)) ({ data, error } = await listQuery(BASE_COLS));
 
-  const rows = (data ?? []) as Array<{
+  const rows = (data ?? []) as unknown as Array<{
     id: string;
     group_id: string;
     student_id: string;
@@ -575,6 +632,7 @@ export async function listParentClassRequests(
     requested_at: string;
     decided_at: string | null;
     decline_reason: string | null;
+    coupon_code?: string | null;
   }>;
   if (rows.length === 0) return { pending: [], decided: [] };
 
@@ -632,6 +690,7 @@ export async function listParentClassRequests(
         scheduleLabel: await nextSessionLabel(admin, r.group_id),
         requestedAt: r.requested_at,
         requiresTutorApproval: Boolean(g?.require_join_requests),
+        couponCode: normaliseCouponCode(r.coupon_code),
       });
     } else {
       decided.push({

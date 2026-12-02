@@ -8,7 +8,9 @@
  * Desktop sidebar: the same four main items, then "Grow" (Insights) and
  * "Account" (Profile, Settings), with the "me" card at the foot. The canvas
  * also draws "Coupons & scholarships" and "Invite a teacher" under Grow; the
- * owner hid both (2026-11-14) because neither has a backend yet.
+ * owner hid both (2026-11-14) because neither had a backend. Coupons came back
+ * with its backend (product sprint, "Coupons & promotions"); on the phone it
+ * is reached from Profile.
  *
  * TABS ARE ROUTES: `active` comes from the pathname. Sessions belongs to the
  * Classes tab (the canvas puts it in a Classes segment).
@@ -26,6 +28,8 @@ import { NewUiShell, type NavItem } from '@/components/ui';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { useSuspensionCheck } from '@/lib/hooks/useSuspensionCheck';
 import { supabase } from '@/lib/supabase/client';
+import { getUnreadMessageCount } from '@/lib/services/notificationService';
+import { onConversationRead, onLiveMessage } from '@/lib/messaging/live';
 import { parentInitials } from '@/components/parent/v2/initials';
 
 type Tab = NavItem & { href: string; also?: string[] };
@@ -36,6 +40,7 @@ const TABS: Tab[] = [
   { id: 'messages', label: 'Messages', icon: 'messages', href: '/tutor/messages' },
   { id: 'wallet', label: 'Wallet', icon: 'wallet', href: '/tutor/wallet' },
   { id: 'insights', label: 'Insights', icon: 'insights', href: '/tutor/analytics', also: ['/tutor/reviews'], group: 'Grow', sideOnly: true },
+  { id: 'coupons', label: 'Coupons & promotions', icon: 'coupon', href: '/tutor/coupons', sideOnly: true },
   { id: 'profile', label: 'Profile', icon: 'profile', href: '/tutor/profile', group: 'Account' },
   { id: 'settings', label: 'Settings', icon: 'settings', href: '/tutor/settings', sideOnly: true },
 ];
@@ -98,28 +103,30 @@ export default function TutorV2Shell({
         .eq('is_read', false); // `is_read`, not `read`
       if (!cancelled) setUnreadNotifs((count ?? 0) > 0);
 
-      const { data: convs } = await supabase
-        .from('conversations')
-        .select('id')
-        .or(`participant_1_id.eq.${profile.id},participant_2_id.eq.${profile.id}`)
-        .limit(200);
-      const ids = (convs ?? []).map((c: { id: string }) => c.id);
-      if (!ids.length) {
-        if (!cancelled) setUnreadMessages(0);
-        return;
-      }
-      const { count: msgCount } = await supabase
-        .from('messages')
-        .select('id', { count: 'exact', head: true })
-        .in('conversation_id', ids)
-        .neq('sender_id', profile.id)
-        .eq('is_read', false);
-      if (!cancelled) setUnreadMessages(msgCount ?? 0);
+      const msgCount = await getUnreadMessageCount();
+      if (!cancelled) setUnreadMessages(msgCount);
     })();
     return () => {
       cancelled = true;
     };
   }, [profile?.id, pathname]);
+
+  // Live: the tutor's own channel (lib/messaging/live). A new message bumps
+  // the tab count from the payload; reading a thread re-counts.
+  useEffect(() => {
+    const me = profile?.id;
+    if (!me) return;
+    const stopLive = onLiveMessage(me, (e) => {
+      if (e.audience === 'participant' && e.message.sender_id !== me) setUnreadMessages((n) => n + 1);
+    });
+    const stopRead = onConversationRead(() => {
+      void getUnreadMessageCount().then(setUnreadMessages);
+    });
+    return () => {
+      stopLive();
+      stopRead();
+    };
+  }, [profile?.id]);
 
   const active = activeFromPath(pathname);
   const items: NavItem[] = TABS.map((t) =>
@@ -138,10 +145,14 @@ export default function TutorV2Shell({
       width={width}
       bottomBar={bottomBar}
       unread={unreadNotifs}
+      chatUnread={unreadMessages > 0}
       initials={initials}
-      headerActions={['bell']}
+      // Inbox beside the bell on every role's bar (owner, 2026-11-30), on top
+      // of the Messages tab, which carries the unread count.
+      headerActions={['chat', 'bell']}
       onHeaderAction={(action) => {
         if (action === 'bell') router.push('/tutor/notifications');
+        if (action === 'chat') router.push('/tutor/messages');
       }}
       onAccount={() => router.push('/tutor/profile')}
       onSelect={(id) => {

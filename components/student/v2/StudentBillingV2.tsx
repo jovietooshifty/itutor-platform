@@ -363,6 +363,7 @@ export default function StudentBillingV2() {
                       billingProvider={s.billing_provider}
                       status={s.status}
                       cancelling={s.cancel_at_period_end}
+                      variant="ds"
                     />
                   </section>
                 );
