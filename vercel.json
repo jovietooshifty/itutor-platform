@@ -67,6 +67,10 @@
     {
       "path": "/api/cron/verification-cleanup?apply=1",
       "schedule": "45 2 * * *"
+    },
+    {
+      "path": "/api/cron/send-rating-prompts",
+      "schedule": "*/15 * * * *"
     }
   ]
 }
