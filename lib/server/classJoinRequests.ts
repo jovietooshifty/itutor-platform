@@ -243,6 +243,11 @@ export async function performGroupJoin(
   if (!group || group.archived_at) return { ok: false, reason: 'class_unavailable' };
   if (group.tutor_id === params.studentId) return { ok: false, reason: 'own_class' };
 
+  // A paid class must go through the subscribe flow, not this free-join path.
+  // approveClassJoinRequest enforces the same rule so no path can hand out a
+  // paid seat for free.
+  if (costsMoney(group)) return { ok: false, reason: 'payment_required' };
+
   const { data: existing } = await admin
     .from('group_members')
     .select('id, status')
@@ -251,6 +256,10 @@ export async function performGroupJoin(
     .maybeSingle();
 
   const row = existing as { id: string; status: string } | null;
+
+  // A banned member must not be able to reinstate themselves via any free path.
+  if (row?.status === 'banned') return { ok: false, reason: 'banned' };
+
   if (row && classifyMembership(row.status)) {
     // Already on the roster, but an invitation may still be open against this
     // person — the teacher may have added them directly after emailing one.
