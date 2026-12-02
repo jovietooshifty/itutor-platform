@@ -28,6 +28,7 @@ import { useInstitutionsSearch } from '@/lib/hooks/useInstitutionsSearch';
 import CountrySelect from '@/components/CountrySelect';
 import { FloatField, FormError, FormNote, Switch } from '@/components/parent/v2/accountKit';
 import TutorV2Shell from './TutorV2Shell';
+import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
 /* ─── Frame: back link + title, inside the tutor shell ─────────────── */
 
@@ -356,6 +357,7 @@ export function TutorAccountDetailsV2() {
             onChange={nameLocked ? undefined : set('displayName')}
             readOnly={nameLocked}
             placeholder="How families see your name"
+            maxLength={NAME_MAX_LENGTH}
           />
           {nameLocked ? (
             <p className="-mt-ds-2 m-0 text-[13px] text-ink-muted">

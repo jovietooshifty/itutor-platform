@@ -29,6 +29,7 @@ import { useProfile } from '@/lib/hooks/useProfile';
 import { Button } from '@/components/ui/Button';
 import { DsIcon } from '@/components/ui/icons';
 import '@/components/ui/ds-tokens.css';
+import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
 type Child = { id: string; name: string };
 
@@ -40,6 +41,7 @@ function Field({
   value,
   onChange,
   readOnly,
+  maxLength,
   autoComplete,
   type = 'text',
   placeholder,
@@ -48,6 +50,7 @@ function Field({
   value: string;
   onChange?: (v: string) => void;
   readOnly?: boolean;
+  maxLength?: number;
   autoComplete?: string;
   type?: string;
   placeholder?: string;
@@ -66,6 +69,7 @@ function Field({
         value={value}
         onChange={onChange ? (e) => onChange(e.target.value) : undefined}
         readOnly={readOnly}
+        maxLength={maxLength}
         autoComplete={autoComplete}
         type={type}
         placeholder={placeholder}
@@ -188,7 +192,7 @@ export function ParentProfileV2() {
           <h2 className="font-body text-[11px] font-extrabold uppercase tracking-[0.55px] text-ink-muted">
             Parent account
           </h2>
-          <Field label="Display name" value={displayName} onChange={setDisplayName} autoComplete="name" />
+          <Field label="Display name" value={displayName} onChange={setDisplayName} autoComplete="name" maxLength={NAME_MAX_LENGTH} />
           <Field label="Username" value={username} onChange={setUsername} autoComplete="username" />
           <Field label="Email" value={profile?.email ?? ''} readOnly />
           <Field

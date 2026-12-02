@@ -54,6 +54,7 @@ import { money } from './classState';
 import ClassCard, { classCardColor } from '@/components/marketplace/ClassCard';
 import { formatLevel } from '@/lib/utils/formatLevel';
 import TutorV2Shell from './TutorV2Shell';
+import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
 type DbSubject = { id: string; label: string; curriculum: string };
 type ClassType = 'group' | '1on1';
@@ -329,6 +330,7 @@ export default function TutorClassNewV2() {
                   setTitleTouched(e.target.value !== '');
                 }}
                 placeholder="e.g. CSEC Mathematics Form 5"
+                maxLength={NAME_MAX_LENGTH}
                 className={inputCls}
               />
             </Field>

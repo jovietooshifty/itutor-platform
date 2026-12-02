@@ -152,9 +152,17 @@ function subjectSummary(t: ExploreTutor): { text: string; extra: string } {
   return { text: [curricula.join(' & '), lead].filter(Boolean).join(' '), extra };
 }
 
+/**
+ * The rate a tutor card shows: the lowest PAID hourly rate. A TT$0 subject
+ * only wins when every rate is 0, and the card then says "Free" rather than
+ * "TT$0 /hr", which read as a mistake (break-ui #10). A tutor with one free
+ * subject and paid ones still shows the paid price.
+ */
 function lowestRate(t: ExploreTutor): number | null {
-  const rates = t.subjects.map((s) => s.price_per_hour_ttd).filter((n) => typeof n === 'number');
-  return rates.length ? Math.min(...rates) : null;
+  const rates = t.subjects.map((s) => s.price_per_hour_ttd).filter((n) => typeof n === 'number' && n >= 0);
+  if (!rates.length) return null;
+  const paid = rates.filter((n) => n > 0);
+  return paid.length ? Math.min(...paid) : 0;
 }
 
 /**
@@ -491,7 +499,7 @@ function TutorCard({ tutor, href, index = 0 }: { tutor: ExploreTutor; href: stri
         'ds-press ds-rise flex gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card',
         'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink'
       )}
-      style={{ ['--i' as string]: index }}
+      style={{ ['--i' as string]: Math.min(index, 8) }}
     >
       {tutor.avatar_url && !avatarFailed ? (
         // eslint-disable-next-line @next/next/no-img-element -- see LessonCard
@@ -512,8 +520,14 @@ function TutorCard({ tutor, href, index = 0 }: { tutor: ExploreTutor; href: stri
           <h3 className="font-display text-[16px] font-extrabold leading-[20px] text-ink">{name}</h3>
           {rate !== null ? (
             <p className="shrink-0 whitespace-nowrap font-body text-[15px] font-extrabold text-ink">
-              {ttd(rate)}
-              <span className="font-normal text-ink-muted"> /hr</span>
+              {rate === 0 ? (
+                'Free'
+              ) : (
+                <>
+                  {ttd(rate)}
+                  <span className="font-normal text-ink-muted"> /hr</span>
+                </>
+              )}
             </p>
           ) : null}
         </div>
@@ -571,6 +585,35 @@ function EmptyState({
   );
 }
 
+/**
+ * "Load more" under a long list (break-ui #12). Explore used to render every
+ * card the API returned at once (up to ~200), which is slow on a phone and a
+ * very long scroll. It now shows EXPLORE_PAGE at a time.
+ */
+const EXPLORE_PAGE = 24;
+
+function LoadMore({ shown, total, onMore }: { shown: number; total: number; onMore: () => void }) {
+  if (shown >= total) return null;
+  return (
+    <div className="flex flex-col items-center gap-ds-2 pt-ds-2">
+      <p className="m-0 font-body text-[13px] tabular-nums text-ink-muted">
+        Showing {shown} of {total}
+      </p>
+      <button
+        type="button"
+        onClick={onMore}
+        className={cn(
+          'rounded-ds-btn bw-bold border-ink bg-surface-card px-ds-4 py-ds-2',
+          'font-body text-[14px] font-extrabold text-ink cursor-pointer',
+          'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink'
+        )}
+      >
+        Load more
+      </button>
+    </div>
+  );
+}
+
 /* ── the screen ──────────────────────────────────────────────────────── */
 
 /** Real class banners from production, for the ?demo=banners preview only. */
@@ -592,6 +635,13 @@ export function ParentExploreV2(props: ParentExploreV2Props) {
   // Only offer "Clear search" when something is actually narrowing the
   // list -- on a genuinely empty catalogue the button would do nothing.
   const narrowed = searchQuery.trim() !== '' || activeChip !== 'All' || filtersApplied;
+
+  // How many cards are on screen. Back to one page whenever the list itself
+  // changes: another tab, search, chip or filter set.
+  const [shown, setShown] = useState(EXPLORE_PAGE);
+  useEffect(() => {
+    setShown(EXPLORE_PAGE);
+  }, [tab, searchQuery, activeChip, filtersApplied]);
 
   // Preview-only: ?demo=banners paints real production banners onto the cards
   // so the owner can judge the cover crop (staging classes have none). Display
@@ -658,12 +708,13 @@ export function ParentExploreV2(props: ParentExploreV2Props) {
             // (four a row) it was ~75px tall and unreadable. A 340px minimum
             // caps the frame at three, with banners ~100px tall.
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-ds-3 lg:gap-ds-4">
-              {lessons.map((l, i) => {
+              {lessons.slice(0, shown).map((l, i) => {
                 const enrolled = enrolledIds.has(l.id);
                 return (
                   <LessonCard
                     key={l.id}
-                    index={i}
+                    // Each new page staggers in from its own first card.
+                    index={i % EXPLORE_PAGE}
                     lesson={demoBanners ? { ...l, coverImage: DEMO_BANNERS[i % DEMO_BANNERS.length] } : l}
                     enrolled={enrolled}
                     href={enrolled ? enrolledClassHref(l.id) : classHref(l.id)}
@@ -672,6 +723,7 @@ export function ParentExploreV2(props: ParentExploreV2Props) {
               })}
             </div>
           )}
+          <LoadMore shown={Math.min(shown, lessons.length)} total={lessons.length} onMore={() => setShown((n) => n + EXPLORE_PAGE)} />
         </>
       ) : (
         <>
@@ -684,11 +736,12 @@ export function ParentExploreV2(props: ParentExploreV2Props) {
             />
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-ds-3 lg:gap-ds-4">
-              {tutors.map((t, i) => (
-                <TutorCard key={t.id} index={i} tutor={t} href={tutorHref(t.id)} />
+              {tutors.slice(0, shown).map((t, i) => (
+                <TutorCard key={t.id} index={i % EXPLORE_PAGE} tutor={t} href={tutorHref(t.id)} />
               ))}
             </div>
           )}
+          <LoadMore shown={Math.min(shown, tutors.length)} total={tutors.length} onMore={() => setShown((n) => n + EXPLORE_PAGE)} />
         </>
       )}
     </div>
