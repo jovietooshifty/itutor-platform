@@ -15,6 +15,7 @@ import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { syncProfileNow } from '@/lib/customerio/sync';
 import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
+import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
 function isSchemaMismatch(error: any) {
   const code = String(error?.code ?? '');
@@ -575,6 +576,12 @@ export async function POST(request: NextRequest) {
     };
     if (!body.name?.trim()) {
       return NextResponse.json({ error: 'Group name is required' }, { status: 400 });
+    }
+    if (body.name.trim().length > NAME_MAX_LENGTH) {
+      return NextResponse.json(
+        { error: `Class name must be ${NAME_MAX_LENGTH} characters or fewer` },
+        { status: 400 }
+      );
     }
 
     // Every NEW class must carry an end date — "ongoing / no end date" is not

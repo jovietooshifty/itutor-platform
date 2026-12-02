@@ -30,6 +30,7 @@ import { supabase } from '@/lib/supabase/client';
 import { parentInitials } from '@/components/parent/v2/initials';
 import type { Area } from '@/lib/utils/imageCrop';
 import TutorV2Shell from './TutorV2Shell';
+import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
 const BIO_WORDS = 60;
 
@@ -181,6 +182,7 @@ export default function TutorProfileEditV2() {
               <input
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
+                maxLength={NAME_MAX_LENGTH}
                 className={cn(inputCls, 'h-[52px]')}
                 autoComplete="name"
               />

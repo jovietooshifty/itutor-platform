@@ -62,6 +62,7 @@ import {
 import RolePickerV2 from './RolePickerV2';
 import SchoolPickerV2 from './SchoolPickerV2';
 import { useParentAccountsFlag } from './useParentAccountsFlag';
+import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
 const ROLE_WORD: Record<AuthRole, string> = { student: 'student', parent: 'parent', tutor: 'teacher' };
 
@@ -204,6 +205,7 @@ function DetailsStep({ f, role }: { f: SignupFlow; role: AuthRole }) {
               autoComplete="name"
               placeholder={role === 'parent' ? 'Your name' : 'First and last name'}
               value={f.fullName}
+              maxLength={NAME_MAX_LENGTH}
               onChange={(e) => onName(e.target.value)}
               disabled={f.loading}
             />

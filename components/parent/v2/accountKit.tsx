@@ -27,6 +27,7 @@ export function FloatField({
   placeholder,
   autoComplete,
   readOnly,
+  maxLength,
 }: {
   label: string;
   value: string;
@@ -35,6 +36,7 @@ export function FloatField({
   placeholder?: string;
   autoComplete?: string;
   readOnly?: boolean;
+  maxLength?: number;
 }) {
   return (
     <label
@@ -53,6 +55,7 @@ export function FloatField({
         placeholder={placeholder}
         autoComplete={autoComplete}
         readOnly={readOnly}
+        maxLength={maxLength}
         className="w-full border-0 bg-transparent p-0 font-display text-[16px] font-extrabold text-ink placeholder:font-body placeholder:font-normal placeholder:text-ink-muted focus:outline-none"
       />
     </label>

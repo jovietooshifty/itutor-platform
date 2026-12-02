@@ -14,6 +14,7 @@ import { isPaidGroup } from '@/lib/payments/groupPricing';
 import { canSeeClassLink, readClassLinkState } from '@/lib/classes/classLinkState';
 import { normalizeClassLinkUrl } from '@/lib/utils/meetingLink';
 import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
+import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
 type Params = { params: Promise<{ groupId: string }> };
 function isSchemaMismatch(error: any): boolean {
@@ -735,7 +736,15 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       .eq('id', groupId)
       .maybeSingle();
     const updates: Record<string, any> = {};
-    if (body.name !== undefined) updates.name = body.name.trim();
+    if (body.name !== undefined) {
+      if (body.name.trim().length > NAME_MAX_LENGTH) {
+        return NextResponse.json(
+          { error: `Class name must be ${NAME_MAX_LENGTH} characters or fewer` },
+          { status: 400 }
+        );
+      }
+      updates.name = body.name.trim();
+    }
     if (body.description !== undefined) updates.description = body.description;
     if ((body as any).visibility !== undefined) updates.visibility = (body as any).visibility;
     if ((body as any).primary_channel !== undefined) updates.primary_channel = (body as any).primary_channel;

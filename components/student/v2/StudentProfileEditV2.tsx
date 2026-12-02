@@ -34,6 +34,7 @@ import { FORM_LEVELS } from '@/lib/subject-communities';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
 import { levelLabel } from './StudentSettingsV2';
 import type { Area } from '@/lib/utils/imageCrop';
+import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
 const DOTS = ['bg-accent-yellow', 'bg-brand-legacy', 'bg-accent-orange', 'bg-ink'];
 
@@ -178,7 +179,7 @@ export default function StudentProfileEditV2() {
           <section className="flex flex-col gap-[14px]">
             <h2 className="m-0 font-display text-[18px] font-extrabold text-ink">About you</h2>
             <Field label="Display name" hint="Everyone sees this">
-              <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoComplete="nickname" className={inputCls} />
+              <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoComplete="nickname" maxLength={NAME_MAX_LENGTH} className={inputCls} />
             </Field>
             <Field label="Username" hint="Letters, numbers, _ and -">
               <span className="flex h-[52px] items-center rounded-ds-sm bw-hair border-border-strong bg-surface-card px-[15px] focus-within:ring-2 focus-within:ring-brand">

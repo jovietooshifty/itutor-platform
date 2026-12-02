@@ -42,6 +42,7 @@ import {
   DbSubject, LEVEL_OPTIONS, GroupDetail, classCapacity, SettingsHead, Toggle, Banner, SetField,
   DS_CARD, DS_INPUT, DS_LABEL, DS_PILL, DS_PILL_ON,
 } from './shared';
+import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
 export const SETTINGS_SECTIONS = [
   { id: 'basics',    label: 'Display',           icon: Info },
@@ -492,7 +493,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
             <>
               <SettingsHead title="Display" desc="Control how your class appears to students in the marketplace." />
               <SetField label="Class title">
-                <input value={draft.title} onChange={(e) => d('title', e.target.value)} className={DS_INPUT} />
+                <input value={draft.title} onChange={(e) => d('title', e.target.value)} maxLength={NAME_MAX_LENGTH} className={DS_INPUT} />
               </SetField>
               <div className="grid gap-ds-3 sm:grid-cols-2">
                 <SetField label="Subject">
