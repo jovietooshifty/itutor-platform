@@ -26,7 +26,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
 
     const result = await resolveSeriesMeetingLink({
       groupId,
-      tutorId: user.id,
+      tutorId: actor.group.tutor_id,
       sessionId,
       occurrenceId: sessionId,
     });
