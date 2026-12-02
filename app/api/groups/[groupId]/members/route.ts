@@ -105,8 +105,13 @@ export async function POST(_req: NextRequest, { params }: Params) {
       .eq('user_id', user.id)
       .maybeSingle();
 
+    // A banned member must not be able to reinstate themselves.
+    if (existing?.status === 'banned') {
+      return NextResponse.json({ error: 'You have been removed from this class.' }, { status: 403 });
+    }
+
     // Active/pending/invited membership — block duplicate
-    if (existing && !['removed', 'banned', 'denied'].includes(existing.status)) {
+    if (existing && !['removed', 'denied'].includes(existing.status)) {
       return NextResponse.json({ member: existing, already_exists: true });
     }
 
