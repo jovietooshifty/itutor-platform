@@ -1,11 +1,7 @@
-// =====================================================
-// VERIFICATION PROCESSING API
-// =====================================================
-// Processes uploaded document with OCR and generates system recommendation
-
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { ocrProvider } from '@/lib/ocr/ocrProvider';
+import { requireAdmin } from '@/lib/middleware/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,22 +9,18 @@ export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
+  const authResult = await requireAdmin(request);
+  if (authResult instanceof NextResponse) return authResult;
+
   try {
     const requestId = params.id;
 
-    // Use service role client to bypass RLS
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      {
-        auth: {
-          autoRefreshToken: false,
-          persistSession: false,
-        },
-      }
+      { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
-    // Get verification request
     const { data: verificationRequest, error: requestError } = await supabase
       .from('tutor_verification_requests')
       .select('*')
@@ -36,84 +28,53 @@ export async function POST(
       .single();
 
     if (requestError || !verificationRequest) {
-      console.error('Verification request not found:', requestError);
-      return NextResponse.json(
-        { error: 'Verification request not found' },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: 'Verification request not found' }, { status: 404 });
     }
 
-    // Check if already processed
     if (verificationRequest.status !== 'SUBMITTED') {
       return NextResponse.json(
-        {
-          error: `Request already in status: ${verificationRequest.status}`,
-        },
+        { error: `Request already in status: ${verificationRequest.status}` },
         { status: 400 }
       );
     }
 
-    // Update status to PROCESSING
     await supabase
       .from('tutor_verification_requests')
-      .update({
-        status: 'PROCESSING',
-        updated_at: new Date().toISOString(),
-      })
+      .update({ status: 'PROCESSING', updated_at: new Date().toISOString() })
       .eq('id', requestId);
 
-    // Update profile status
     await supabase
       .from('profiles')
       .update({ tutor_verification_status: 'PROCESSING' })
       .eq('id', verificationRequest.tutor_id);
 
-    // Log event
     await supabase.from('tutor_verification_events').insert({
       request_id: requestId,
       event_type: 'OCR_STARTED',
-      payload: {
-        file_path: verificationRequest.file_path,
-        file_type: verificationRequest.file_type,
-      },
+      payload: { file_path: verificationRequest.file_path, file_type: verificationRequest.file_type },
     });
 
-    // Get tutor profile for name matching
     const { data: tutorProfile, error: profileError } = await supabase
       .from('profiles')
       .select('id, full_name, display_name')
       .eq('id', verificationRequest.tutor_id)
       .single();
 
-    if (profileError) {
-      console.error('Error fetching tutor profile:', profileError);
-      throw new Error('Tutor profile not found');
-    }
+    if (profileError) throw new Error('Tutor profile not found');
 
-    // Process document with OCR
-    console.log('🔍 Processing document with OCR...');
     const ocrResult = await ocrProvider.processDocument(
       verificationRequest.file_path,
       verificationRequest.file_type
     );
 
-    // Log OCR completion
     await supabase.from('tutor_verification_events').insert({
       request_id: requestId,
       event_type: 'OCR_DONE',
-      payload: {
-        confidence_score: ocrResult.confidenceScore,
-        extracted_fields: ocrResult.extractedJson,
-      },
+      payload: { confidence_score: ocrResult.confidenceScore, extracted_fields: ocrResult.extractedJson },
     });
 
-    // Generate system recommendation
-    const recommendation = ocrProvider.generateRecommendation(
-      ocrResult,
-      tutorProfile
-    );
+    const recommendation = ocrProvider.generateRecommendation(ocrResult, tutorProfile);
 
-    // Log system recommendation
     await supabase.from('tutor_verification_events').insert({
       request_id: requestId,
       event_type: 'SYSTEM_RECOMMENDED',
@@ -124,7 +85,6 @@ export async function POST(
       },
     });
 
-    // Update verification request with OCR results and recommendation
     const { error: updateError } = await supabase
       .from('tutor_verification_requests')
       .update({
@@ -138,18 +98,7 @@ export async function POST(
       })
       .eq('id', requestId);
 
-    if (updateError) {
-      console.error('Error updating verification request:', updateError);
-      throw updateError;
-    }
-
-    // Earlier pending requests from this tutor are deliberately left alone:
-    // documents queue up and a reviewer decides each one on its own.
-    console.log('✅ Verification processing complete:', {
-      requestId,
-      recommendation: recommendation.recommendation,
-      confidence: ocrResult.confidenceScore,
-    });
+    if (updateError) throw updateError;
 
     return NextResponse.json({
       success: true,
@@ -166,24 +115,20 @@ export async function POST(
   } catch (error: any) {
     console.error('Verification processing error:', error);
 
-    // Try to update request to failed state
     try {
       const supabase = createClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.SUPABASE_SERVICE_ROLE_KEY!
       );
-
       await supabase
         .from('tutor_verification_requests')
         .update({
-          status: 'SUBMITTED', // Reset to allow retry
+          status: 'SUBMITTED',
           notes: { error: error.message, timestamp: new Date().toISOString() },
           updated_at: new Date().toISOString(),
         })
         .eq('id', params.id);
-    } catch (updateError) {
-      console.error('Error resetting request status:', updateError);
-    }
+    } catch (_) {}
 
     return NextResponse.json(
       { error: 'Processing failed', details: error.message },
@@ -191,16 +136,3 @@ export async function POST(
     );
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
