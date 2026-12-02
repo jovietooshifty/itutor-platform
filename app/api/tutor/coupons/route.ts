@@ -116,9 +116,21 @@ type Body = {
   durationMonths?: number | string | null;
   expiresAt?: string | null;
   maxUses?: number | string | null;
+  /** Given from Messages: the student's notice links to this chat. */
+  conversationId?: string | null;
 };
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
+
+/** The chat id, only when it really is between this tutor and this student. */
+async function chatWith(admin: ReturnType<typeof getServiceClient>, id: unknown, tutorId: string, studentId: string) {
+  if (typeof id !== 'string' || !UUID_RE.test(id)) return null;
+  const { data } = await admin.from('conversations').select('participant_1_id, participant_2_id').eq('id', id).maybeSingle();
+  const c = data as { participant_1_id: string; participant_2_id: string } | null;
+  if (!c) return null;
+  const pair = [c.participant_1_id, c.participant_2_id];
+  return pair.includes(tutorId) && pair.includes(studentId) ? id : null;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -287,6 +299,7 @@ export async function POST(req: NextRequest) {
         basePrice,
         durationMonths,
         oneTime,
+        conversationId: await chatWith(admin, body.conversationId, tutorId, body.studentId!),
       });
     }
 

@@ -43,7 +43,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChalkboardTeacher, ChatsCircle, MagnifyingGlass, X } from '@phosphor-icons/react';
+import { ChalkboardTeacher, ChatsCircle, Gift, MagnifyingGlass, X } from '@phosphor-icons/react';
+import ChatRewardsPanel from '@/components/messaging/ChatRewardsPanel';
+import { Sheet } from '@/components/parent/v2/Sheet';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
@@ -182,6 +184,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   const [requestBusy, setRequestBusy] = useState(false);
   const [searching, setSearching] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [rewardsOpen, setRewardsOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const paneRef = useRef<HTMLDivElement | null>(null);
   const threadReq = useRef(0);
@@ -420,10 +423,10 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
 
   // The "Class" tile: a class card, a class coupon or this student's
   // scholarship, sent as an ordinary message carrying the class link.
-  const sendOffer = async (c: OfferChoice) => {
+  const sendOffer = async (c: OfferChoice): Promise<boolean> => {
     setPicker(false);
     const text = `${offerIntro(c, roleKey(otherRoleRaw) === 'student' ? firstName(otherName) : undefined)}\n${offerLinkFor(c.groupId, c.coupon)}`;
-    await deliver(text);
+    return deliver(text);
   };
 
   const answerRequest = async (accept: boolean) => {
@@ -681,6 +684,20 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     </p>
   ) : null;
 
+  // Coupons & scholarships for the student in this chat (ChatRewardsPanel).
+  const rewardsFor = openConv && openId && otherId && roleKey(otherRoleRaw) === 'student' ? otherId : null;
+  const rewardsPanel =
+    rewardsFor && openId ? (
+      <ChatRewardsPanel
+        key={openId}
+        studentId={rewardsFor}
+        studentName={otherName}
+        conversationId={openId}
+        onSend={sendOffer}
+        disabled={!canChat || safety.isBlocked}
+      />
+    ) : null;
+
   const threadHeader = openConv ? (
     <ThreadTop
       name={otherName}
@@ -688,7 +705,21 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
       avatar={openConv.other_participant?.avatar_url}
       role={otherRoleRaw}
       onBack={threadOnly ? backToList : undefined}
-      right={safety.infoButton}
+      right={
+        <>
+          {rewardsFor ? (
+            <button
+              type="button"
+              onClick={() => setRewardsOpen(true)}
+              aria-label={`Coupons and scholarships for ${otherName}`}
+              className="ds-press flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-ds-full border-0 bg-transparent text-ink [touch-action:manipulation] cursor-pointer xl:hidden"
+            >
+              <Gift size={22} weight="bold" aria-hidden />
+            </button>
+          ) : null}
+          {safety.infoButton}
+        </>
+      }
     />
   ) : null;
 
@@ -749,6 +780,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
           {tagAction.label}
         </Link>
       ) : null}
+      {rewardsFor ? <div className="bw-t-hair border-line-soft pt-ds-4">{rewardsPanel}</div> : null}
       <p className="mt-auto rounded-ds-card bg-surface-sunken p-ds-3 font-body text-[13px] leading-[18px] text-ink-muted">
         Keep bookings and payments on iTutor.
       </p>
@@ -796,7 +828,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     body = (
       <div className="flex flex-col gap-ds-4">
         {inboxHead}
-        <div className="grid h-[calc(100dvh-230px)] min-h-[520px] grid-cols-[minmax(0,340px)_minmax(0,1fr)] gap-ds-5 xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,260px)]">
+        <div className="grid h-[calc(100dvh-230px)] min-h-[520px] grid-cols-[minmax(0,340px)_minmax(0,1fr)] gap-ds-5 xl:grid-cols-[minmax(0,300px)_minmax(0,1fr)_minmax(0,340px)]">
           <div className="flex min-h-0 min-w-0 flex-col gap-ds-3">
             {filterPills}
             <div className="min-h-0 flex-1 overflow-y-auto pb-ds-2 pr-[2px]">{rows}</div>
@@ -853,6 +885,9 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     <TutorV2Shell width="wide" title="Messages" nav={!threadOnly} bottomBar={bottomBar}>
       {body}
       {safety.sheets}
+      <Sheet open={rewardsOpen && Boolean(rewardsPanel)} onClose={() => setRewardsOpen(false)} title={`For ${firstName(otherName)}`}>
+        <div className="pb-ds-2">{rewardsPanel}</div>
+      </Sheet>
       <OfferPicker
         open={picker}
         onClose={() => setPicker(false)}

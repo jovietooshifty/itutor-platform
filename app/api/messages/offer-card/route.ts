@@ -12,6 +12,10 @@
 //   anyone else      class-wide promotions + the supplied coupon
 //
 // Signed-in only: cards live inside private chats. Read-only, nothing reserved.
+//
+// `membership` (student viewer, or the tutor's ?student=): 'member' once they
+// are in the class, 'pending' while a place or a parent's approval is waiting,
+// else null. The card shows Claimed / Waiting instead of the Claim button.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
@@ -65,6 +69,19 @@ export async function GET(req: NextRequest) {
       .eq('group_id', groupId)
       .in('status', ['approved', 'active']);
 
+    let membership: 'member' | 'pending' | null = null;
+    if (studentId) {
+      const { data: rows } = await admin
+        .from('group_members')
+        .select('status')
+        .eq('group_id', groupId)
+        .eq('user_id', studentId)
+        .limit(5);
+      const st = ((rows ?? []) as Array<{ status: string | null }>).map((r) => (r.status ?? '').toLowerCase());
+      if (st.some((x) => x === 'approved' || x === 'active')) membership = 'member';
+      else if (st.some((x) => x === 'pending' || x === 'pending_payment')) membership = 'pending';
+    }
+
     const basePrice = basePriceOf(group);
     const { best, coupon: couponResult } = await resolvePromotion({
       admin,
@@ -85,6 +102,8 @@ export async function GET(req: NextRequest) {
       places_left: max > 0 ? Math.max(0, max - (taken ?? 0)) : null,
       base_price: basePrice,
       one_time: isOneTime(group),
+      membership,
+      viewer_is_student: !isTutor && studentId === user.id,
       best: best
         ? {
             kind: best.promo.kind,
