@@ -9,7 +9,7 @@
  * (groups.meeting_link_mode, migration 262):
  *
  *   generated  The tutor presses Generate link, and POST /api/groups/[id]/meeting-link
- *              { generate: true } creates a Google Meet (or Zoom) meeting on
+ *              { generate: true } creates a Google Meet meeting on
  *              their connected account. Every Join button opens that one link
  *              for 30 days. Then it expires — students' Join greys out — until
  *              the tutor generates a new one. Nothing else ever creates or
@@ -58,16 +58,12 @@ export type VideoConnection = {
   provider: VideoProvider | null;
 };
 
-function asProvider(raw: unknown): VideoProvider | null {
-  return raw === 'zoom' ? 'zoom' : raw === 'google_meet' ? 'google_meet' : null;
-}
-
 export function providerLabel(provider: VideoProvider | null | undefined): string {
   return provider === 'zoom' ? 'Zoom' : 'Google Meet';
 }
 
 /**
- * Is the class's tutor connected to Google Meet or Zoom?
+ * Is the class's tutor connected to Google Meet?
  *
  * Counts a connection as live on is_active + connection_status alone. The
  * video-setup page also treats a past token_expires_at as disconnected, but an
@@ -104,11 +100,13 @@ export function useVideoConnection(tutorId: string | null | undefined): VideoCon
           return;
         }
         const rows = (data ?? []) as Array<{ provider: string | null; is_active: boolean | null; connection_status: string | null }>;
-        const live = rows.find((r) => r.is_active === true && r.connection_status === 'connected');
+        // Google Meet only: Zoom isn't connected on iTutor, so a Zoom row never
+        // counts as a way to generate class links.
+        const live = rows.find((r) => r.provider === 'google_meet' && r.is_active === true && r.connection_status === 'connected');
         setState(
           live
-            ? { status: 'connected', provider: asProvider(live.provider) ?? 'google_meet' }
-            : { status: 'not_connected', provider: asProvider(rows[0]?.provider) },
+            ? { status: 'connected', provider: 'google_meet' }
+            : { status: 'not_connected', provider: 'google_meet' },
         );
       } catch {
         if (alive) setState({ status: 'unknown', provider: null });
@@ -354,8 +352,8 @@ export default function ClassLinkChoice({
 }) {
   const K = choiceSkin();
   const inputId = useId();
-  const connectedProvider = connection.status === 'connected' ? connection.provider : null;
-  const generatedName = providerLabel(connectedProvider);
+  // Generated links are Google Meet only (Zoom isn't connected on iTutor).
+  const generatedName = 'Google Meet';
 
   const normalised = value.mode === 'custom' ? normalizeClassLinkUrl(value.input) : null;
   const linkError =
@@ -558,7 +556,7 @@ export function ClassLinkPanel({
   onGenerated?: (url: string, generatedAt: string | null) => void;
 }) {
   const connection = useVideoConnection(tutorId);
-  const provider = providerLabel(connection.status === 'connected' ? connection.provider : null);
+  const provider = 'Google Meet';
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ClassLinkDraft>(() => draftFromClass(mode, url));
   const [saving, setSaving] = useState(false);
