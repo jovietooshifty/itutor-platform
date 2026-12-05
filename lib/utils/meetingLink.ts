@@ -1,7 +1,7 @@
 /**
  * Shared meeting-link validity helper.
  *
- * A generated Zoom / Google Meet link is used for 30 days from the moment the
+ * A generated Google Meet link is used for 30 days from the moment the
  * tutor generated it. After that it is expired: students' Join buttons stop
  * offering it, and the tutor presses Generate link for a new one. Nothing
  * regenerates a class link on its own. There is intentionally NO join-window / time-of-
@@ -34,7 +34,7 @@ export function linkExpiresAt(generatedAt: string | Date | null | undefined): Da
  *
  * - custom: the tutor's own pasted link, exactly as saved. It never expires
  *   and nothing here ever replaces it.
- * - generated: the Meet / Zoom link the tutor generated, for 30 days. After
+ * - generated: the Google Meet link the tutor generated, for 30 days. After
  *   that it is expired and null is returned until the tutor generates a new
  *   one — nothing regenerates it on its own. A link with no generated-at
  *   stamp (saved before migration 188) has an unknown age and is kept.

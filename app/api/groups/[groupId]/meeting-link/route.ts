@@ -146,27 +146,29 @@ export async function POST(req: NextRequest, { params }: Params) {
     const tutorId = state.tutorId;
     const actingForTutor = tutorId !== user.id;
 
-    // Get the tutor's connected video provider
+    // Class links are generated with Google Meet only. Zoom isn't connected
+    // on this platform, so a Zoom row (if one exists) is never used here.
     const { data: connection } = await service
       .from('tutor_video_provider_connections')
       .select('provider, connection_status, is_active')
       .eq('tutor_id', tutorId)
+      .eq('provider', 'google_meet')
       .eq('is_active', true)
       .eq('connection_status', 'connected')
-      .single();
+      .maybeSingle();
 
     if (!connection) {
       return NextResponse.json(
         {
           error: actingForTutor
-            ? "This class's tutor has no video provider connected, so a meeting link can't be generated for them."
-            : 'No video provider connected. Go to Settings → Video Setup to connect Google Meet or Zoom.',
+            ? "This class's tutor hasn't connected Google Meet, so a meeting link can't be generated for them."
+            : 'Google Meet isn't connected. Go to Settings → Video Setup to connect Google Meet, then generate the link.',
         },
         { status: 422 }
       );
     }
 
-    const provider = connection.provider as VideoProvider;
+    const provider: VideoProvider = 'google_meet';
     const now = new Date();
 
     const sessionForMeeting = {
@@ -201,7 +203,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       if (actingForTutor) {
         return NextResponse.json(
           {
-            error: `This class's tutor needs to reconnect ${provider === 'zoom' ? 'Zoom' : 'Google Meet'} before a link can be generated.`,
+            error: "This class's tutor needs to reconnect Google Meet before a link can be generated.",
           },
           { status: 422 },
         );
@@ -211,7 +213,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       // where the tutor pressed Join — rather than to the class's first tab,
       // and the path is encoded so its ?tab= survives as part of `from`.
       const from = encodeURIComponent(`/tutor/classes/${groupId}?tab=sessions`);
-      const connectPath = provider === 'zoom' ? '/api/auth/zoom/connect' : '/api/auth/google/connect';
+      const connectPath = '/api/auth/google/connect';
       return NextResponse.json(
         { error: 'token_expired', reconnectUrl: `${connectPath}?from=${from}` },
         { status: 401 }

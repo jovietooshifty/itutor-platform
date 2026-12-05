@@ -9,7 +9,7 @@
 //  - generated: made when the tutor presses Generate link, used for 30 days,
 //               then expired until the tutor generates a new one.
 //
-// These series routes used to mint their own Meet / Zoom room per
+// These series routes used to mint their own Meet room per
 // group_sessions row, and silently re-mint it after 30 days. That broke "the
 // tutor generates the link, and everyone uses that one link", so they now hand
 // out the class link or explain why there isn't one. Nothing here creates a
