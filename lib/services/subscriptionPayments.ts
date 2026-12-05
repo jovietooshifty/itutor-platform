@@ -10,6 +10,7 @@ import { type SupabaseClient } from '@supabase/supabase-js';
 import { calculateCommissionForTutor } from '@/lib/utils/commissionCalculator';
 import type { SubscriptionPaymentType } from '@/lib/types/groups';
 import { trackForUser } from '@/lib/analytics/track';
+import { stampCheckoutRef } from '@/lib/analytics/checkoutRef';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { recordQualifyingPayment } from '@/lib/credits/qualifyingPayment';
 import { withOptionalCredits } from '@/lib/credits/cash';
@@ -84,6 +85,9 @@ export async function createPendingSubscriptionPayment(
     .single();
 
   if (error) throw error;
+  // The attribution link the payer followed, for the paid-join record (mig 311).
+  // Renewals are stamped too; they never create a join, so it is harmless.
+  await stampCheckoutRef(admin, (data as PendingPaymentRow).id);
   return data as PendingPaymentRow;
 }
 
