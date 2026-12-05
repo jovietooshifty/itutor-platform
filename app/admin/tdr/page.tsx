@@ -19,7 +19,6 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 
 type Row = {
   tutorId: string;
@@ -80,10 +79,6 @@ export default function AdminTdrPage() {
       const p = profile as { role: string | null; is_reviewer: boolean | null; email: string | null } | null;
       if (!p || (p.role !== 'admin' && !p.is_reviewer)) {
         router.replace('/');
-        return;
-      }
-      if (isEmailManagementOnlyAdmin(p.email)) {
-        router.replace('/admin/emails');
         return;
       }
       setAuthLoading(false);

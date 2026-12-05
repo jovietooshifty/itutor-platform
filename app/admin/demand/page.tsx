@@ -19,7 +19,6 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 import type { DemandMap, NotifyEntry, NotifyStatus, SubjectRank } from '@/lib/finder/demandMap';
 import {
   BarLegend,
@@ -92,12 +91,8 @@ export default function AdminDemandPage() {
         .select('role, email')
         .eq('id', user.id)
         .single();
-      if (profile?.role !== 'admin') {
+      if (profile?.role !== 'admin' && profile?.role !== 'marketing') {
         router.push('/login');
-        return;
-      }
-      if (isEmailManagementOnlyAdmin(profile.email)) {
-        router.replace('/admin/emails');
         return;
       }
       setAuthLoading(false);

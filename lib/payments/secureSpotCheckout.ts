@@ -43,6 +43,7 @@ import {
 import type { SessionPattern } from '@/lib/utils/scheduleFormat';
 import { notifySpotSecured } from '@/lib/services/secureSpotService';
 import { track, trackForUser } from '@/lib/analytics/track';
+import { stampCheckoutRef } from '@/lib/analytics/checkoutRef';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 
 const SESSION_COLUMNS =
@@ -172,6 +173,8 @@ export async function createSecureSpotCheckout(params: {
 
   const enrollmentId: string = claim.enrollment_id;
   const subscriptionPaymentId: string | null = claim.subscription_payment_id ?? null;
+  // The attribution link the payer followed, for the paid-join record (mig 311).
+  await stampCheckoutRef(admin as any, subscriptionPaymentId);
 
   // ── enrolment_started ──
   // Emitted at the CLAIM, not at the button press. This is the first moment a

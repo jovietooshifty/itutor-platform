@@ -10,7 +10,6 @@ import { getServiceClient } from '@/lib/supabase/server';
 import { applyRequestDecision, decisionActor } from '@/lib/verification/decide';
 import { sendEmail } from '@/lib/services/emailService';
 import { verificationCongratulationsEmail } from '@/lib/email-templates/tutor';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 
 export const dynamic = 'force-dynamic';
 
@@ -80,12 +79,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (profile.role === 'admin' && isEmailManagementOnlyAdmin(profile.email)) {
-      return NextResponse.json(
-        { error: 'Forbidden: this account is restricted to Email Management only' },
-        { status: 403 }
-      );
-    }
 
     // Use service role for bulk operations
     const serviceSupabase = getServiceClient();

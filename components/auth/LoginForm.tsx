@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import {
   getAdminHomePath,
-  isEmailManagementOnlyAdmin,
+  isMarketingRole,
 } from '@/lib/auth/adminAccess';
 import SocialLoginButton from '@/components/SocialLoginButton';
 
@@ -72,11 +72,11 @@ export default function LoginForm({ onSwitchMode, onSuccess, redirectTo }: Login
 
       const role = resolvedProfile?.role;
       const isReviewer = !!resolvedProfile?.is_reviewer;
-      const isEmailOnly = isEmailManagementOnlyAdmin(resolvedProfile?.email);
-
-      if (isEmailOnly) {
+      // The marketing role always lands on its own home page: a ?redirect= to
+      // some other page would only bounce off app/admin/layout.tsx.
+      if (isMarketingRole(role)) {
         onSuccess?.();
-        router.push('/admin/emails');
+        router.push(getAdminHomePath(role));
         return;
       }
 
@@ -88,7 +88,7 @@ export default function LoginForm({ onSwitchMode, onSuccess, redirectTo }: Login
 
       if (role === 'admin') {
         onSuccess?.();
-        router.push(getAdminHomePath(resolvedProfile?.email));
+        router.push(getAdminHomePath(role));
         return;
       }
 

@@ -4,16 +4,19 @@
 //         accounts that have redeemed the most
 //   POST  create a campaign:
 //         batch {kind:'batch', name, value_ttd, count, starts_at?, ends_at?,
-//                eligibility?, credit_expiry_days?, max_redemptions?, note?}
+//                eligibility?, credit_expiry_days?, max_redemptions?, note?,
+//                budget_ttd?, max_per_account?}
 //         promo {kind:'promo', name, value_ttd, code, starts_at?, ends_at?,
-//                max_redemptions?, eligibility?, credit_expiry_days?, note?}
+//                max_redemptions?, eligibility?, credit_expiry_days?, note?,
+//                budget_ttd?, max_per_account?}
 //
-// Reading is open to reviewers; creating needs role 'admin'. Every write is
-// audited.
+// Reading is open to reviewers and the marketing role; creating needs role
+// 'admin' or 'marketing'. Creation is audited BEFORE the campaign is made and
+// refused if the audit row cannot be written (migration 309, spec "Security").
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/supabase/server';
-import { logAdminAction } from '@/lib/services/adminAudit';
+import { logAdminActionStrict } from '@/lib/services/adminAudit';
 import { requireCreditAdmin } from '@/lib/credits/adminAccess';
 import { getCreditSettings } from '@/lib/credits/settings';
 import { MAX_BATCH_SIZE, createBatchCodes, normaliseCode, promoCodeProblem } from '@/lib/credits/codes';
@@ -30,17 +33,22 @@ function readDate(v: unknown): string | null | undefined {
 }
 
 export async function GET() {
-  const { error } = await requireCreditAdmin();
+  const { error } = await requireCreditAdmin({ marketing: true });
   if (error) return error;
 
   const admin = getServiceClient();
   const settings = await getCreditSettings(admin, { fresh: true });
   if (!settings) return NextResponse.json({ unavailable: true });
 
-  const [{ data: campaigns, error: cErr }, { data: stats, error: sErr }] = await Promise.all([
+  const [{ data: campaigns, error: cErr }, { data: stats, error: sErr }, { data: budget }] = await Promise.all([
     admin.from('credit_campaigns').select('*').order('created_at', { ascending: false }),
     admin.rpc('credit_campaign_stats'),
+    // Migration 309. Absent before it: every campaign then shows no budget.
+    admin.rpc('credit_campaign_budget'),
   ]);
+  const committedBy = new Map(
+    ((budget ?? []) as Array<{ campaign_id: string; committed_ttd: number }>).map((b) => [b.campaign_id, Number(b.committed_ttd)])
+  );
   if (cErr || sErr) {
     if (isMissingSchema(cErr ?? sErr)) return NextResponse.json({ unavailable: true, reason: 'migration_269' });
     return NextResponse.json({ error: (cErr ?? sErr)?.message }, { status: 500 });
@@ -83,9 +91,15 @@ export async function GET() {
     },
     campaigns: (campaigns ?? []).map((c) => {
       const s = statsBy.get(c.id) ?? {};
+      const budgetTtd = c.budget_ttd === null || c.budget_ttd === undefined ? null : Number(c.budget_ttd);
+      const committed = committedBy.get(c.id) ?? 0;
       return {
         ...c,
         value_ttd: Number(c.value_ttd),
+        budget_ttd: budgetTtd,
+        max_per_account: c.max_per_account ?? null,
+        budget_committed_ttd: committed,
+        budget_left_ttd: budgetTtd === null ? null : Math.max(0, Math.round((budgetTtd - committed) * 100) / 100),
         code: codeOf.get(c.id) ?? null,
         codes_issued: Number(s.codes_issued ?? 0),
         codes_redeemed: Number(s.codes_redeemed ?? 0),
@@ -109,7 +123,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { error, admin: actor } = await requireCreditAdmin({ write: true });
+  const { error, admin: actor } = await requireCreditAdmin({ write: true, marketing: true });
   if (error) return error;
 
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
@@ -127,6 +141,12 @@ export async function POST(req: NextRequest) {
     ? null
     : Number(body.credit_expiry_days);
   const eligibility = body.eligibility === 'new_accounts' ? 'new_accounts' : 'anyone';
+  const budgetTtd = body.budget_ttd === null || body.budget_ttd === '' || body.budget_ttd === undefined
+    ? null
+    : Math.round(Number(body.budget_ttd) * 100) / 100;
+  const maxPerAccount = body.max_per_account === null || body.max_per_account === '' || body.max_per_account === undefined
+    ? null
+    : Number(body.max_per_account);
 
   if (!kind) return NextResponse.json({ error: 'Choose a batch of codes or a promo code' }, { status: 400 });
   if (name.length < 2 || name.length > 120) return NextResponse.json({ error: 'Give the campaign a name' }, { status: 400 });
@@ -141,6 +161,15 @@ export async function POST(req: NextRequest) {
   }
   if (expiryDays !== null && !(Number.isInteger(expiryDays) && expiryDays >= 1)) {
     return NextResponse.json({ error: 'Credit expiry must be a whole number of days' }, { status: 400 });
+  }
+  if (budgetTtd !== null && !(budgetTtd > 0 && budgetTtd <= 10_000_000)) {
+    return NextResponse.json({ error: 'Enter a TT$ budget' }, { status: 400 });
+  }
+  if (budgetTtd !== null && budgetTtd < value) {
+    return NextResponse.json({ error: 'The budget must cover at least one code' }, { status: 400 });
+  }
+  if (maxPerAccount !== null && !(Number.isInteger(maxPerAccount) && maxPerAccount >= 1)) {
+    return NextResponse.json({ error: 'The per-account limit must be a whole number' }, { status: 400 });
   }
 
   const service = getServiceClient();
@@ -158,15 +187,48 @@ export async function POST(req: NextRequest) {
     if (problem) return NextResponse.json({ error: problem }, { status: 400 });
   }
 
+  // The id is chosen here so the audit row can name the campaign before it
+  // exists: no audit row, no campaign.
+  const campaignId = crypto.randomUUID();
+  try {
+    await logAdminActionStrict(
+      { id: actor.id, email: actor.email },
+      {
+        action: 'credits.campaign.create',
+        targetType: 'credit_campaign',
+        targetId: campaignId,
+        targetLabel: name,
+        details: {
+          kind,
+          value_ttd: value,
+          count: kind === 'batch' ? count : 1,
+          code: promoCode,
+          eligibility,
+          ends_at: endsAt ?? null,
+          budget_ttd: budgetTtd,
+          max_per_account: maxPerAccount,
+          max_redemptions: maxRedemptions,
+        },
+      }
+    );
+  } catch {
+    return NextResponse.json({ error: 'Could not write the audit log, so the campaign was not created. Try again.' }, { status: 503 });
+  }
+
   const { data: campaign, error: insErr } = await service
     .from('credit_campaigns')
     .insert({
+      id: campaignId,
       name,
       kind,
       value_ttd: value,
       starts_at: startsAt ?? new Date().toISOString(),
       ends_at: endsAt ?? null,
       max_redemptions: maxRedemptions,
+      // Migration 309 columns: only sent when set, so creating a campaign
+      // still works on a database one migration behind.
+      ...(budgetTtd !== null ? { budget_ttd: budgetTtd } : {}),
+      ...(maxPerAccount !== null ? { max_per_account: maxPerAccount } : {}),
       eligibility,
       credit_expiry_days: expiryDays,
       status: body.status === 'draft' ? 'draft' : 'active',
@@ -192,17 +254,6 @@ export async function POST(req: NextRequest) {
     await service.from('credit_campaigns').delete().eq('id', campaign.id);
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Could not create the codes' }, { status: 500 });
   }
-
-  await logAdminAction(
-    { id: actor.id, email: actor.email },
-    {
-      action: 'credits.campaign.create',
-      targetType: 'credit_campaign',
-      targetId: campaign.id,
-      targetLabel: name,
-      details: { kind, value_ttd: value, count: kind === 'batch' ? count : 1, code: promoCode, eligibility, ends_at: endsAt ?? null },
-    }
-  );
 
   return NextResponse.json({ ok: true, campaign });
 }

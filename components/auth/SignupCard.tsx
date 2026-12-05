@@ -138,6 +138,8 @@ export default function SignupCard({
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [agree, setAgree] = useState(false);
+  // Optional link code from a school lead or creator (Marketing spec Q4).
+  const [referralCode, setReferralCode] = useState('');
   const [usernameError, setUsernameError] = useState('');
   const [usernameChecking, setUsernameChecking] = useState(false);
   const [usernameAvailable, setUsernameAvailable] = useState(false);
@@ -365,6 +367,7 @@ export default function SignupCard({
           password,
           role,
           verificationCode: joined,
+          referralCode: referralCode.trim() || undefined,
         }),
       });
       const regData = await regRes.json();
@@ -527,6 +530,13 @@ export default function SignupCard({
                             {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                           </button>
                         </div>
+                      </Field>
+
+                      <Field label="Invite or referral code (optional)">
+                        <input type="text" value={referralCode} onChange={(e) => setReferralCode(e.target.value)}
+                          placeholder="If someone gave you one" autoComplete="off" autoCapitalize="none" maxLength={80}
+                          className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none transition focus:border-itutor-green focus:ring-2 focus:ring-green-100"
+                          disabled={loading} />
                       </Field>
 
                       <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-sm text-gray-500">
