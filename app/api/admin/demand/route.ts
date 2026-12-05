@@ -128,7 +128,8 @@ interface Cluster {
 }
 
 export async function GET(_req: NextRequest) {
-  const { error: authError } = await requireAdmin();
+  // Read-only, so the marketing role may see it (Marketing Admin Account Spec).
+  const { error: authError } = await requireAdmin('marketing');
   if (authError) return authError;
 
   const service = getServiceClient();
