@@ -308,6 +308,11 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
           // it is something someone acts on weekly, not a setting.
           { href: '/admin/demand', label: 'Demand Map', icon: icons.search },
         ]},
+        // What the marketing role sees, for full admins too (migrations 308-312).
+        { label: 'Growth', items: [
+          { href: '/admin/marketing', label: 'Growth Dashboard', icon: icons.dashboard },
+          { href: '/admin/marketing/activity', label: 'Class & Tutor Activity', icon: icons.book },
+        ]},
         { label: 'Finance', items: [
           { href: '/admin/payments', label: 'Payments Overview', icon: icons.creditCard },
           { href: '/admin/payments/one-on-one', label: 'One-on-One Payments', icon: icons.creditCard },
