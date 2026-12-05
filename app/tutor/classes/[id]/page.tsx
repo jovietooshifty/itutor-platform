@@ -110,7 +110,7 @@ import { type ScheduleEntry } from '@/lib/utils/scheduleFormat';
 import { preorderReasonMessage, type PreorderIneligibility } from '@/lib/payments/secureSpot';
 import ClassPausePanel from '@/components/tutor/ClassPausePanel';
 import ScheduleSessionsModal, { type CreatedOccurrence } from '@/components/tutor/classes/ScheduleSessionsModal';
-import { ClassLinkPanel, generateClassLink, providerLabel, useVideoConnection } from '@/components/tutor/classes/ClassLinkChoice';
+import { ClassLinkPanel, LinkRotationBanner, generateClassLink, providerLabel, useVideoConnection } from '@/components/tutor/classes/ClassLinkChoice';
 import { liveClassLink, isClassLinkExpired } from '@/lib/utils/meetingLink';
 import type { MeetingLinkMode } from '@/lib/types/groups';
 
@@ -1522,6 +1522,19 @@ function SessionsTab({ sessions, groupId, setSessions, reconnected, group, onOpe
 
   return (
     <div className="space-y-4">
+      {/* Month-end recommendation to rotate the tutor's own link. Advice only:
+          the link keeps working. Not for an in-person-only class, nor where
+          migration 263 is missing and no link has a date. */}
+      {!physical && group.linkSetAtAvailable && (
+        <LinkRotationBanner
+          groupId={groupId}
+          mode={group.meetingLinkMode}
+          url={group.meetingLink}
+          setAt={group.meetingLinkSetAt}
+          onRotate={() => onOpenSchedule(true)}
+        />
+      )}
+
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-lg font-bold text-ink">Sessions</h2>

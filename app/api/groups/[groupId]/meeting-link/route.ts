@@ -162,7 +162,7 @@ export async function POST(req: NextRequest, { params }: Params) {
         {
           error: actingForTutor
             ? "This class's tutor hasn't connected Google Meet, so a meeting link can't be generated for them."
-            : 'Google Meet isn't connected. Go to Settings → Video Setup to connect Google Meet, then generate the link.',
+            : "Google Meet isn't connected. Go to Settings → Video Setup to connect Google Meet, then generate the link.",
         },
         { status: 422 }
       );
