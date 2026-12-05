@@ -41,6 +41,8 @@ import { cn } from '@/lib/utils';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import { supabase } from '@/lib/supabase/client';
 import { normalizeClassLinkUrl, isClassLinkExpired, linkExpiresAt, liveClassLink } from '@/lib/utils/meetingLink';
+import { inRotationWindow, isRotationDue, rotationWindowStart } from '@/lib/classes/linkRotation';
+import { trinidadToday } from '@/lib/payments/secureSpot';
 import type { MeetingLinkMode } from '@/lib/types/groups';
 
 // ── Video provider connection ───────────────────────────────────────────────
@@ -230,7 +232,8 @@ export function displayLink(url: string): string {
  * the editor, the Sessions strip and the Settings card. One string so the
  * three can't drift apart.
  */
-const OWN_LINK_NOTE = "iTutor never changes or expires your own link. It stays until you edit it.";
+const OWN_LINK_NOTE =
+  "iTutor never changes or expires your own link. We recommend swapping it for a new one each month, so students who have left the class can't keep joining.";
 
 /** "5 Jan" (with the year when it isn't this year). */
 export function formatLinkDate(d: Date): string {
@@ -820,6 +823,117 @@ export function ClassLinkPanel({
       ) : (
         editor
       )}
+    </div>
+  );
+}
+
+// ── Month-end rotation banner ───────────────────────────────────────────────
+
+/** Per class, so "Not now" on one class doesn't silence another. */
+function rotationDismissKey(groupId: string): string {
+  return `itutor:link-rotation-dismissed:${groupId}`;
+}
+
+/**
+ * "Recommended: rotate your class link", at the top of the Sessions tab.
+ * A recommendation only: the current link keeps working, nothing is blocked,
+ * and iTutor never replaces or expires a tutor's own link.
+ *
+ * Shown for a custom-mode class with a link saved, once isRotationDue says the
+ * link predates the latest month-end window, and until a new link is saved —
+ * the caller passes the fresh meeting_link_set_at from the save, so it goes
+ * away the moment the tutor rotates. The caller decides whether the class has
+ * a link to rotate at all: an in-person-only class, or a database without
+ * migration 263 (where every setAt reads as unknown, i.e. due forever), must
+ * not render this.
+ *
+ * "Not now" is remembered per class in localStorage as the window it was
+ * dismissed in (rotationWindowStart), so it stays quiet for the rest of that
+ * window and comes back when the next one opens. Storage can throw (private
+ * windows, blocked site data); the banner then just can't remember, and "Not
+ * now" still hides it for as long as this component is mounted.
+ *
+ * Renders nothing until mounted: both the stored dismissal and "today" are
+ * browser-only facts, and reading them during the first render would differ
+ * from a server render.
+ */
+export function LinkRotationBanner({
+  groupId,
+  mode,
+  url,
+  setAt,
+  onRotate,
+}: {
+  groupId: string;
+  mode: MeetingLinkMode;
+  url: string;
+  setAt: string | null;
+  /** Opens the link editor — the same action as Edit on the Class link strip. */
+  onRotate: () => void;
+}) {
+  const [mounted, setMounted] = useState(false);
+  const [dismissedWindow, setDismissedWindow] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem(rotationDismissKey(groupId));
+    } catch {
+      /* storage unavailable — nothing remembered */
+    }
+    setDismissedWindow(stored);
+    setMounted(true);
+  }, [groupId]);
+
+  if (!mounted || mode !== 'custom' || !url || !isRotationDue(setAt)) return null;
+
+  const today = trinidadToday();
+  const windowStart = rotationWindowStart(today);
+  if (dismissedWindow === windowStart) return null;
+
+  const dismiss = () => {
+    setDismissedWindow(windowStart);
+    try {
+      window.localStorage.setItem(rotationDismissKey(groupId), windowStart);
+    } catch {
+      /* storage unavailable — hidden until the tab remounts */
+    }
+  };
+
+  // Due stays due past the window until a new link is saved, and a link from
+  // before migration 263 has no date at all, so "it's the end of the month"
+  // is only said when it is.
+  const body = inRotationWindow(today)
+    ? "It's the end of the month. We recommend creating a new meeting link in Zoom, Teams or Meet and pasting it here, so students who have left the class can't keep joining. Your current link keeps working either way."
+    : "This class is still using a link from before the last month end. We recommend creating a new meeting link in Zoom, Teams or Meet and pasting it here, so students who have left the class can't keep joining. Your current link keeps working either way.";
+
+  return (
+    <div role="status" className="rounded-2xl border border-border bg-muted/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="flex items-start gap-3 flex-1 min-w-0">
+        <div className="size-9 rounded-xl bg-brand/10 grid place-items-center shrink-0">
+          <RefreshCw className="size-4 text-brand-deep" />
+        </div>
+        <div className="text-sm text-ink min-w-0">
+          <div className="font-semibold">Recommended: rotate your class link</div>
+          <div className="text-xs text-muted-foreground mt-0.5">{body}</div>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 shrink-0 sm:justify-end">
+        <button
+          type="button"
+          onClick={dismiss}
+          className="px-3 py-2 rounded-lg text-xs font-semibold text-muted-foreground hover:bg-muted"
+        >
+          Not now
+        </button>
+        <button
+          type="button"
+          onClick={onRotate}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-brand text-white text-xs font-semibold hover:bg-brand/90"
+        >
+          <LinkIcon className="size-3.5" /> Paste new link
+        </button>
+      </div>
     </div>
   );
 }
