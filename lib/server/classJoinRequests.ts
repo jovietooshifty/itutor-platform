@@ -259,10 +259,12 @@ export async function performGroupJoin(
   if (!group || group.archived_at) return { ok: false, reason: 'class_unavailable' };
   if (group.tutor_id === params.studentId) return { ok: false, reason: 'own_class' };
 
-  // A paid class must go through the subscribe flow, not this free-join path.
-  // approveClassJoinRequest enforces the same rule so no path can hand out a
-  // paid seat for free.
-  if (costsMoney(group)) return { ok: false, reason: 'payment_required' };
+  // A paid class must never get an APPROVED seat from this free path: the seat
+  // comes from paying (subscribe flow). approveClassJoinRequest enforces the
+  // same rule. A paid class that needs the tutor's approval still gets a
+  // PENDING row here: that is the join request, and the subscribe flow raises
+  // it through this function ("approval = permission to pay").
+  if (costsMoney(group) && !group.require_join_requests) return { ok: false, reason: 'payment_required' };
 
   const { data: existing } = await admin
     .from('group_members')

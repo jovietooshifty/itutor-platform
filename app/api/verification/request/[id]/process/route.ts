@@ -1,7 +1,7 @@
 ﻿import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { ocrProvider } from '@/lib/ocr/ocrProvider';
-import { requireAdmin } from '@/lib/middleware/adminAuth';
+import { forbidden, requireSignedIn } from '@/lib/server/ownerOrAdmin';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,8 +9,10 @@ export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const authResult = await requireAdmin('full');
-  if (authResult.error) return authResult.error;
+  // The tutor who uploaded the document (the verification pages start the
+  // check right after upload), or an admin/reviewer.
+  const auth = await requireSignedIn();
+  if (auth.error) return auth.error;
 
   try {
     const requestId = params.id;
@@ -30,6 +32,8 @@ export async function POST(
     if (requestError || !verificationRequest) {
       return NextResponse.json({ error: 'Verification request not found' }, { status: 404 });
     }
+
+    if (!auth.isAdmin && verificationRequest.tutor_id !== auth.userId) return forbidden();
 
     if (verificationRequest.status !== 'SUBMITTED') {
       return NextResponse.json(
