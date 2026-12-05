@@ -58,6 +58,8 @@ export default function CompleteRolePage() {
   const [role, setRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Optional link code from a school lead or creator (Marketing spec Q4).
+  const [referralCode, setReferralCode] = useState('');
   const [checkingSession, setCheckingSession] = useState(true);
   // PARENT_ACCOUNTS_ENABLED, served by /api/feature-flags. This page used to
   // hard-code the parent card as "Coming soon", so turning the flag on opened
@@ -186,7 +188,7 @@ export default function CompleteRolePage() {
     setError('');
     setLoading(true);
     try {
-      await saveProfile({ role: 'set-role', newRole: role });
+      await saveProfile({ role: 'set-role', newRole: role, referral_code: referralCode.trim() || undefined });
       if (role === 'parent') { router.push(returnTo ?? '/parent/dashboard'); return; }
       setStep('profile');
     } catch (err) {
@@ -315,6 +317,12 @@ export default function CompleteRolePage() {
                   </div>
                   )}
                 </div>
+                <label className="mt-5 block text-sm font-medium text-gray-700">
+                  Invite or referral code <span className="font-normal text-gray-400">(optional)</span>
+                  <input type="text" value={referralCode} onChange={(e) => setReferralCode(e.target.value)}
+                    placeholder="If someone gave you one" autoComplete="off" autoCapitalize="none" maxLength={80}
+                    className="mt-1.5 w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm font-normal outline-none transition focus:border-itutor-green focus:ring-2 focus:ring-green-100" />
+                </label>
                 <button onClick={handleRoleContinue} disabled={!role || loading}
                   className="mt-6 w-full rounded-xl bg-itutor-green py-3 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-40">
                   {loading ? <Loader2 className="mx-auto h-4 w-4 animate-spin" /> : 'Continue'}

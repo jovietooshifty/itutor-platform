@@ -1,32 +1,189 @@
 // /api/admin/campaign-links — the tracking links behind /admin/link-tracking.
 //
-//   GET   ?days=30        every link with its clicks / visitors / signups
-//   POST  {platform, label?, code?, landing_path?, primary?}   add a link
-//   PATCH {code, label?, landing_path?, active?}               edit or retire one
+//   GET   ?days=30        every link with its clicks / visitors / signups,
+//                         grouped by platform
+//   GET   ?view=links&from=&to=&kind=&owner=&campaign=[&format=csv]
+//                         the flat report (migration 310): every link with
+//                         signups by account type and, after migration 311,
+//                         paid joins. Filters and CSV export.
+//   POST  {platform, label?, code?, landing_path?, primary?,
+//          kind?, owner_name?, campaign?}                      add a link
+//   PATCH {code, label?, landing_path?, active?,
+//          kind?, owner_name?, campaign?}                      edit or retire one
 //
 // A link's code is permanent once created: it is the URL people have already
 // posted. There is no DELETE for the same reason — retiring keeps the URL
 // working and keeps its history named. See migration 267.
+//
+// Open to admins and the marketing role. Every create and change is audited
+// BEFORE it is made and refused if the audit row cannot be written: a link
+// decides who is credited — and for school leads, paid — for a join.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/middleware/adminAuth';
 import { getServiceClient } from '@/lib/supabase/server';
+import { logAdminActionStrict } from '@/lib/services/adminAudit';
 // campaign_codes or campaign_link_stats absent = migration 267 not applied.
 import { isMissingSchema } from '@/lib/supabase/schemaErrors';
 import {
   EMPTY_STATS,
   LINK_CODE_PATTERN,
   LINK_PLATFORMS,
+  OTHER_PLATFORM,
+  isLinkKind,
   isLinkPlatform,
   isSafeLandingPath,
+  linkKindName,
+  platformName,
   type CampaignLink,
   type CampaignLinksPayload,
+  type LinkKind,
+  type LinkReportPayload,
+  type LinkReportRow,
   type LinkStats,
 } from '@/lib/analytics/campaignLinks';
 
 export const dynamic = 'force-dynamic';
 
 const LINK_COLUMNS = 'code, platform, label, is_primary, landing_path, active, created_at';
+/** Migration 310 columns. Selected separately so the page still loads one migration behind. */
+const LINK_COLUMNS_310 = `${LINK_COLUMNS}, kind, owner_name, campaign`;
+
+async function audit(
+  profile: { id?: string | null; email?: string | null } | null,
+  action: string,
+  code: string,
+  details: Record<string, unknown>
+): Promise<NextResponse | null> {
+  try {
+    await logAdminActionStrict(
+      { id: profile?.id ?? null, email: profile?.email ?? null },
+      // target_id is a uuid column; a link is named by its code, so it goes in the label.
+      { action, targetType: 'campaign_link', targetId: null, targetLabel: `/r/${code}`, details }
+    );
+    return null;
+  } catch {
+    return NextResponse.json(
+      { error: 'Could not write the audit log, so nothing was changed. Try again.' },
+      { status: 503 }
+    );
+  }
+}
+
+/** A YYYY-MM-DD (Trinidad, UTC-4) day boundary as an ISO instant; null when absent or invalid. */
+function dayBoundary(value: string | null, endOfDay: boolean): string | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const t = Date.parse(`${value}T00:00:00-04:00`);
+  if (!Number.isFinite(t)) return null;
+  return new Date(endOfDay ? t + 24 * 60 * 60 * 1000 : t).toISOString();
+}
+
+const csvCell = (v: unknown) => {
+  const s = v === null || v === undefined ? '' : String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+async function linkReport(req: NextRequest): Promise<NextResponse> {
+  const sp = req.nextUrl.searchParams;
+  const fromDay = sp.get('from');
+  const toDay = sp.get('to');
+  const since = dayBoundary(fromDay, false);
+  const until = dayBoundary(toDay, true);
+  const kind = sp.get('kind');
+  const owner = (sp.get('owner') ?? '').trim().toLowerCase();
+  const campaign = (sp.get('campaign') ?? '').trim().toLowerCase();
+
+  const service = getServiceClient();
+  const [linksRes, reportRes, paidRes] = await Promise.all([
+    service.from('campaign_codes').select(LINK_COLUMNS_310).order('created_at', { ascending: false }),
+    service.rpc('campaign_link_report', { p_since: since, p_until: until }),
+    // Migration 311. Absent before it: the paid-join columns are hidden.
+    service.rpc('paid_join_link_stats', { p_since: since, p_until: until }),
+  ]);
+
+  if (linksRes.error || reportRes.error) {
+    const error = linksRes.error ?? reportRes.error;
+    if (isMissingSchema(error)) return NextResponse.json({ unavailable: true, reason: 'migration_310' });
+    console.error('[admin/campaign-links] report failed:', error?.message);
+    return NextResponse.json({ error: 'Could not load the links report' }, { status: 500 });
+  }
+
+  const paidAvailable = !paidRes.error;
+  if (paidRes.error && !isMissingSchema(paidRes.error)) {
+    console.error('[admin/campaign-links] paid joins failed:', paidRes.error.message);
+  }
+
+  type ReportRow = Record<string, number | string>;
+  const reportBy = new Map(((reportRes.data ?? []) as ReportRow[]).map((r) => [String(r.code), r]));
+  const paidBy = new Map(
+    ((paidAvailable ? paidRes.data : []) as ReportRow[] | null ?? []).map((r) => [String(r.code), r])
+  );
+
+  const rows: LinkReportRow[] = ((linksRes.data ?? []) as unknown as Array<Record<string, unknown>>)
+    .map((link) => {
+      const code = String(link.code);
+      const r = reportBy.get(code) ?? {};
+      const p = paidBy.get(code);
+      return {
+        code,
+        platform: String(link.platform),
+        kind: (isLinkKind(link.kind) ? link.kind : 'social') as LinkKind,
+        label: (link.label as string | null) ?? null,
+        owner_name: (link.owner_name as string | null) ?? null,
+        campaign: (link.campaign as string | null) ?? null,
+        is_primary: link.is_primary === true,
+        landing_path: (link.landing_path as string | null) ?? null,
+        active: link.active !== false,
+        created_at: String(link.created_at),
+        clicks: Number(r.clicks ?? 0),
+        visitors: Number(r.visitors ?? 0),
+        signups: Number(r.signups ?? 0),
+        signups_student: Number(r.signups_student ?? 0),
+        signups_parent: Number(r.signups_parent ?? 0),
+        signups_tutor: Number(r.signups_tutor ?? 0),
+        paid_joins: paidAvailable ? Number(p?.paid_joins ?? 0) : null,
+        paid_joins_confirmed: paidAvailable ? Number(p?.confirmed ?? 0) : null,
+      };
+    })
+    .filter((row) => {
+      if (kind && isLinkKind(kind) && row.kind !== kind) return false;
+      if (owner && !(row.owner_name ?? '').toLowerCase().includes(owner)) return false;
+      if (campaign && !(row.campaign ?? '').toLowerCase().includes(campaign)) return false;
+      return true;
+    });
+
+  if (sp.get('format') === 'csv') {
+    const header = [
+      'link', 'type', 'platform', 'name', 'owner', 'campaign', 'active',
+      'clicks', 'visitors', 'signups', 'student_signups', 'parent_signups', 'tutor_signups',
+      ...(paidAvailable ? ['paid_joins', 'confirmed_paid_joins'] : []),
+    ];
+    const lines = rows.map((r) =>
+      [
+        `/r/${r.code}`, linkKindName(r.kind), platformName(r.platform), r.label ?? (r.is_primary ? 'Main link' : ''),
+        r.owner_name, r.campaign, r.active ? 'yes' : 'no',
+        r.clicks, r.visitors, r.signups, r.signups_student, r.signups_parent, r.signups_tutor,
+        ...(paidAvailable ? [r.paid_joins, r.paid_joins_confirmed] : []),
+      ].map(csvCell).join(',')
+    );
+    const range = `${fromDay || 'start'}_to_${toDay || 'today'}`;
+    return new NextResponse([header.join(','), ...lines].join('\n') + '\n', {
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="itutor-links_${range}.csv"`,
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
+  const payload: LinkReportPayload = {
+    from: fromDay,
+    to: toDay,
+    rows,
+    paid_joins_available: paidAvailable,
+  };
+  return NextResponse.json(payload, { headers: { 'Cache-Control': 'no-store' } });
+}
 
 interface StatsRow {
   level: 'link' | 'platform' | 'total';
@@ -65,8 +222,10 @@ function readLandingPath(value: unknown): { ok: true; path: string | null | unde
 }
 
 export async function GET(req: NextRequest) {
-  const { error: authError } = await requireAdmin();
+  const { error: authError } = await requireAdmin('marketing');
   if (authError) return authError;
+
+  if (req.nextUrl.searchParams.get('view') === 'links') return linkReport(req);
 
   const service = getServiceClient();
 
@@ -117,16 +276,29 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const { error: authError, profile } = await requireAdmin();
+  const { error: authError, profile } = await requireAdmin('marketing');
   if (authError) return authError;
 
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
-  const platform = body?.platform;
-  if (!isLinkPlatform(platform)) {
-    return NextResponse.json({ error: 'Choose Instagram, TikTok or Facebook.' }, { status: 400 });
+  const kind: LinkKind = body?.kind === undefined ? 'social' : isLinkKind(body.kind) ? body.kind : ('' as LinkKind);
+  if (!kind) return NextResponse.json({ error: 'Choose a link type.' }, { status: 400 });
+  const platform = body?.platform ?? (kind === 'social' ? undefined : OTHER_PLATFORM);
+  // Our own social accounts are one of the three; anything else may also be
+  // "other" (a flyer, a creator's YouTube, a school's newsletter).
+  if (!(isLinkPlatform(platform) || (kind !== 'social' && platform === OTHER_PLATFORM))) {
+    return NextResponse.json(
+      { error: kind === 'social' ? 'Choose Instagram, TikTok or Facebook.' : 'Choose a platform or Other.' },
+      { status: 400 }
+    );
+  }
+  const ownerName = readText(body?.owner_name, 120) || null;
+  const campaignName = readText(body?.campaign, 120) || null;
+  if ((kind === 'creator' || kind === 'ugc' || kind === 'school_lead') && !ownerName) {
+    return NextResponse.json({ error: 'Name who this link belongs to.' }, { status: 400 });
   }
 
-  const primary = body?.primary === true;
+  // A platform's main link is one of our own accounts' bio links.
+  const primary = body?.primary === true && kind === 'social';
   const label = readText(body?.label, 120) || null;
   if (!primary && !label) {
     return NextResponse.json({ error: 'Give the link a name, like "Bio link".' }, { status: 400 });
@@ -148,6 +320,18 @@ export async function POST(req: NextRequest) {
   }
 
   const service = getServiceClient();
+
+  const { data: taken } = await service.from('campaign_codes').select('code').eq('code', code).maybeSingle();
+  if (taken) {
+    return NextResponse.json({ error: `/r/${code} is already taken. Choose a different ending.` }, { status: 409 });
+  }
+
+  const denied = await audit(profile, 'link.create', code, {
+    kind, platform, label: primary ? null : label, owner_name: ownerName, campaign: campaignName,
+    landing_path: landing.path ?? null, primary,
+  });
+  if (denied) return denied;
+
   const { data, error } = await service
     .from('campaign_codes')
     .insert({
@@ -155,7 +339,11 @@ export async function POST(req: NextRequest) {
       platform,
       label: primary ? null : label,
       is_primary: primary,
-      kind: 'social',
+      kind,
+      // Migration 310 columns: sent only when set, so a social link can still
+      // be created one migration behind.
+      ...(ownerName ? { owner_name: ownerName } : {}),
+      ...(campaignName ? { campaign: campaignName } : {}),
       landing_path: landing.path ?? null,
       created_by: profile?.id ?? null,
     })
@@ -177,7 +365,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const { error: authError } = await requireAdmin();
+  const { error: authError, profile } = await requireAdmin('marketing');
   if (authError) return authError;
 
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
@@ -189,7 +377,7 @@ export async function PATCH(req: NextRequest) {
   const service = getServiceClient();
   const { data: existing, error: readError } = await service
     .from('campaign_codes')
-    .select('code, is_primary')
+    .select('*')
     .eq('code', code)
     .maybeSingle();
   if (readError) {
@@ -217,10 +405,31 @@ export async function PATCH(req: NextRequest) {
 
   if (typeof body?.active === 'boolean') update.active = body.active;
 
+  if (body?.kind !== undefined) {
+    if (!isLinkKind(body.kind)) return NextResponse.json({ error: 'Choose a link type.' }, { status: 400 });
+    if (existing.is_primary && body.kind !== 'social') {
+      return NextResponse.json({ error: 'A platform’s main link stays a social link.' }, { status: 400 });
+    }
+    update.kind = body.kind;
+  }
+  const ownerName = readText(body?.owner_name, 120);
+  if (ownerName !== undefined) update.owner_name = ownerName || null;
+  const campaignName = readText(body?.campaign, 120);
+  if (campaignName !== undefined) update.campaign = campaignName || null;
+
   if (Object.keys(update).length === 0) {
     return NextResponse.json({ error: 'Nothing to change' }, { status: 400 });
   }
   update.updated_at = new Date().toISOString();
+
+  const changed: Record<string, { from: unknown; to: unknown }> = {};
+  for (const [field, to] of Object.entries(update)) {
+    if (field === 'updated_at') continue;
+    changed[field] = { from: (existing as Record<string, unknown>)[field] ?? null, to };
+  }
+  const action = update.active === false ? 'link.deactivate' : update.active === true ? 'link.reactivate' : 'link.update';
+  const denied = await audit(profile, action, code, { changed });
+  if (denied) return denied;
 
   const { data, error } = await service
     .from('campaign_codes')

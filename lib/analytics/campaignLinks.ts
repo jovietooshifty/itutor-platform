@@ -99,6 +99,66 @@ export interface CampaignLinksPayload {
 
 export const EMPTY_STATS: LinkStats = { clicks: 0, visitors: 0, signups: 0 };
 
+// ---------------------------------------------------------------------------
+// Link types (migration 310, Marketing Admin Account Spec)
+// ---------------------------------------------------------------------------
+
+export const LINK_KINDS = [
+  { id: 'social', name: 'Social', hint: 'Our own Instagram, TikTok or Facebook' },
+  { id: 'campaign', name: 'Campaign', hint: 'An ad, flyer or other campaign' },
+  { id: 'creator', name: 'Content creator', hint: 'A paid or partner creator' },
+  { id: 'ugc', name: 'UGC creator', hint: 'User-generated content' },
+  { id: 'school_lead', name: 'School lead', hint: 'Joins count toward this lead’s payout' },
+] as const;
+
+export type LinkKind = (typeof LINK_KINDS)[number]['id'];
+
+export function isLinkKind(value: unknown): value is LinkKind {
+  return LINK_KINDS.some((k) => k.id === value);
+}
+
+export function linkKindName(kind: string | null | undefined): string {
+  return LINK_KINDS.find((k) => k.id === kind)?.name ?? 'Social';
+}
+
+/**
+ * Platform for links that are not one of our social accounts: a school
+ * lead's flyer, a creator's YouTube, a campaign poster. Matches the
+ * campaign_codes.platform pattern.
+ */
+export const OTHER_PLATFORM = 'other';
+
+/** One row of the flat links report (GET /api/admin/campaign-links?view=links). */
+export interface LinkReportRow {
+  code: string;
+  platform: string;
+  kind: LinkKind;
+  label: string | null;
+  owner_name: string | null;
+  campaign: string | null;
+  is_primary: boolean;
+  landing_path: string | null;
+  active: boolean;
+  created_at: string;
+  clicks: number;
+  visitors: number;
+  signups: number;
+  signups_student: number;
+  signups_parent: number;
+  signups_tutor: number;
+  /** Null until migration 311 (paid joins) is applied. */
+  paid_joins: number | null;
+  paid_joins_confirmed: number | null;
+}
+
+export interface LinkReportPayload {
+  from: string | null;
+  to: string | null;
+  rows: LinkReportRow[];
+  /** False until migration 311: the page then hides the paid-join columns. */
+  paid_joins_available: boolean;
+}
+
 /** Signups per unique visitor. Null when nobody has visited yet. */
 export function conversionRate(stats: LinkStats): number | null {
   return stats.visitors > 0 ? stats.signups / stats.visitors : null;
