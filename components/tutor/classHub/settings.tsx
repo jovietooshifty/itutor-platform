@@ -372,11 +372,13 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
   // result is folded into the class, the draft AND the saved snapshot at once;
   // leaving either copy behind would light up "unsaved changes" for something
   // that is already saved (or have Discard put the old link back on screen).
-  const handleClassLinkSaved = (mode: MeetingLinkMode, url: string, setAt: string | null) => {
+  const handleClassLinkSaved = (mode: MeetingLinkMode, url: string, setAt: string | null, generatedAt?: string | null) => {
     const patch = {
       meetingLinkMode: mode,
       meetingLink: url,
-      meetingLinkGeneratedAt: mode === 'custom' || mode !== group.meetingLinkMode ? null : group.meetingLinkGeneratedAt,
+      meetingLinkGeneratedAt: generatedAt !== undefined
+        ? generatedAt
+        : mode === 'custom' || mode !== group.meetingLinkMode ? null : group.meetingLinkGeneratedAt,
       meetingLinkSetAt: mode === 'custom' ? setAt : null,
     };
     setGroup((g) => g ? { ...g, ...patch } : g);
@@ -788,8 +790,10 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                 tutorId={group.tutorId}
                 mode={group.meetingLinkMode}
                 url={group.meetingLink}
+                generatedAt={group.meetingLinkGeneratedAt}
                 linkModeAvailable={group.linkModeAvailable}
                 onSaved={handleClassLinkSaved}
+                onGenerated={(url, generatedAt) => handleClassLinkSaved('generated', url, null, generatedAt)}
               />
             </>
           )}

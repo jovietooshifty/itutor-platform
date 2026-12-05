@@ -543,12 +543,15 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange }: 
   // changes or the link is the tutor's own. setAt is the server's, so a
   // rotated link takes the month-end banner down at once; it only means
   // anything for the tutor's own link.
-  const handleLinkSaved = (mode: MeetingLinkMode, url: string, setAt: string | null) =>
+  // `generatedAt` is passed only by Generate link.
+  const handleLinkSaved = (mode: MeetingLinkMode, url: string, setAt: string | null, generatedAt?: string | null) =>
     setGroup((g) => g ? {
       ...g,
       meetingLinkMode: mode,
       meetingLink: url,
-      meetingLinkGeneratedAt: mode === 'custom' || mode !== g.meetingLinkMode ? null : g.meetingLinkGeneratedAt,
+      meetingLinkGeneratedAt: generatedAt !== undefined
+        ? generatedAt
+        : mode === 'custom' || mode !== g.meetingLinkMode ? null : g.meetingLinkGeneratedAt,
       meetingLinkSetAt: mode === 'custom' ? setAt : null,
     } : g);
 
