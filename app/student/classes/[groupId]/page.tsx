@@ -213,11 +213,25 @@ function EnrolledClassPageOld({ params }: { params: { groupId: string } }) {
         router.replace(`/student/explore/${groupId}`);
         return;
       }
-      setRawMemberStatus(membership?.status ?? null);
-      // Default to 'removed' (not 'active') when no membership row exists —
-      // a missing row means the student is not a current member and must
-      // not receive class access by default.
-      const s = membership?.status ?? 'removed';
+      // A paid class enrols through /subscribe, which writes group_enrollments
+      // and does not always leave a group_members row. A live paid enrolment
+      // is access in its own right (the API resolves it into
+      // viewer_membership.enrolled), so a missing roster row must not read as
+      // "removed" for someone who is paying. Only a missing row is overridden:
+      // an explicit banned/rejected/suspended row is the tutor's decision, and
+      // a 'removed' row stays removed unless the enrolment is genuinely live
+      // (ACTIVE/GRACE) — a lapsed secure-spot place is COMPLETED, not live.
+      const liveEnrolment = grp.viewer_membership?.enrolled === true;
+      const enrolStatus = grp.viewer_membership?.enrollment_status ?? null;
+      const paidAccess =
+        liveEnrolment &&
+        (!membership || (membership.status === 'removed' && (enrolStatus === 'ACTIVE' || enrolStatus === 'GRACE')));
+
+      setRawMemberStatus(paidAccess ? 'active' : (membership?.status ?? null));
+      // Default to 'removed' (not 'active') when no membership row exists and
+      // there is no paid enrolment — a missing row means the student is not a
+      // current member and must not receive class access by default.
+      const s = paidAccess ? 'active' : (membership?.status ?? 'removed');
       // Check if suspension has expired
       const suspUntil = membership?.suspended_until ? new Date(membership.suspended_until) : null;
       const suspExpired = suspUntil && suspUntil <= new Date();
