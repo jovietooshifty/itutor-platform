@@ -3,7 +3,6 @@ import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   getAdminHomePath,
-  isEmailManagementOnlyAdmin,
 } from '@/lib/auth/adminAccess';
 
 export const dynamic = 'force-dynamic';
@@ -90,10 +89,6 @@ export async function GET(request: NextRequest) {
     if (profile) {
       const role = profile.role;
 
-      if (isEmailManagementOnlyAdmin(session.user.email)) {
-        return NextResponse.redirect(new URL('/admin/emails', request.url));
-      }
-
       // Check if profile is complete
       if (role === 'student') {
         const hasBasicInfo = Boolean(profile.form_level);
@@ -108,8 +103,8 @@ export async function GET(request: NextRequest) {
         return NextResponse.redirect(new URL('/parent/dashboard', request.url));
       } else if (role === 'tutor') {
         return NextResponse.redirect(new URL('/tutor/dashboard', request.url));
-      } else if (role === 'admin') {
-        const adminPath = getAdminHomePath(session.user.email);
+      } else if (role === 'admin' || role === 'marketing') {
+        const adminPath = getAdminHomePath(role);
         return NextResponse.redirect(new URL(adminPath, request.url));
       }
     }

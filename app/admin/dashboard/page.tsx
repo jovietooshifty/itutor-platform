@@ -6,7 +6,6 @@ import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
 import Link from 'next/link';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 
 type SessionWithDetails = {
   id: string;
@@ -70,10 +69,6 @@ export default function AdminDashboardPage() {
         return;
       }
 
-      if (isEmailManagementOnlyAdmin(profile.email)) {
-        router.replace('/admin/emails');
-        return;
-      }
 
       // Fetch stats
       await fetchStats();

@@ -20,7 +20,6 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 import { Card, Pill, Segmented, Stat } from '@/components/admin/demand/DemandUi';
 import PlatformIcon from '@/components/admin/link-tracking/PlatformIcon';
 import {
@@ -586,12 +585,8 @@ export default function AdminLinkTrackingPage() {
         .select('role, email')
         .eq('id', user.id)
         .single();
-      if (profile?.role !== 'admin') {
+      if (profile?.role !== 'admin' && profile?.role !== 'marketing') {
         router.push('/login');
-        return;
-      }
-      if (isEmailManagementOnlyAdmin(profile.email)) {
-        router.replace('/admin/emails');
         return;
       }
       setAuthLoading(false);

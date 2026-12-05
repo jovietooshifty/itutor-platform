@@ -74,7 +74,7 @@ function landingPathFor(target: {
   is_reviewer?: boolean | null;
   email: string;
 }) {
-  if (target.role === 'admin') return getAdminHomePath(target.email);
+  if (target.role === 'admin' || target.role === 'marketing') return getAdminHomePath(target.role);
   if (target.is_reviewer) return '/reviewer/dashboard';
   if (target.role === 'tutor') return '/tutor/dashboard';
   if (target.role === 'parent') return '/parent/dashboard';

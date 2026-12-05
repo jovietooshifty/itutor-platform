@@ -15,7 +15,12 @@ import IOSInstallPrompt from '@/components/IOSInstallPrompt';
 import { initializePushNotifications } from '@/lib/services/browserPushService';
 import { isCommunitiesArchived } from '@/lib/featureFlags/communitiesArchived';
 import { isGroupsFeatureEnabled } from '@/lib/featureFlags/groupsFeature';
-import { getAdminHomePath, isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
+import {
+  MARKETING_HOME_PATH,
+  getAdminHomePath,
+  isMarketingAdminPath,
+  isMarketingRole,
+} from '@/lib/auth/adminAccess';
 import dynamic from 'next/dynamic';
 import UniversalSearchBar from '@/components/UniversalSearchBar';
 import LogoutConfirmModal from '@/components/LogoutConfirmModal';
@@ -107,10 +112,12 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
 
   const effectiveUserId = profile?.id || authUserId;
   const effectiveEmail = authEmail || profile?.email || null;
-  const emailOnlyAdmin = isEmailManagementOnlyAdmin(effectiveEmail);
+  // The marketing role renders inside role="admin" pages; its menu comes from
+  // its profile, not the prop.
+  const marketingAdmin = isMarketingRole(profile?.role);
   const showGroups = isGroupsFeatureEnabled();
   const hideCommunities = isCommunitiesArchived();
-  const showIcons = role !== 'reviewer' && !emailOnlyAdmin;
+  const showIcons = role !== 'reviewer' && !marketingAdmin;
 
   const displayName =
     profile?.display_name ||
@@ -118,7 +125,7 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
     userName ||
     'User';
   const initials = displayName.slice(0, 2).toUpperCase();
-  const roleLabel = role.charAt(0).toUpperCase() + role.slice(1);
+  const roleLabel = marketingAdmin ? 'Marketing' : role.charAt(0).toUpperCase() + role.slice(1);
 
   /* Persist collapse */
   useEffect(() => {
@@ -176,8 +183,8 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
   }, [role, effectiveUserId, pathname]);
 
   useEffect(() => {
-    if (emailOnlyAdmin && pathname !== '/admin/emails') router.replace('/admin/emails');
-  }, [emailOnlyAdmin, pathname, router]);
+    if (marketingAdmin && pathname && !isMarketingAdminPath(pathname)) router.replace(MARKETING_HOME_PATH);
+  }, [marketingAdmin, pathname, router]);
 
   const handleLogout = async () => {
     localStorage.clear(); sessionStorage.clear();
@@ -191,14 +198,27 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
       case 'tutor': return '/tutor/dashboard';
       case 'parent': return '/parent/dashboard';
       case 'reviewer': return '/reviewer/dashboard';
-      case 'admin': return getAdminHomePath(effectiveEmail);
+      case 'admin': return getAdminHomePath(profile?.role);
       default: return '/';
     }
   };
 
   const getNavSections = (): NavSection[] => {
-    if (emailOnlyAdmin) {
-      return [{ label: 'Admin', items: [{ href: '/admin/emails', label: 'Email Management', icon: icons.mail }] satisfies NavSectionItem[] }];
+    if (marketingAdmin) {
+      return [
+        { label: 'Growth', items: [
+          { href: '/admin/marketing', label: 'Growth Dashboard', icon: icons.dashboard },
+          { href: '/admin/link-tracking', label: 'Attribution Links', icon: icons.link },
+          { href: '/admin/credit-codes', label: 'Campaign Codes', icon: icons.sparkles },
+        ]},
+        { label: 'Insight', items: [
+          { href: '/admin/marketing/activity', label: 'Class & Tutor Activity', icon: icons.book },
+          { href: '/admin/demand', label: 'Unmet Demand', icon: icons.search },
+        ]},
+        { label: 'Email', items: [
+          { href: '/admin/emails', label: 'Email Management', icon: icons.mail },
+        ]},
+      ] satisfies NavSection[];
     }
 
     switch (role) {
