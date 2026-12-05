@@ -40,6 +40,10 @@ type Campaign = {
   status: 'draft' | 'active' | 'paused' | 'ended';
   note: string | null;
   code: string | null;
+  budget_ttd: number | null;
+  max_per_account: number | null;
+  budget_committed_ttd: number;
+  budget_left_ttd: number | null;
   codes_issued: number;
   codes_redeemed: number;
   redemptions: number;
@@ -59,7 +63,7 @@ type ListPayload = {
 
 type Detail = {
   campaign: Campaign;
-  stats: Omit<Campaign, 'id' | 'name' | 'kind' | 'value_ttd' | 'starts_at' | 'ends_at' | 'max_redemptions' | 'eligibility' | 'credit_expiry_days' | 'status' | 'note' | 'code'>;
+  stats: Omit<Campaign, 'id' | 'name' | 'kind' | 'value_ttd' | 'starts_at' | 'ends_at' | 'max_redemptions' | 'eligibility' | 'credit_expiry_days' | 'status' | 'note' | 'code' | 'max_per_account'>;
   codes: Array<{ id: string; code: string; status: string; use_count: number; max_uses: number | null; redeemed_by: string | null; redeemed_at: string | null }>;
   codes_total: number;
   page: number;
@@ -105,6 +109,8 @@ function CreateCampaign({ onCreated }: { onCreated: (id: string) => void }) {
     max_redemptions: '',
     eligibility: 'anyone',
     credit_expiry_days: '',
+    budget_ttd: '',
+    max_per_account: '',
     note: '',
   });
   const [busy, setBusy] = useState(false);
@@ -125,6 +131,8 @@ function CreateCampaign({ onCreated }: { onCreated: (id: string) => void }) {
       max_redemptions: form.max_redemptions || null,
       eligibility: form.eligibility,
       credit_expiry_days: form.credit_expiry_days || null,
+      budget_ttd: form.budget_ttd || null,
+      max_per_account: form.max_per_account || null,
       note: form.note,
     });
     setBusy(false);
@@ -197,6 +205,14 @@ function CreateCampaign({ onCreated }: { onCreated: (id: string) => void }) {
           <span className={label}>Credits expire after (days; blank = never)</span>
           <input className={input} type="number" min={1} value={form.credit_expiry_days} onChange={set('credit_expiry_days')} />
         </label>
+        <label>
+          <span className={label}>Total TT$ budget (blank = no budget)</span>
+          <input className={input} type="number" min={1} step="0.01" value={form.budget_ttd} onChange={set('budget_ttd')} />
+        </label>
+        <label>
+          <span className={label}>Redemptions per account (blank = once per code)</span>
+          <input className={input} type="number" min={1} value={form.max_per_account} onChange={set('max_per_account')} />
+        </label>
         <label className="sm:col-span-2 lg:col-span-3">
           <span className={label}>Internal note</span>
           <input className={input} value={form.note} onChange={set('note')} placeholder="Budget, partner, who asked for it" />
@@ -217,7 +233,7 @@ function CreateCampaign({ onCreated }: { onCreated: (id: string) => void }) {
   );
 }
 
-function CampaignDetail({ id, canEdit, onChanged }: { id: string; canEdit: boolean; onChanged: () => void }) {
+function CampaignDetail({ id, canEdit, canAdmin, onChanged }: { id: string; canEdit: boolean; canAdmin: boolean; onChanged: () => void }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
@@ -225,7 +241,14 @@ function CampaignDetail({ id, canEdit, onChanged }: { id: string; canEdit: boole
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [edit, setEdit] = useState<{ starts_at: string; ends_at: string; max_redemptions: string; value_ttd: string } | null>(null);
+  const [edit, setEdit] = useState<{
+    starts_at: string;
+    ends_at: string;
+    max_redemptions: string;
+    value_ttd: string;
+    budget_ttd: string;
+    max_per_account: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/admin/credit-codes/${id}?q=${encodeURIComponent(q)}&page=${page}`, { cache: 'no-store' });
@@ -326,6 +349,15 @@ function CampaignDetail({ id, canEdit, onChanged }: { id: string; canEdit: boole
         <Stat label="Spent" value={ttd(detail.stats.value_spent)} tone="green" />
         <Stat label="Outstanding" value={ttd(detail.stats.value_outstanding)} tone="amber" hint={detail.stats.value_clawed_back ? `${ttd(detail.stats.value_clawed_back)} reversed` : undefined} />
       </div>
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat
+          label="Budget left"
+          value={detail.stats.budget_left_ttd === null ? 'No budget' : ttd(detail.stats.budget_left_ttd)}
+          tone={detail.stats.budget_left_ttd !== null && detail.stats.budget_left_ttd < c.value_ttd ? 'red' : 'default'}
+          hint={detail.stats.budget_ttd === null ? undefined : `${ttd(detail.stats.budget_committed_ttd)} of ${ttd(detail.stats.budget_ttd)} committed`}
+        />
+        <Stat label="Per account" value={c.max_per_account ? `${c.max_per_account} max` : 'Once per code'} />
+      </div>
 
       {canEdit ? (
         <div className="mt-4 flex flex-wrap gap-2">
@@ -351,10 +383,12 @@ function CampaignDetail({ id, canEdit, onChanged }: { id: string; canEdit: boole
                 ends_at: toLocalInput(c.ends_at),
                 max_redemptions: c.max_redemptions ? String(c.max_redemptions) : '',
                 value_ttd: String(c.value_ttd),
+                budget_ttd: c.budget_ttd === null ? '' : String(c.budget_ttd),
+                max_per_account: c.max_per_account ? String(c.max_per_account) : '',
               })
             }
           >
-            Edit dates{c.kind === 'promo' ? ', cap or value' : ' or cap'}
+            Edit dates, limits or value
           </button>
         </div>
       ) : null}
@@ -373,12 +407,18 @@ function CampaignDetail({ id, canEdit, onChanged }: { id: string; canEdit: boole
             Max redemptions
             <input type="number" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.max_redemptions} onChange={(e) => setEdit({ ...edit, max_redemptions: e.target.value })} />
           </label>
-          {c.kind === 'promo' ? (
-            <label className="text-xs font-semibold text-gray-700">
-              TT$ value (future redemptions)
-              <input type="number" step="0.01" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.value_ttd} onChange={(e) => setEdit({ ...edit, value_ttd: e.target.value })} />
-            </label>
-          ) : null}
+          <label className="text-xs font-semibold text-gray-700">
+            TT$ value (future redemptions)
+            <input type="number" step="0.01" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.value_ttd} onChange={(e) => setEdit({ ...edit, value_ttd: e.target.value })} />
+          </label>
+          <label className="text-xs font-semibold text-gray-700">
+            Total TT$ budget (blank = none)
+            <input type="number" step="0.01" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.budget_ttd} onChange={(e) => setEdit({ ...edit, budget_ttd: e.target.value })} />
+          </label>
+          <label className="text-xs font-semibold text-gray-700">
+            Redemptions per account
+            <input type="number" min={1} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.max_per_account} onChange={(e) => setEdit({ ...edit, max_per_account: e.target.value })} />
+          </label>
           <div className="flex items-end gap-2 sm:col-span-4">
             <button
               className="rounded-lg bg-itutor-green px-3 py-1.5 text-sm font-semibold text-white"
@@ -387,7 +427,9 @@ function CampaignDetail({ id, canEdit, onChanged }: { id: string; canEdit: boole
                   starts_at: edit.starts_at ? new Date(edit.starts_at).toISOString() : undefined,
                   ends_at: edit.ends_at ? new Date(edit.ends_at).toISOString() : null,
                   max_redemptions: edit.max_redemptions || null,
-                  ...(c.kind === 'promo' ? { value_ttd: Number(edit.value_ttd) } : {}),
+                  value_ttd: Number(edit.value_ttd),
+                  budget_ttd: edit.budget_ttd || null,
+                  max_per_account: edit.max_per_account || null,
                 })
               }
             >
@@ -502,7 +544,7 @@ function CampaignDetail({ id, canEdit, onChanged }: { id: string; canEdit: boole
                   <span className="tabular-nums">{ttd(r.amount_ttd)}</span>
                   {r.reversed_at ? (
                     <Pill tone="gray">reversed</Pill>
-                  ) : canEdit ? (
+                  ) : canAdmin ? (
                     <button className="text-xs font-semibold text-red-700" onClick={() => void reverse(r.id)}>Reverse</button>
                   ) : null}
                 </span>
@@ -521,6 +563,8 @@ export default function AdminCreditCodesPage() {
   const router = useRouter();
   const [authLoading, setAuthLoading] = useState(true);
   const [canEdit, setCanEdit] = useState(false);
+  // Programme switches, reversals and suspensions: role 'admin' only.
+  const [canAdmin, setCanAdmin] = useState(false);
   const [data, setData] = useState<ListPayload | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -540,6 +584,7 @@ export default function AdminCreditCodesPage() {
       }
       // Marketing may run campaigns; the programme switches stay admin-only (server-enforced).
       setCanEdit(profile.role === 'admin' || profile.role === 'marketing');
+      setCanAdmin(profile.role === 'admin');
       setAuthLoading(false);
     })();
   }, [router]);
@@ -595,7 +640,8 @@ export default function AdminCreditCodesPage() {
     <DashboardLayout role="admin" userName="Admin">
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
         <AdminBreadcrumb items={[{ label: 'Credits' }, { label: 'Campaign codes' }]} />
-        <CreditsAdminNav />
+        {/* The referrals tab is admin-only; the marketing role sees codes only. */}
+        {canAdmin ? <CreditsAdminNav /> : null}
         <header className="mt-4">
           <h1 className="text-3xl font-bold text-gray-900">Campaign codes</h1>
           <p className="mt-1 max-w-3xl text-gray-600">
@@ -624,7 +670,7 @@ export default function AdminCreditCodesPage() {
                       · lockout after {data.switches.code_attempt_limit} wrong codes
                     </span>
                   </div>
-                  {canEdit ? (
+                  {canAdmin ? (
                     <div className="flex gap-2">
                       <button className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-semibold" onClick={() => void setAttemptLimit()}>
                         Change lockout
@@ -652,7 +698,7 @@ export default function AdminCreditCodesPage() {
                   <p className="text-sm text-gray-600">No campaigns yet.</p>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[860px] text-sm">
+                    <table className="w-full min-w-[960px] text-sm">
                       <thead>
                         <tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wide text-gray-500">
                           <th className="py-2 pr-3">Campaign</th>
@@ -663,6 +709,7 @@ export default function AdminCreditCodesPage() {
                           <th className="py-2 pr-3 text-right">Value redeemed</th>
                           <th className="py-2 pr-3 text-right">Spent</th>
                           <th className="py-2 pr-3 text-right">Outstanding</th>
+                          <th className="py-2 pr-3 text-right">Budget left</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -683,6 +730,7 @@ export default function AdminCreditCodesPage() {
                             <td className="py-2 pr-3 text-right tabular-nums">{ttd(c.value_redeemed)}</td>
                             <td className="py-2 pr-3 text-right tabular-nums">{ttd(c.value_spent)}</td>
                             <td className="py-2 pr-3 text-right tabular-nums">{ttd(c.value_outstanding)}</td>
+                            <td className="py-2 pr-3 text-right tabular-nums">{c.budget_left_ttd === null || c.budget_left_ttd === undefined ? '—' : ttd(c.budget_left_ttd)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -691,7 +739,7 @@ export default function AdminCreditCodesPage() {
                 )}
               </Card>
 
-              {selected ? <CampaignDetail key={selected} id={selected} canEdit={canEdit} onChanged={() => void load()} /> : null}
+              {selected ? <CampaignDetail key={selected} id={selected} canEdit={canEdit} canAdmin={canAdmin} onChanged={() => void load()} /> : null}
 
               <Card title="High redeemers" subtitle="Accounts by number of redemptions across every campaign.">
                 {data.high_redeemers.length === 0 ? (
@@ -707,7 +755,7 @@ export default function AdminCreditCodesPage() {
                         </span>
                         <span className="flex items-center gap-3">
                           <span className="tabular-nums">{h.redemptions} · {ttd(h.value_ttd)}</span>
-                          {canEdit && !h.is_suspended ? (
+                          {canAdmin && !h.is_suspended ? (
                             <button className="text-xs font-semibold text-red-700" onClick={() => void suspend(h.user_id, h.name)}>Suspend</button>
                           ) : null}
                         </span>

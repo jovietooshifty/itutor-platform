@@ -81,6 +81,8 @@ export const REDEEM_MESSAGES: Record<string, string> = {
   already_used: 'This code has already been used.',
   already_redeemed: 'You’ve already redeemed this code.',
   max_reached: 'This code has reached its limit.',
+  account_limit: 'You’ve already redeemed the most codes allowed from this campaign.',
+  budget_exhausted: 'This campaign has given out all its credit.',
   not_eligible: 'This code is only for new accounts.',
 };
 
@@ -96,5 +98,7 @@ export const REDEEM_STATUS: Record<string, number> = {
   already_used: 409,
   already_redeemed: 409,
   max_reached: 409,
+  account_limit: 409,
+  budget_exhausted: 409,
   not_eligible: 403,
 };
