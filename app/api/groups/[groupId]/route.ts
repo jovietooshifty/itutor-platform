@@ -12,7 +12,7 @@ import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { isPaidGroup } from '@/lib/payments/groupPricing';
 import { canSeeClassLink, readClassLinkState } from '@/lib/classes/classLinkState';
-import { normalizeClassLinkUrl } from '@/lib/utils/meetingLink';
+import { normalizeClassLinkUrl, liveClassLink } from '@/lib/utils/meetingLink';
 import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
@@ -432,6 +432,17 @@ export async function GET(req: NextRequest, { params }: Params) {
       { userId: user?.id, email: user?.email },
       { groupId, tutorId: (group as any).tutor_id },
     );
+    // What Join opens right now: the tutor's own link as saved, or a generated
+    // link inside its 30 days. An expired generated link is withheld until the
+    // tutor generates a new one.
+    let classLinkForViewer: string | null = null;
+    if (maySeeClassLink && (group as any).meeting_link) {
+      try {
+        classLinkForViewer = liveClassLink(await readClassLinkState(service, groupId));
+      } catch (linkErr: any) {
+        console.warn('[GET /api/groups] class link state unavailable:', linkErr?.message);
+      }
+    }
 
     // Fetch sessions with upcoming occurrences (service client bypasses RLS so all users get schedule preview)
     let sessionsRaw: any[] | null = null;
@@ -641,7 +652,7 @@ export async function GET(req: NextRequest, { params }: Params) {
         // See maySeeClassLink above. The generated-at stamp is dropped for
         // everyone: it only drives the tutor-side 30-day reuse rule, which
         // POST /meeting-link reads for itself.
-        meeting_link: maySeeClassLink ? (group.meeting_link ?? null) : null,
+        meeting_link: classLinkForViewer,
         meeting_link_generated_at: undefined,
         /** Per seat type: capacity, enrolled, remaining, full, price. */
         seat_availability: seats?.availability ?? null,
@@ -677,7 +688,7 @@ export async function GET(req: NextRequest, { params }: Params) {
           // legacy shape while the modern one gated it. The class link is the
           // same story.
           venue: venueForViewer,
-          meeting_link: maySeeClassLink ? (group.meeting_link ?? null) : null,
+          meeting_link: classLinkForViewer,
           meeting_link_generated_at: undefined,
           seat_availability: seats?.availability ?? null,
           seats_full: seats?.full ?? null,

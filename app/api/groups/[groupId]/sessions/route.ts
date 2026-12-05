@@ -4,6 +4,7 @@ import type { CreateGroupSessionInput } from '@/lib/types/groups';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
 import { buildOccurrenceRows } from '@/lib/classes/scheduleSessions';
 import { readClassLinkState, canSeeClassLink } from '@/lib/classes/classLinkState';
+import { liveClassLink } from '@/lib/utils/meetingLink';
 import { formatSchoolDate } from '@/lib/classes/academicCalendar';
 
 type Params = { params: Promise<{ groupId: string }> };
@@ -60,7 +61,8 @@ export async function GET(_req: NextRequest, { params }: Params) {
           { groupId, tutorId: linkState.tutorId },
         ))
       ) {
-        groupMeetingLink = linkState.link;
+        // An expired generated link is withheld; see liveClassLink.
+        groupMeetingLink = liveClassLink(linkState);
       }
     } catch (linkErr: any) {
       console.warn('[GET /api/groups/[groupId]/sessions] class link unavailable:', linkErr?.message ?? linkErr);
