@@ -23,7 +23,6 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 import { Card, Pill, Stat } from '@/components/admin/demand/DemandUi';
 import CreditsAdminNav from '@/components/admin/credits/CreditsAdminNav';
 import { publicBase, downloadFile, renderBrandedQr, renderBrandedQrSvg } from '@/lib/qr/brandedQr';
@@ -535,15 +534,12 @@ export default function AdminCreditCodesPage() {
         return;
       }
       const { data: profile } = await supabase.from('profiles').select('role, email, is_reviewer').eq('id', user.id).single();
-      if (profile?.role !== 'admin' && !profile?.is_reviewer) {
+      if (profile?.role !== 'admin' && profile?.role !== 'marketing' && !profile?.is_reviewer) {
         router.push('/login');
         return;
       }
-      if (isEmailManagementOnlyAdmin(profile.email)) {
-        router.replace('/admin/emails');
-        return;
-      }
-      setCanEdit(profile.role === 'admin');
+      // Marketing may run campaigns; the programme switches stay admin-only (server-enforced).
+      setCanEdit(profile.role === 'admin' || profile.role === 'marketing');
       setAuthLoading(false);
     })();
   }, [router]);

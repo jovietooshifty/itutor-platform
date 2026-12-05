@@ -11,6 +11,9 @@ import {
 } from '@/lib/analytics/attribution';
 
 const PROTECTED_ADMIN_PATHS = ['/admin'];
+
+/** Request header carrying the pathname to server components. */
+const PATHNAME_HEADER = 'x-itutor-pathname';
 const PROTECTED_REVIEWER_PATHS = ['/reviewer'];
 
 /**
@@ -198,9 +201,16 @@ export async function middleware(request: NextRequest) {
 
   const attributionCookies = collectAttributionCookies(request);
 
+  // Pass the pathname to server components. app/admin/layout.tsx uses it to
+  // keep the marketing role on its allowed pages (layouts get no pathname of
+  // their own). Always overwritten here, so a client cannot supply it.
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set(PATHNAME_HEADER, pathname);
+  const next = () => NextResponse.next({ request: { headers: requestHeaders } });
+
   // Block unauthenticated access to admin/reviewer routes at the server level
   if (isProtectedPath(pathname)) {
-    const response = applyCookies(NextResponse.next(), attributionCookies);
+    const response = applyCookies(next(), attributionCookies);
 
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -234,7 +244,7 @@ export async function middleware(request: NextRequest) {
     isAnonymousFirstPath(pathname) ||
     !hasSessionCookie(request)
   ) {
-    return applyCookies(NextResponse.next(), attributionCookies);
+    return applyCookies(next(), attributionCookies);
   }
 
   // Feedback redirect check for authenticated pages. Time-boxed and fail-open:
@@ -252,7 +262,7 @@ export async function middleware(request: NextRequest) {
     });
 
     if (!res.ok) {
-      return applyCookies(NextResponse.next(), attributionCookies);
+      return applyCookies(next(), attributionCookies);
     }
 
     const data = (await res.json().catch(() => ({}))) as { redirectTo?: string | null };
@@ -270,7 +280,7 @@ export async function middleware(request: NextRequest) {
     clearTimeout(timer);
   }
 
-  return applyCookies(NextResponse.next(), attributionCookies);
+  return applyCookies(next(), attributionCookies);
 }
 
 export const config = {

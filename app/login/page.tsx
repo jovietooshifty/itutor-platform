@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Eye, EyeOff, Check } from 'lucide-react';
 import { supabase, setRememberMePreference, createSupabaseClient } from '@/lib/supabase/client';
-import { getAdminHomePath, isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
+import { getAdminHomePath, isMarketingRole } from '@/lib/auth/adminAccess';
 import { safeRedirectPath } from '@/lib/utils/safeRedirect';
 
 function isNetworkError(error: unknown): boolean {
@@ -110,9 +110,9 @@ export default function LoginPage() {
       // `?redirect=` here was an open redirect for anyone who signed in.
       const redirectUrl = safeRedirectPath(searchParams.get('redirect'));
 
-      if (isEmailManagementOnlyAdmin(profileData.email)) { router.push('/admin/emails'); return; }
+      if (isMarketingRole(profileData.role)) { router.push(getAdminHomePath(profileData.role)); return; }
       if (redirectUrl) { router.push(redirectUrl); return; }
-      if (profileData.role === 'admin') { router.push(getAdminHomePath(profileData.email)); return; }
+      if (profileData.role === 'admin') { router.push(getAdminHomePath(profileData.role)); return; }
       if (profileData.is_reviewer) { router.push('/reviewer/dashboard'); return; }
 
       // The one-time Finder backfill. Without it the entire existing user base

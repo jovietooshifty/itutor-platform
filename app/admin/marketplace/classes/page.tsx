@@ -22,7 +22,6 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 import {
   Layers, Search, Loader2, Edit2, X, Save, Star, Pin, PinOff, TrendingUp,
   CheckCircle, AlertCircle, Gauge, GripVertical, ChevronUp, ChevronDown, Users,
@@ -164,7 +163,6 @@ export default function AdminClassPromotionPage() {
       if (!user) { router.push('/login'); return; }
       const { data: profile } = await supabase.from('profiles').select('role, is_reviewer, email').eq('id', user.id).single();
       if (profile?.role !== 'admin' && profile?.is_reviewer !== true) { router.push('/login'); return; }
-      if (isEmailManagementOnlyAdmin(profile.email)) { router.replace('/admin/emails'); return; }
       setAuthLoading(false);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
