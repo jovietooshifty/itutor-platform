@@ -363,8 +363,22 @@ function TutorClassJoinButton({ groupId }: { groupId: string }) {
     const w = window.open('about:blank', '_blank');
     setLoading(true);
     try {
-      const res = await fetch(`/api/groups/${groupId}/meeting-link`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
-      const json = await res.json().catch(() => ({}));
+      let res = await fetch(`/api/groups/${groupId}/meeting-link`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+      let json = await res.json().catch(() => ({}));
+      // No current link (none yet, or its 30 days are up): Join never makes
+      // one by itself. The tutor says so here, and only then is one generated.
+      if (res.status === 409 && json?.code === 'link_needs_generating') {
+        if (!window.confirm(`${json.error}\n\nGenerate the link now?`)) {
+          w?.close();
+          return;
+        }
+        res = await fetch(`/api/groups/${groupId}/meeting-link`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ generate: true }),
+        });
+        json = await res.json().catch(() => ({}));
+      }
       // An expired Google/Zoom token: send the tutor to reconnect, as the
       // class page's Join does, rather than alerting the bare code.
       if (res.status === 401 && json?.error === 'token_expired' && json?.reconnectUrl) {

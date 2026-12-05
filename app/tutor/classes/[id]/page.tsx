@@ -110,7 +110,8 @@ import { type ScheduleEntry } from '@/lib/utils/scheduleFormat';
 import { preorderReasonMessage, type PreorderIneligibility } from '@/lib/payments/secureSpot';
 import ClassPausePanel from '@/components/tutor/ClassPausePanel';
 import ScheduleSessionsModal, { type CreatedOccurrence } from '@/components/tutor/classes/ScheduleSessionsModal';
-import { ClassLinkPanel, LinkRotationBanner, providerLabel, useVideoConnection } from '@/components/tutor/classes/ClassLinkChoice';
+import { ClassLinkPanel, generateClassLink, providerLabel, useVideoConnection } from '@/components/tutor/classes/ClassLinkChoice';
+import { liveClassLink, isClassLinkExpired } from '@/lib/utils/meetingLink';
 import type { MeetingLinkMode } from '@/lib/types/groups';
 
 // Link posts have no dedicated link_url column — the composer writes the raw
@@ -639,17 +640,18 @@ function ClassHubContent() {
     fetchAll(group.id);
   };
 
-  // Saved from the pop-up, the Sessions strip or Settings. A new generated
-  // link is minted on the next Join, so its timestamp resets whenever the mode
-  // changes or the link is the tutor's own. setAt is the server's, so a
-  // rotated link takes the month-end banner down at once; it only means
-  // anything for the tutor's own link.
-  const handleLinkSaved = (mode: MeetingLinkMode, url: string, setAt: string | null) =>
+  // Saved from the pop-up, the Sessions strip or Settings, or a link the tutor
+  // just generated. `generatedAt` is passed only by Generate link; otherwise a
+  // generated link's timestamp resets whenever the mode changes or the link is
+  // the tutor's own.
+  const handleLinkSaved = (mode: MeetingLinkMode, url: string, setAt: string | null, generatedAt?: string | null) =>
     setGroup((g) => g ? {
       ...g,
       meetingLinkMode: mode,
       meetingLink: url,
-      meetingLinkGeneratedAt: mode === 'custom' || mode !== g.meetingLinkMode ? null : g.meetingLinkGeneratedAt,
+      meetingLinkGeneratedAt: generatedAt !== undefined
+        ? generatedAt
+        : mode === 'custom' || mode !== g.meetingLinkMode ? null : g.meetingLinkGeneratedAt,
       meetingLinkSetAt: mode === 'custom' ? setAt : null,
     } : g);
 
@@ -1196,10 +1198,12 @@ function StreamCard({ post, onPin, onRemove }: { post: StreamPost; onPin: () => 
 const NO_CLASS_LINK_MESSAGE =
   "This class uses your own class link, but none is saved yet. Add it on the class's Sessions tab.";
 
-function SessionRow({ s, groupId, meetingLink, linkMode, classFormat, selected, onSelect, onCancel, reconnected, venues, classVenueId, onEditLink, onLinkMinted }: {
+function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode, classFormat, selected, onSelect, onCancel, venues, classVenueId, onEditLink, onLinkMinted }: {
   s: GroupSession;
   groupId: string;
   meetingLink: string;
+  /** groups.meeting_link_generated_at — a generated link expires 30 days after. */
+  linkGeneratedAt?: string | null;
   linkMode: MeetingLinkMode;
   classFormat: ClassFormat;
   selected: boolean;
@@ -1210,8 +1214,8 @@ function SessionRow({ s, groupId, meetingLink, linkMode, classFormat, selected, 
   classVenueId?: string | null;
   /** Opens the link editor — offered when Join fails for want of a link. */
   onEditLink?: () => void;
-  /** A generated link came back from Join; lets the page show it without a reload. */
-  onLinkMinted?: (url: string, mode: MeetingLinkMode) => void;
+  /** Generate link succeeded here; lets the page show it without a reload. */
+  onLinkMinted?: (url: string, mode: MeetingLinkMode, generatedAt: string | null) => void;
 }) {
   const d = new Date(s.date);
   const valid = !isNaN(d.getTime());
@@ -1226,6 +1230,9 @@ function SessionRow({ s, groupId, meetingLink, linkMode, classFormat, selected, 
   const [joiningLink, setJoiningLink] = useState(false);
   const [joinError, setJoinError] = useState('');
   const [joinNeedsLink, setJoinNeedsLink] = useState(false);
+  // Generated mode with no current link (none yet, or expired): Join asks the
+  // tutor to generate one rather than making one on its own.
+  const [joinNeedsGenerate, setJoinNeedsGenerate] = useState(false);
   const [relocateOpen, setRelocateOpen] = useState(false);
   const [relocating, setRelocating] = useState(false);
   const [venueId, setVenueId] = useState<string | null>(s.venueId ?? null);
@@ -1256,53 +1263,58 @@ function SessionRow({ s, groupId, meetingLink, linkMode, classFormat, selected, 
     }
   };
 
-  // Popup blockers only allow a window opened inside the click itself. So the
-  // tutor's own link opens synchronously, with no request in front of it, and
-  // a generated link opens a blank tab FIRST and points it at the link once
-  // the POST answers — opening after the await is what got blocked.
-  const handleJoin = async () => {
+  // Popup blockers only allow a window opened inside the click itself, so the
+  // current link — the tutor's own, or a generated one inside its 30 days —
+  // opens synchronously with no request in front of it. With no current link,
+  // Join explains and offers Generate link; it never makes a room by itself.
+  const handleJoin = () => {
     // Attendance: the tutor's join is what proves the session ran. Without it
     // every student's record reads "class didn't run" for this session.
     markClassJoin(groupId);
     setJoinError('');
     setJoinNeedsLink(false);
+    setJoinNeedsGenerate(false);
     if (linkMode === 'custom') {
       if (!meetingLink) { setJoinNeedsLink(true); setJoinError(NO_CLASS_LINK_MESSAGE); return; }
       window.open(meetingLink, '_blank', 'noopener,noreferrer');
       return;
     }
+    const state = { mode: 'generated' as const, link: meetingLink || null, generatedAt: linkGeneratedAt ?? null };
+    const live = liveClassLink(state);
+    if (live) {
+      window.open(live, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    setJoinNeedsGenerate(true);
+    setJoinError(
+      isClassLinkExpired(state)
+        ? "This class's meeting link has expired. Generate a new one — every Join button will open it for the next 30 days."
+        : "This class doesn't have a meeting link yet. Generate one — every Join button will open it for the next 30 days.",
+    );
+  };
 
+  // Generate link from the Join dialog. The blank tab is opened inside the
+  // click and pointed at the new link once it arrives.
+  const handleGenerateAndJoin = async () => {
     const w = window.open('about:blank', '_blank');
     // Severed by hand rather than with 'noopener' in the features string,
     // which makes window.open return null and leaves nothing to navigate.
     if (w) w.opener = null;
     setJoiningLink(true);
-    try {
-      const res = await fetch(`/api/groups/${groupId}/meeting-link`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      const json = await res.json().catch(() => ({}));
-      if (res.status === 401 && json?.error === 'token_expired') {
-        w?.close();
-        window.location.href = json.reconnectUrl;
-        return;
-      }
-      if (!res.ok) {
-        if (json?.code === 'no_class_link') setJoinNeedsLink(true);
-        throw new Error(json?.error ?? 'Could not generate link');
-      }
-      const url: string | undefined = json?.join_url;
-      if (!url) throw new Error('No link returned');
-      if (w && !w.closed) w.location.href = url;
-      else window.open(url, '_blank', 'noopener,noreferrer');
-      onLinkMinted?.(url, json?.mode === 'custom' ? 'custom' : 'generated');
-    } catch (e: any) {
+    const r = await generateClassLink(groupId);
+    setJoiningLink(false);
+    if (!r.ok) {
       w?.close();
-      setJoinError(e?.message ?? 'Failed to get meeting link');
-    } finally {
-      setJoiningLink(false);
+      if (r.reconnectUrl) { window.location.href = r.reconnectUrl; return; }
+      setJoinNeedsGenerate(false);
+      setJoinError(r.message);
+      return;
     }
+    setJoinError('');
+    setJoinNeedsGenerate(false);
+    if (w && !w.closed) w.location.href = r.url;
+    else window.open(r.url, '_blank', 'noopener,noreferrer');
+    onLinkMinted?.(r.url, 'generated', r.generatedAt);
   };
 
   const handleCancel = async () => {
@@ -1388,7 +1400,7 @@ function SessionRow({ s, groupId, meetingLink, linkMode, classFormat, selected, 
               onClick={handleJoin}
               disabled={joiningLink}
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand text-white text-xs font-semibold hover:bg-brand/90 disabled:opacity-60">
-              <Video className="size-3.5" /> {joiningLink ? 'Getting link…' : reconnected && linkMode === 'generated' ? 'Generate' : 'Join'}
+              <Video className="size-3.5" /> {joiningLink ? 'Generating…' : 'Join'}
             </button>
           )}
           <button
@@ -1402,13 +1414,22 @@ function SessionRow({ s, groupId, meetingLink, linkMode, classFormat, selected, 
       {joinError && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 backdrop-blur-sm p-4" onClick={() => setJoinError('')}>
           <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-2xl bg-background border border-border shadow-xl p-6 space-y-3">
-            <div className="font-bold text-ink text-lg">Could not get meeting link</div>
+            <div className="font-bold text-ink text-lg">{joinNeedsGenerate ? 'Generate a meeting link' : 'Could not get meeting link'}</div>
             <p className="text-sm text-muted-foreground">{joinError}</p>
             <div className="flex justify-end gap-2">
               {joinNeedsLink && onEditLink && (
                 <button onClick={() => { setJoinError(''); onEditLink(); }} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold hover:bg-muted">Add class link</button>
               )}
-              <button onClick={() => setJoinError('')} className="px-4 py-2 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand/90">OK</button>
+              {joinNeedsGenerate ? (
+                <>
+                  <button onClick={() => { setJoinError(''); setJoinNeedsGenerate(false); }} className="px-4 py-2 rounded-xl border border-border text-sm font-semibold hover:bg-muted">Not now</button>
+                  <button onClick={handleGenerateAndJoin} disabled={joiningLink} className="px-4 py-2 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand/90 disabled:opacity-60">
+                    {joiningLink ? 'Generating…' : 'Generate link & join'}
+                  </button>
+                </>
+              ) : (
+                <button onClick={() => setJoinError('')} className="px-4 py-2 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand/90">OK</button>
+              )}
             </div>
           </div>
         </div>
@@ -1443,7 +1464,7 @@ function SessionsTab({ sessions, groupId, setSessions, reconnected, group, onOpe
   group: GroupDetail;
   /** Opens the scheduling pop-up — at step 1, or straight at the link step. */
   onOpenSchedule: (linkOnly: boolean) => void;
-  onLinkSaved: (mode: MeetingLinkMode, url: string, setAt: string | null) => void;
+  onLinkSaved: (mode: MeetingLinkMode, url: string, setAt: string | null, generatedAt?: string | null) => void;
 }) {
   // Sessions arrive grouped by series (every Monday, then every Tuesday),
   // so a two-day class read as two separate years-long lists. Sort across
@@ -1489,31 +1510,18 @@ function SessionsTab({ sessions, groupId, setSessions, reconnected, group, onOpe
     setBulkDeleting(false);
   };
 
-  // A Join that mints a Meet link stores it on the class; mirror it so the
-  // strip and Settings show the link without a reload. Only for generated
-  // mode — a stale page whose server now says 'custom' gets a real refresh
-  // from the next fetchAll instead of a guess here.
-  const handleLinkMinted = (url: string, mode: MeetingLinkMode) => {
-    if (mode === 'generated' && group.meetingLinkMode === 'generated' && url !== group.meetingLink) {
-      onLinkSaved('generated', url, null);
+  // Generate link (from the strip or a session's Join) stores the link on the
+  // class; mirror it, with its date, so the strip and every row show it
+  // without a reload. Only for generated mode — a stale page whose server now
+  // says 'custom' gets a real refresh from the next fetchAll instead.
+  const handleLinkMinted = (url: string, mode: MeetingLinkMode, generatedAt: string | null) => {
+    if (mode === 'generated' && group.meetingLinkMode === 'generated') {
+      onLinkSaved('generated', url, null, generatedAt);
     }
   };
 
   return (
     <div className="space-y-4">
-      {/* Month-end "rotate your own link". Not for an in-person-only class,
-          which has no link, nor where migration 263 is missing and no link has
-          a date — it would read as due every day. */}
-      {!physical && group.linkSetAtAvailable && (
-        <LinkRotationBanner
-          groupId={groupId}
-          mode={group.meetingLinkMode}
-          url={group.meetingLink}
-          setAt={group.meetingLinkSetAt}
-          onRotate={() => onOpenSchedule(true)}
-        />
-      )}
-
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-lg font-bold text-ink">Sessions</h2>
@@ -1555,9 +1563,11 @@ function SessionsTab({ sessions, groupId, setSessions, reconnected, group, onOpe
           tutorId={group.tutorId}
           mode={group.meetingLinkMode}
           url={group.meetingLink}
+          generatedAt={group.meetingLinkGeneratedAt}
           linkModeAvailable={group.linkModeAvailable}
           onEdit={() => onOpenSchedule(true)}
           onSaved={onLinkSaved}
+          onGenerated={(url, generatedAt) => handleLinkMinted(url, 'generated', generatedAt)}
         />
       )}
 
@@ -1606,6 +1616,7 @@ function SessionsTab({ sessions, groupId, setSessions, reconnected, group, onOpe
             s={s}
             groupId={groupId}
             meetingLink={group.meetingLink}
+            linkGeneratedAt={group.meetingLinkGeneratedAt}
             linkMode={group.meetingLinkMode}
             classFormat={group.classFormat}
             venues={venues}
@@ -2675,11 +2686,13 @@ function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enrolledCount
   // result is folded into the class, the draft AND the saved snapshot at once;
   // leaving either copy behind would light up "unsaved changes" for something
   // that is already saved (or have Discard put the old link back on screen).
-  const handleClassLinkSaved = (mode: MeetingLinkMode, url: string, setAt: string | null) => {
+  const handleClassLinkSaved = (mode: MeetingLinkMode, url: string, setAt: string | null, generatedAt?: string | null) => {
     const patch = {
       meetingLinkMode: mode,
       meetingLink: url,
-      meetingLinkGeneratedAt: mode === 'custom' || mode !== group.meetingLinkMode ? null : group.meetingLinkGeneratedAt,
+      meetingLinkGeneratedAt: generatedAt !== undefined
+        ? generatedAt
+        : mode === 'custom' || mode !== group.meetingLinkMode ? null : group.meetingLinkGeneratedAt,
       meetingLinkSetAt: mode === 'custom' ? setAt : null,
     };
     setGroup((g) => g ? { ...g, ...patch } : g);
@@ -3019,8 +3032,10 @@ function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enrolledCount
                 tutorId={group.tutorId}
                 mode={group.meetingLinkMode}
                 url={group.meetingLink}
+                generatedAt={group.meetingLinkGeneratedAt}
                 linkModeAvailable={group.linkModeAvailable}
                 onSaved={handleClassLinkSaved}
+                onGenerated={(url, generatedAt) => handleClassLinkSaved('generated', url, null, generatedAt)}
               />
             </>
           )}

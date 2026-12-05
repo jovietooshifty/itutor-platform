@@ -462,7 +462,7 @@ export default function ScheduleSessionsModal({
   const linkSummary =
     linkDraft.mode === 'custom'
       ? `your own link${resolvedLink.ok ? ` (${displayLink(resolvedLink.url)})` : ''}`
-      : `${generatedName} links, created when you press Join`;
+      : `${generatedName} link — press Generate link on the Sessions tab`;
 
   // Only while choosing: the link-only editor exists to set a link, and a class
   // that already has its own link has nothing to put off.
