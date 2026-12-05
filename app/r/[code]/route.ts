@@ -157,6 +157,11 @@ export async function GET(
   let resolvedKind: string | null = null;
   let resolvedPlatform: string | null = null;
   let resolution: RefResolution = 'unvalidated';
+  // A retired (deactivated) link still redirects, and its click is still
+  // recorded, but it attributes nothing new: no first- or last-touch cookie,
+  // so no signup or paid join is credited to it from now on. Its history is
+  // untouched (Marketing Admin Account Spec, acceptance criteria).
+  let retired = false;
   // Set when this is a friend's referral link and the programme is on.
   let referralCode: string | null = null;
 
@@ -188,6 +193,7 @@ export async function GET(
         // A retired code still redirects; it just stops carrying its landing
         // override. Killing the redirect would break assets already in the wild.
         resolution = 'unresolved';
+        retired = true;
       } else {
         resolution = 'resolved';
         if (!requestedTarget) {
@@ -212,7 +218,8 @@ export async function GET(
   const destination = new URL(landingPath, request.url);
   // Carry the code through so the landing page can render campaign copy
   // without re-reading the cookie.
-  if (!destination.searchParams.has('ref')) {
+  // Not for a retired link: middleware would turn ?ref= into a first touch.
+  if (!retired && !destination.searchParams.has('ref')) {
     destination.searchParams.set('ref', code || 'unknown');
   }
 
@@ -228,7 +235,7 @@ export async function GET(
 
   // First touch only — never overwrite. A visitor who arrived on a Captain
   // link last month and a creator link today stays credited to the Captain.
-  if (!parseAttribution(request.cookies.get(ATTR_COOKIE)?.value)) {
+  if (!retired && !parseAttribution(request.cookies.get(ATTR_COOKIE)?.value)) {
     response.cookies.set({
       ...cookieBase,
       name: ATTR_COOKIE,
@@ -237,12 +244,14 @@ export async function GET(
     });
   }
 
-  response.cookies.set({
-    ...cookieBase,
-    name: LAST_COOKIE,
-    value: serialized,
-    maxAge: ATTR_MAX_AGE,
-  });
+  if (!retired) {
+    response.cookies.set({
+      ...cookieBase,
+      name: LAST_COOKIE,
+      value: serialized,
+      maxAge: ATTR_MAX_AGE,
+    });
+  }
 
   let anonId = request.cookies.get(ANON_COOKIE)?.value ?? null;
   if (!anonId) {

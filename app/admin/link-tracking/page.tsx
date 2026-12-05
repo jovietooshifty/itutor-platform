@@ -21,6 +21,7 @@ import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
 import { Card, Pill, Segmented, Stat } from '@/components/admin/demand/DemandUi';
+import AttributionLinksPanel from '@/components/admin/link-tracking/AttributionLinksPanel';
 import PlatformIcon from '@/components/admin/link-tracking/PlatformIcon';
 import {
   LINK_DESTINATIONS,
@@ -714,6 +715,8 @@ export default function AdminLinkTrackingPage() {
                   onChanged={reload}
                 />
               ))}
+
+              <AttributionLinksPanel origin={origin} />
 
               <Card title="How these are counted">
                 <ul className="list-disc space-y-1.5 pl-5 text-sm text-gray-700">

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/supabase/server';
+import { applySignupLinkCode } from '@/lib/analytics/signupCode';
 import { createHash } from 'crypto';
 import { isParentAccountsEnabled, PARENT_ACCOUNTS_DISABLED_MESSAGE } from '@/lib/featureFlags/parentAccounts';
 import { getRequestAttribution, track } from '@/lib/analytics/track';
@@ -162,6 +163,10 @@ export async function POST(req: Request) {
     // Clean up verification code
     await supabase.from('verification_codes').delete().eq('id', codeRow.id);
 
+    // A link code typed at signup (app installs carry no cookie). Only fills
+    // a first touch with no link in it, and only from an active link. Never
+    // throws. Before class-invite adoption, which may write signup_ref too.
+    await applySignupLinkCode(supabase, authData.user.id, body.referralCode);
     // A friend's referral link, if this browser followed one. Never throws.
     await attachReferralFromCookie(authData.user.id, authData.user.created_at);
     // Ship the profile to Customer.io BEFORE the signup event fires.
