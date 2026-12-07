@@ -30,6 +30,7 @@ import {
   LINK_CODE_PATTERN,
   LINK_PLATFORMS,
   OTHER_PLATFORM,
+  OWNED_LINK_KINDS,
   isLinkKind,
   isLinkPlatform,
   isSafeLandingPath,
@@ -97,8 +98,9 @@ async function linkReport(req: NextRequest): Promise<NextResponse> {
   const [linksRes, reportRes, paidRes] = await Promise.all([
     service.from('campaign_codes').select(LINK_COLUMNS_310).order('created_at', { ascending: false }),
     service.rpc('campaign_link_report', { p_since: since, p_until: until }),
-    // Migration 311. Absent before it: the paid-join columns are hidden.
-    service.rpc('paid_join_link_stats', { p_since: since, p_until: until }),
+    // Migration 313: paid (with still-active) and free joins per link.
+    // Absent before it: the join columns are hidden.
+    service.rpc('campaign_link_join_stats', { p_since: since, p_until: until }),
   ]);
 
   if (linksRes.error || reportRes.error) {
@@ -116,14 +118,14 @@ async function linkReport(req: NextRequest): Promise<NextResponse> {
   type ReportRow = Record<string, number | string>;
   const reportBy = new Map(((reportRes.data ?? []) as ReportRow[]).map((r) => [String(r.code), r]));
   const paidBy = new Map(
-    ((paidAvailable ? paidRes.data : []) as ReportRow[] | null ?? []).map((r) => [String(r.code), r])
+    ((paidAvailable ? paidRes.data : []) as ReportRow[] | null ?? []).map((r) => [String(r.code).toLowerCase(), r])
   );
 
   const rows: LinkReportRow[] = ((linksRes.data ?? []) as unknown as Array<Record<string, unknown>>)
     .map((link) => {
       const code = String(link.code);
       const r = reportBy.get(code) ?? {};
-      const p = paidBy.get(code);
+      const p = paidBy.get(code.toLowerCase());
       return {
         code,
         platform: String(link.platform),
@@ -143,6 +145,9 @@ async function linkReport(req: NextRequest): Promise<NextResponse> {
         signups_tutor: Number(r.signups_tutor ?? 0),
         paid_joins: paidAvailable ? Number(p?.paid_joins ?? 0) : null,
         paid_joins_confirmed: paidAvailable ? Number(p?.confirmed ?? 0) : null,
+        paid_joins_pending: paidAvailable ? Number(p?.pending ?? 0) : null,
+        paid_joins_active: paidAvailable ? Number(p?.active_paid ?? 0) : null,
+        free_joins: paidAvailable ? Number(p?.free_joins ?? 0) : null,
       };
     })
     .filter((row) => {
@@ -156,14 +161,21 @@ async function linkReport(req: NextRequest): Promise<NextResponse> {
     const header = [
       'link', 'type', 'platform', 'name', 'owner', 'campaign', 'active',
       'clicks', 'visitors', 'signups', 'student_signups', 'parent_signups', 'tutor_signups',
-      ...(paidAvailable ? ['paid_joins', 'confirmed_paid_joins'] : []),
+      ...(paidAvailable
+        ? ['paid_joins', 'confirmed_paid_joins', 'pending_paid_joins', 'still_paying', 'free_class_joins', 'signup_to_paid']
+        : []),
     ];
     const lines = rows.map((r) =>
       [
         `/r/${r.code}`, linkKindName(r.kind), platformName(r.platform), r.label ?? (r.is_primary ? 'Main link' : ''),
         r.owner_name, r.campaign, r.active ? 'yes' : 'no',
         r.clicks, r.visitors, r.signups, r.signups_student, r.signups_parent, r.signups_tutor,
-        ...(paidAvailable ? [r.paid_joins, r.paid_joins_confirmed] : []),
+        ...(paidAvailable
+          ? [
+              r.paid_joins, r.paid_joins_confirmed, r.paid_joins_pending, r.paid_joins_active, r.free_joins,
+              r.signups > 0 && r.paid_joins !== null ? (r.paid_joins / r.signups).toFixed(3) : '',
+            ]
+          : []),
       ].map(csvCell).join(',')
     );
     const range = `${fromDay || 'start'}_to_${toDay || 'today'}`;
@@ -293,7 +305,7 @@ export async function POST(req: NextRequest) {
   }
   const ownerName = readText(body?.owner_name, 120) || null;
   const campaignName = readText(body?.campaign, 120) || null;
-  if ((kind === 'creator' || kind === 'ugc' || kind === 'school_lead') && !ownerName) {
+  if (OWNED_LINK_KINDS.includes(kind) && !ownerName) {
     return NextResponse.json({ error: 'Name who this link belongs to.' }, { status: 400 });
   }
 

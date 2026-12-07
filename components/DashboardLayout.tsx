@@ -306,7 +306,7 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
           { href: '/admin/signups', label: 'Signups & Onboarding', icon: icons.userPlus },
           // Which social media link brought each of those signups. Beside
           // Signups because its numbers drill into that page.
-          { href: '/admin/link-tracking', label: 'Link Tracking', icon: icons.link },
+          { href: '/admin/link-tracking', label: 'Attribution Links', icon: icons.link },
           // TDR: students brought by teachers over activated teachers. Sits
           // beside Signups because it answers the question that one raises —
           // the teachers arrived, did they bring anybody.

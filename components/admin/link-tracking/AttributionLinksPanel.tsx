@@ -5,20 +5,24 @@
  * campaigns and our own social links (migration 310). Filters by date, type,
  * owner and campaign; exports exactly what is on screen.
  *
- * Signups are split by account type. Paid joins appear once migration 311 is
- * in; school-lead joins count toward that lead's payout, all others toward the
- * marketing lead's general total, and both toward the 5,000-join target.
+ * Signups are split by account type. Per link (migration 313): paid class
+ * joins, how many of those are still paying, free class joins, and signup to
+ * paid conversion. "Totals by owner" rolls links up per creator, school lead
+ * and individual, sorted by paid joins.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, Pill, Stat } from '@/components/admin/demand/DemandUi';
+import { ShowMoreFooter, useShowMore } from '@/components/admin/ShowMore';
 import {
   LINK_CODE_PATTERN,
   LINK_DESTINATIONS,
   LINK_KINDS,
   LINK_PLATFORMS,
   OTHER_PLATFORM,
+  OWNED_LINK_KINDS,
   linkKindName,
+  paidConversion,
   platformName,
   suggestLinkCode,
   type LinkKind,
@@ -41,6 +45,34 @@ function query(f: Filters, extra: Record<string, string> = {}) {
 }
 
 const n = (v: number | null) => (v === null ? '—' : v.toLocaleString('en-TT'));
+const pct = (v: number | null) => (v === null ? '—' : `${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)}%`);
+
+interface OwnerTotal {
+  key: string;
+  kind: LinkKind;
+  owner: string;
+  links: number;
+  signups: number;
+  paid: number;
+  active: number;
+  free: number;
+}
+
+function ownerTotals(rows: LinkReportRow[]): OwnerTotal[] {
+  const by = new Map<string, OwnerTotal>();
+  for (const r of rows) {
+    if (!OWNED_LINK_KINDS.includes(r.kind) || !r.owner_name) continue;
+    const key = `${r.kind}:${r.owner_name.trim().toLowerCase()}`;
+    const t = by.get(key) ?? { key, kind: r.kind, owner: r.owner_name.trim(), links: 0, signups: 0, paid: 0, active: 0, free: 0 };
+    t.links += 1;
+    t.signups += r.signups;
+    t.paid += r.paid_joins ?? 0;
+    t.active += r.paid_joins_active ?? 0;
+    t.free += r.free_joins ?? 0;
+    by.set(key, t);
+  }
+  return [...by.values()].sort((a, b) => b.paid - a.paid || b.signups - a.signups || a.owner.localeCompare(b.owner));
+}
 
 function CreateLinkForm({ onCreated }: { onCreated: () => void }) {
   const [kind, setKind] = useState<LinkKind>('school_lead');
@@ -54,7 +86,7 @@ function CreateLinkForm({ onCreated }: { onCreated: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
-  const needsOwner = kind === 'creator' || kind === 'ugc' || kind === 'school_lead';
+  const needsOwner = OWNED_LINK_KINDS.includes(kind);
   const platforms = kind === 'social' ? LINK_PLATFORMS.map((p) => p.id as string) : [OTHER_PLATFORM, ...LINK_PLATFORMS.map((p) => p.id as string)];
 
   // Suggest an ending from the owner or name until the user types their own.
@@ -116,7 +148,7 @@ function CreateLinkForm({ onCreated }: { onCreated: () => void }) {
           <span className="mt-1 block font-normal text-gray-500">{LINK_KINDS.find((k) => k.id === kind)?.hint}</span>
         </label>
         <label className={lbl}>
-          {kind === 'school_lead' ? 'School lead' : kind === 'creator' || kind === 'ugc' ? 'Creator' : 'Owner (optional)'}
+          {kind === 'school_lead' ? 'School lead' : kind === 'creator' || kind === 'ugc' ? 'Creator' : kind === 'individual' ? 'Person' : 'Owner (optional)'}
           <input className={input} value={owner} onChange={(e) => setOwner(e.target.value)} maxLength={120} placeholder={kind === 'school_lead' ? 'e.g. Ms Ramdeen, QRC' : 'Name'} />
         </label>
         <label className={lbl}>
@@ -231,14 +263,22 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
   const totals = useMemo(() => {
     const rows = data?.rows ?? [];
     const sum = (f: (r: LinkReportRow) => number | null) => rows.reduce((a, r) => a + (f(r) ?? 0), 0);
+    const signups = sum((r) => r.signups);
+    const paid = sum((r) => r.paid_joins);
     return {
       clicks: sum((r) => r.clicks),
-      signups: sum((r) => r.signups),
-      paid: sum((r) => r.paid_joins),
-      confirmedSchool: sum((r) => (r.kind === 'school_lead' ? r.paid_joins_confirmed : 0)),
-      confirmedOther: sum((r) => (r.kind !== 'school_lead' ? r.paid_joins_confirmed : 0)),
+      visitors: sum((r) => r.visitors),
+      signups,
+      paid,
+      confirmed: sum((r) => r.paid_joins_confirmed),
+      active: sum((r) => r.paid_joins_active),
+      free: sum((r) => r.free_joins),
+      conversion: signups > 0 ? paid / signups : null,
     };
   }, [data]);
+  const owners = useMemo(() => ownerTotals(data?.rows ?? []), [data]);
+  const linkRows = useShowMore(data?.rows ?? []);
+  const ownerRows = useShowMore(owners, 10);
 
   const paid = data?.paid_joins_available === true;
   const input = 'mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900';
@@ -306,12 +346,55 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
         <p className="mt-4 text-sm text-gray-500">Loading…</p>
       ) : (
         <>
-          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Clicks" value={n(totals.clicks)} />
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <Stat label="Clicks" value={n(totals.clicks)} hint={`${n(totals.visitors)} visitors`} />
             <Stat label="Signups" value={n(totals.signups)} />
-            <Stat label="Confirmed joins · school leads" value={paid ? n(totals.confirmedSchool) : '—'} hint="Count toward each lead’s payout" />
-            <Stat label="Confirmed joins · everything else" value={paid ? n(totals.confirmedOther) : '—'} hint="Count toward the general total" />
+            <Stat label="Paid class joins" value={paid ? n(totals.paid) : '—'} tone="green" hint={paid ? `${n(totals.confirmed)} confirmed · ${n(totals.active)} still paying` : undefined} />
+            <Stat label="Free class joins" value={paid ? n(totals.free) : '—'} hint="Joined a class without paying" />
+            <Stat label="Signup → paid" value={paid ? pct(totals.conversion) : '—'} hint="Paid joins per signup" />
           </div>
+          <p className="mt-2 text-xs text-gray-500">
+            Clicks count every time a link is opened, repeats included. Visitors count distinct
+            browsers. Signups and joins are credited to the link a person first arrived through.
+          </p>
+
+          {paid && owners.length > 0 ? (
+            <div className="mt-5">
+              <h3 className="text-sm font-semibold text-gray-900">Totals by owner</h3>
+              <p className="text-xs text-gray-500">Creators, school leads and individuals, every link they own added up. Sorted by paid joins.</p>
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full min-w-[720px] text-sm">
+                  <thead>
+                    <tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wide text-gray-500">
+                      <th className="py-2 pr-3">Owner</th>
+                      <th className="py-2 pr-3">Type</th>
+                      <th className="py-2 pr-3 text-right">Links</th>
+                      <th className="py-2 pr-3 text-right">Signups</th>
+                      <th className="py-2 pr-3 text-right">Paid joins</th>
+                      <th className="py-2 pr-3 text-right">Still paying</th>
+                      <th className="py-2 pr-3 text-right">Free joins</th>
+                      <th className="py-2 pr-3 text-right">Signup → paid</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ownerRows.visible.map((o) => (
+                      <tr key={o.key} className="border-b border-gray-100">
+                        <td className="py-2 pr-3 font-medium text-gray-900 break-words">{o.owner}</td>
+                        <td className="py-2 pr-3"><Pill tone={o.kind === 'school_lead' ? 'blue' : 'gray'}>{linkKindName(o.kind)}</Pill></td>
+                        <td className="py-2 pr-3 text-right tabular-nums">{n(o.links)}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums">{n(o.signups)}</td>
+                        <td className="py-2 pr-3 text-right font-semibold tabular-nums">{n(o.paid)}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums">{n(o.active)}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums">{n(o.free)}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums">{pct(o.signups > 0 ? o.paid / o.signups : null)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ShowMoreFooter {...ownerRows} noun="owners" />
+            </div>
+          ) : null}
 
           <div className="mt-4 flex items-center justify-between gap-2">
             <p className="text-xs text-gray-500">
@@ -325,20 +408,22 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
           </div>
 
           <div className="mt-2 overflow-x-auto">
-            <table className="w-full min-w-[980px] text-sm">
+            <table className="w-full min-w-[1100px] text-sm">
               <thead>
                 <tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wide text-gray-500">
                   <th className="py-2 pr-3">Link</th>
                   <th className="py-2 pr-3">Type</th>
                   <th className="py-2 pr-3">Owner · campaign</th>
-                  <th className="py-2 pr-3 text-right">Clicks</th>
+                  <th className="py-2 pr-3 text-right" title="Every open · distinct browsers">Clicks</th>
                   <th className="py-2 pr-3 text-right" title="Students · parents · tutors">Signups (S · P · T)</th>
-                  {paid ? <th className="py-2 pr-3 text-right" title="Confirmed of all paid joins">Paid joins</th> : null}
+                  {paid ? <th className="py-2 pr-3 text-right" title="All paid class joins, with how many are still paying">Paid joins</th> : null}
+                  {paid ? <th className="py-2 pr-3 text-right" title="Joined a class without paying">Free joins</th> : null}
+                  {paid ? <th className="py-2 pr-3 text-right" title="Paid joins per signup">Signup → paid</th> : null}
                   <th className="py-2 pr-3">Status</th>
                 </tr>
               </thead>
               <tbody>
-                {data.rows.map((r) => (
+                {linkRows.visible.map((r) => (
                   <tr key={r.code} className="border-b border-gray-100 align-top">
                     <td className="py-2 pr-3">
                       <div className="font-mono text-gray-900 break-all">/r/{r.code}</div>
@@ -357,17 +442,22 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
                       <div className="break-words">{r.owner_name ?? '—'}</div>
                       {r.campaign ? <div className="text-xs text-gray-500 break-words">{r.campaign}</div> : null}
                     </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{n(r.clicks)}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">
+                      {n(r.clicks)}
+                      <span className="block text-xs text-gray-500">{n(r.visitors)} visitors</span>
+                    </td>
                     <td className="py-2 pr-3 text-right tabular-nums">
                       <span className="font-semibold">{n(r.signups)}</span>
                       <span className="block text-xs text-gray-500">{r.signups_student} · {r.signups_parent} · {r.signups_tutor}</span>
                     </td>
                     {paid ? (
                       <td className="py-2 pr-3 text-right tabular-nums">
-                        <span className="font-semibold">{n(r.paid_joins_confirmed)}</span>
-                        <span className="block text-xs text-gray-500">of {n(r.paid_joins)}</span>
+                        <span className="font-semibold">{n(r.paid_joins)}</span>
+                        <span className="block text-xs text-gray-500">{n(r.paid_joins_confirmed)} confirmed · {n(r.paid_joins_active)} paying</span>
                       </td>
                     ) : null}
+                    {paid ? <td className="py-2 pr-3 text-right tabular-nums">{n(r.free_joins)}</td> : null}
+                    {paid ? <td className="py-2 pr-3 text-right tabular-nums">{pct(paidConversion(r))}</td> : null}
                     <td className="py-2 pr-3">
                       {r.active ? <Pill tone="green">Active</Pill> : <Pill>Inactive</Pill>}
                       <button
@@ -382,11 +472,12 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
                   </tr>
                 ))}
                 {data.rows.length === 0 ? (
-                  <tr><td colSpan={paid ? 7 : 6} className="py-6 text-center text-gray-500">No links match.</td></tr>
+                  <tr><td colSpan={paid ? 9 : 6} className="py-6 text-center text-gray-500">No links match.</td></tr>
                 ) : null}
               </tbody>
             </table>
           </div>
+          <ShowMoreFooter {...linkRows} noun="links" />
         </>
       )}
     </Card>
