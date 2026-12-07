@@ -300,7 +300,7 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
           { href: '/admin/signups', label: 'Signups & Onboarding', icon: icons.userPlus },
           // Which social media link brought each of those signups. Beside
           // Signups because its numbers drill into that page.
-          { href: '/admin/link-tracking', label: 'Link Tracking', icon: icons.link },
+          { href: '/admin/link-tracking', label: 'Attribution Links', icon: icons.link },
           // The recruitment worklist. In Operations rather than System because
           // it is something someone acts on weekly, not a setting.
           { href: '/admin/demand', label: 'Demand Map', icon: icons.search },
