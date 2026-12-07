@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 import { AlertTriangle, Clock, ShieldAlert, Star } from 'lucide-react';
 
 interface NoshowClaim {
@@ -100,10 +99,6 @@ export default function AdminDisputesPage() {
         .single();
       if (profile?.role !== 'admin') {
         router.push('/login');
-        return;
-      }
-      if (isEmailManagementOnlyAdmin(profile.email)) {
-        router.replace('/admin/emails');
         return;
       }
       setAuthLoading(false);

@@ -63,7 +63,7 @@ export default function AdminEmailsPage() {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (!user) { router.push('/login'); return; }
       supabase.from('profiles').select('role').eq('id', user.id).single().then(({ data }) => {
-        if (data?.role !== 'admin') { router.push('/login'); return; }
+        if (data?.role !== 'admin') { router.push(data?.role === 'marketing' ? '/admin/marketing' : '/login'); return; }
         setAuthChecked(true);
       });
     });

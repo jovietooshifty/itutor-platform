@@ -4,8 +4,10 @@ import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import {
+  MARKETING_HOME_PATH,
   getAdminHomePath,
-  isEmailManagementOnlyAdmin,
+  isMarketingAdminPath,
+  isMarketingRole,
 } from '@/lib/auth/adminAccess';
 
 /**
@@ -30,10 +32,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             .eq('id', session.user.id)
             .maybeSingle();
 
-          const effectiveEmail = session.user.email || profile?.email || null;
-
-          if (isEmailManagementOnlyAdmin(effectiveEmail) && pathname !== '/admin/emails') {
-            router.replace('/admin/emails');
+          // The marketing role lives in its own corner of /admin. The server
+          // enforces this (app/admin/layout.tsx + every API); this only saves
+          // a round trip. Password recovery is left alone.
+          if (
+            isMarketingRole(profile?.role) &&
+            !isMarketingAdminPath(pathname) &&
+            pathname !== '/reset-password'
+          ) {
+            router.replace(MARKETING_HOME_PATH);
             return;
           }
 
@@ -54,11 +61,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (pathname === '/' || isPublicAuthPage) {
             if (profile) {
               // Keep loading state active during redirect to prevent flash
-              if (isEmailManagementOnlyAdmin(effectiveEmail)) {
-                router.replace('/admin/emails');
-                return;
-              } else if (profile.role === 'admin') {
-                router.replace(getAdminHomePath(effectiveEmail));
+              if (profile.role === 'admin' || isMarketingRole(profile.role)) {
+                router.replace(getAdminHomePath(profile.role));
                 return; // Don't set loading to false - let the redirect happen
               } else if (profile.is_reviewer) {
                 router.replace('/reviewer/dashboard');

@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb, { type Crumb } from '@/components/admin/AdminBreadcrumb';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 
 export interface RelatedLink {
   label: string;
@@ -42,7 +41,6 @@ export default function AdminPlaceholderPage({
       if (!user) { router.push('/login'); return; }
       const { data: profile } = await supabase.from('profiles').select('role, email').eq('id', user.id).single();
       if (profile?.role !== 'admin') { router.push('/login'); return; }
-      if (isEmailManagementOnlyAdmin(profile.email)) { router.replace('/admin/emails'); return; }
       setAuthLoading(false);
     })();
   }, [router]);

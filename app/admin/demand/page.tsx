@@ -18,12 +18,13 @@
  * but not what they asked for — which is a softer version of the same gap.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
+import CountryDemand from '@/components/admin/demand/CountryDemand';
+import { ShowMoreFooter, useShowMore } from '@/components/admin/ShowMore';
 
 type Cluster = {
   key: string;
@@ -83,6 +84,9 @@ export default function AdminDemandPage() {
   const [totals, setTotals] = useState<Totals | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [filter, setFilter] = useState<Filter>('unmet');
+  // Countries: accounts and paid class joins per sign-up country, for ad
+  // targeting (Dec 7 review; its own data, migration 313).
+  const [section, setSection] = useState<'requests' | 'countries'>('requests');
 
   useEffect(() => {
     (async () => {
@@ -98,12 +102,8 @@ export default function AdminDemandPage() {
         .select('role, email')
         .eq('id', user.id)
         .single();
-      if (profile?.role !== 'admin') {
+      if (profile?.role !== 'admin' && profile?.role !== 'marketing') {
         router.push('/login');
-        return;
-      }
-      if (isEmailManagementOnlyAdmin(profile.email)) {
-        router.replace('/admin/emails');
         return;
       }
       setAuthLoading(false);
@@ -131,6 +131,20 @@ export default function AdminDemandPage() {
     void load();
   }, [authLoading, load]);
 
+  const shown = useMemo(
+    () =>
+      clusters.filter(c => {
+        if (filter === 'optins') return c.optIns > 0;
+        // "Unmet" is not just `none`: a fallback row means a family was shown
+        // something in the subject that did not fit what they asked for, which is
+        // the same missing teacher wearing a politer label.
+        if (filter === 'unmet') return c.none > 0 || c.fallback > 0 || c.near > 0;
+        return true;
+      }),
+    [clusters, filter]
+  );
+  const more = useShowMore(shown, 15);
+
   if (authLoading) {
     return (
       <DashboardLayout role="admin" userName="Admin">
@@ -139,29 +153,50 @@ export default function AdminDemandPage() {
     );
   }
 
-  const shown = clusters.filter(c => {
-    if (filter === 'optins') return c.optIns > 0;
-    // "Unmet" is not just `none`: a fallback row means a family was shown
-    // something in the subject that did not fit what they asked for, which is
-    // the same missing teacher wearing a politer label.
-    if (filter === 'unmet') return c.none > 0 || c.fallback > 0 || c.near > 0;
-    return true;
-  });
-
   return (
     <DashboardLayout role="admin" userName="Admin">
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
         <AdminBreadcrumb items={[{ label: 'Demand Map' }]} />
 
         <header className="mt-4">
-          <h1 className="text-2xl font-semibold text-white">Demand Map</h1>
-          <p className="mt-1 max-w-2xl text-sm text-gray-400">
+          <h1 className="text-2xl font-semibold text-gray-900">Demand Map</h1>
+          <p className="mt-1 max-w-2xl text-sm text-gray-600">
             What families asked Find your iTutor for, clustered by subject, year
             and how they want to learn. Ranked by the families who asked to be
             told when a class opens — the ones worth calling a teacher about.
           </p>
         </header>
 
+        <nav className="mt-6 border-b border-gray-200" aria-label="Demand Map sections">
+          <div className="-mb-px flex gap-1">
+            {(
+              [
+                ['requests', 'Finder requests'],
+                ['countries', 'Countries'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setSection(value)}
+                className={`whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+                  section === value
+                    ? 'border-itutor-green text-itutor-green'
+                    : 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+
+        {section === 'countries' ? (
+          <div className="mt-6">
+            <CountryDemand days="all" />
+          </div>
+        ) : (
+        <>
         {unavailable ? (
           <div className="mt-6 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
             The demand ledger is not available on this environment — migration
@@ -232,7 +267,7 @@ export default function AdminDemandPage() {
           </div>
         ) : (
           <div className="mt-4 space-y-3">
-            {shown.map(cluster => (
+            {more.visible.map(cluster => (
               <article
                 key={cluster.key}
                 className="rounded-xl border border-gray-700 bg-gray-800/60 p-4"
@@ -318,7 +353,10 @@ export default function AdminDemandPage() {
                 </dl>
               </article>
             ))}
+            <ShowMoreFooter {...more} noun="clusters" />
           </div>
+        )}
+        </>
         )}
       </div>
     </DashboardLayout>

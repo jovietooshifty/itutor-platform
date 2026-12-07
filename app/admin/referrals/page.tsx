@@ -18,7 +18,6 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 import { Card, Pill, Stat } from '@/components/admin/demand/DemandUi';
 import CreditsAdminNav from '@/components/admin/credits/CreditsAdminNav';
 import type { CreditSettings, CreditSource } from '@/lib/credits/types';
@@ -547,10 +546,6 @@ export default function AdminReferralsPage() {
         .single();
       if (profile?.role !== 'admin' && !profile?.is_reviewer) {
         router.push('/login');
-        return;
-      }
-      if (isEmailManagementOnlyAdmin(profile.email)) {
-        router.replace('/admin/emails');
         return;
       }
       setAuthLoading(false);

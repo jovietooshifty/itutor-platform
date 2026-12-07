@@ -46,6 +46,7 @@ import {
   creditsForRefundedCharge,
   releaseSubscriptionReservations,
 } from '@/lib/credits/webhookCredits';
+import { markGroupPaymentRefunded } from '@/lib/payments/groupRefundStatus';
 import { invoicePaymentRefs } from '@/lib/credits/stripeLookup';
 import { confirmSecuredSpot } from '@/lib/services/secureSpotService';
 import { sendEmail } from '@/lib/services/emailService';
@@ -1184,15 +1185,23 @@ async function handleChargeRefunded(
     // spent credits go back, and a friend's refunded payment takes back the
     // referral reward it earned (lib/credits/webhookCredits.ts).
     const groupPayment = await creditsForRefundedCharge(admin as any, charge);
+    // And the payment row itself: a refund made in the Stripe Dashboard used to
+    // leave it PAID, so paid-join and payment reports kept counting it.
+    const groupRefund = await markGroupPaymentRefunded(admin as any, charge);
     await markProcessed(
       admin,
       event,
       null,
       'skipped',
       attempts,
-      groupPayment ? 'group payment: credit effects applied' : 'no local payment'
+      groupPayment || groupRefund
+        ? `group payment: credit effects applied${groupRefund ? `; ${groupRefund.id} ${groupRefund.status}` : ''}`
+        : 'no local payment'
     );
-    return NextResponse.json({ received: true, status: groupPayment ? 'group_payment_credits' : 'no_payment' });
+    return NextResponse.json({
+      received: true,
+      status: groupPayment || groupRefund ? 'group_payment_credits' : 'no_payment',
+    });
   }
 
   const isFullRefund = charge.amount_refunded >= charge.amount;
