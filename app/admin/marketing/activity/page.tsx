@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
 import { Pill, Segmented, Stat, fmtDate } from '@/components/admin/demand/DemandUi';
+import { ShowMoreFooter, useShowMore } from '@/components/admin/ShowMore';
 import { useMarketingAdminGuard } from '@/lib/hooks/useMarketingAdminGuard';
 
 type View = 'tutors' | 'classes';
@@ -151,6 +152,9 @@ export default function MarketingActivityPage() {
     });
   }, [classes, search, status, classSort, tutorFilter]);
 
+  const tutorMore = useShowMore(visibleTutors);
+  const classMore = useShowMore(visibleClasses);
+
   const counts = useMemo(() => {
     const t = (tutors ?? []).filter((x) => !(hideDev && x.is_dev_account));
     const c = classes ?? [];
@@ -266,7 +270,7 @@ export default function MarketingActivityPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {visibleTutors.map((t) => (
+                  {tutorMore.visible.map((t) => (
                     <tr key={t.tutor_id} className="align-top">
                       <td className="px-4 py-3">
                         <div className="font-medium text-gray-900 break-words">{t.name || 'Unnamed tutor'}</div>
@@ -303,6 +307,7 @@ export default function MarketingActivityPage() {
                   ) : null}
                 </tbody>
               </table>
+              <ShowMoreFooter {...tutorMore} noun="tutors" className="px-4 pb-3" />
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -317,7 +322,7 @@ export default function MarketingActivityPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {visibleClasses.map((c) => (
+                  {classMore.visible.map((c) => (
                     <tr key={c.group_id} className="align-top">
                       <td className="px-4 py-3">
                         <div className="font-medium text-gray-900 break-words">{c.name || 'Untitled class'}</div>
@@ -351,6 +356,7 @@ export default function MarketingActivityPage() {
                   ) : null}
                 </tbody>
               </table>
+              <ShowMoreFooter {...classMore} noun="classes" className="px-4 pb-3" />
             </div>
           )}
         </section>

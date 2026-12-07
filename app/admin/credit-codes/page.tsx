@@ -23,6 +23,7 @@ import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
 import { Card, Pill, Stat } from '@/components/admin/demand/DemandUi';
 import CreditsAdminNav from '@/components/admin/credits/CreditsAdminNav';
+import { ShowMoreFooter, useShowMore } from '@/components/admin/ShowMore';
 import { PUBLIC_BASE, downloadFile, renderBrandedQr, renderBrandedQrSvg } from '@/lib/qr/brandedQr';
 
 type Campaign = {
@@ -233,6 +234,7 @@ function CreateCampaign({ onCreated }: { onCreated: (id: string) => void }) {
 
 function CampaignDetail({ id, canEdit, canAdmin, onChanged }: { id: string; canEdit: boolean; canAdmin: boolean; onChanged: () => void }) {
   const [detail, setDetail] = useState<Detail | null>(null);
+  const redemptionMore = useShowMore(detail?.redemptions ?? []);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [linkCode, setLinkCode] = useState('');
@@ -531,7 +533,7 @@ function CampaignDetail({ id, canEdit, canAdmin, onChanged }: { id: string; canE
           <p className="text-sm text-gray-600">None yet.</p>
         ) : (
           <ul className="divide-y divide-gray-100">
-            {detail.redemptions.map((r) => (
+            {redemptionMore.visible.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <span>
                   <span className="font-medium text-gray-900">{r.name}</span>
@@ -550,6 +552,7 @@ function CampaignDetail({ id, canEdit, canAdmin, onChanged }: { id: string; canE
             ))}
           </ul>
         )}
+        <ShowMoreFooter {...redemptionMore} noun="redemptions" />
       </div>
     </Card>
   );
@@ -567,6 +570,8 @@ export default function AdminCreditCodesPage() {
   const [unavailable, setUnavailable] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [switchBusy, setSwitchBusy] = useState(false);
+  const campaignMore = useShowMore(data?.campaigns ?? []);
+  const redeemerMore = useShowMore(data?.high_redeemers ?? [], 10);
 
   useEffect(() => {
     (async () => {
@@ -711,7 +716,7 @@ export default function AdminCreditCodesPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {data.campaigns.map((c) => (
+                        {campaignMore.visible.map((c) => (
                           <tr
                             key={c.id}
                             onClick={() => setSelected(c.id)}
@@ -733,6 +738,7 @@ export default function AdminCreditCodesPage() {
                         ))}
                       </tbody>
                     </table>
+                    <ShowMoreFooter {...campaignMore} noun="campaigns" />
                   </div>
                 )}
               </Card>
@@ -744,7 +750,7 @@ export default function AdminCreditCodesPage() {
                   <p className="text-sm text-gray-600">No redemptions yet.</p>
                 ) : (
                   <ul className="divide-y divide-gray-100">
-                    {data.high_redeemers.map((h) => (
+                    {redeemerMore.visible.map((h) => (
                       <li key={h.user_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                         <span>
                           <span className="font-medium text-gray-900">{h.name}</span>
@@ -761,6 +767,7 @@ export default function AdminCreditCodesPage() {
                     ))}
                   </ul>
                 )}
+                <ShowMoreFooter {...redeemerMore} noun="accounts" />
               </Card>
             </>
           )}
