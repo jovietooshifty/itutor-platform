@@ -165,7 +165,7 @@ export async function POST(req: Request) {
 
     // A link code typed at signup (app installs carry no cookie). Only fills
     // a first touch with no link in it, and only from an active link. Never
-    // throws. Before class-invite adoption, which may write signup_ref too.
+    // throws.
     await applySignupLinkCode(supabase, authData.user.id, body.referralCode);
     // A friend's referral link, if this browser followed one. Never throws.
     await attachReferralFromCookie(authData.user.id, authData.user.created_at);
