@@ -10,6 +10,8 @@
  *   Prices       — what families will pay, and what each price point serves
  *   Recruit      — subject × year × format: one card = one teacher to find
  *   Notify list  — every family who asked to be told, and how to reach them
+ *   Countries    — accounts and paid class joins per sign-up country, for
+ *                  ad targeting (Dec 7 review; its own data, migration 313)
  *
  * All arithmetic lives in lib/finder/demandMap.ts; this file only draws it.
  */
@@ -18,6 +20,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
+import CountryDemand from '@/components/admin/demand/CountryDemand';
+import { ShowMoreFooter, useShowMore } from '@/components/admin/ShowMore';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
 import type { DemandMap, NotifyEntry, NotifyStatus, SubjectRank } from '@/lib/finder/demandMap';
 import {
@@ -32,7 +36,7 @@ import {
   pct,
 } from '@/components/admin/demand/DemandUi';
 
-type Tab = 'overview' | 'subjects' | 'times' | 'prices' | 'recruit' | 'notify';
+type Tab = 'overview' | 'subjects' | 'times' | 'prices' | 'recruit' | 'notify' | 'countries';
 type Range = '7' | '30' | '90' | 'all';
 
 const TABS: Array<[Tab, string]> = [
@@ -42,6 +46,7 @@ const TABS: Array<[Tab, string]> = [
   ['prices', 'Prices'],
   ['recruit', 'Recruit'],
   ['notify', 'Notify list'],
+  ['countries', 'Countries'],
 ];
 
 type Payload = DemandMap & { unavailable?: false; days: number | null };
@@ -190,7 +195,9 @@ export default function AdminDemandPage() {
         </nav>
 
         <div className="mt-6">
-          {unavailable ? (
+          {tab === 'countries' ? (
+            <CountryDemand days={range} />
+          ) : unavailable ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               The demand ledger is not available on this environment — migration 240
               has not been applied yet. Nothing is broken; there is simply nothing to
@@ -395,6 +402,7 @@ function SubjectsTab({ data }: { data: Payload }) {
         b[sort] - a[sort] || b.total - a.total || a.label.localeCompare(b.label)
     );
   }, [data.subjects, sort, query]);
+  const more = useShowMore(rows);
 
   return (
     <Card
@@ -434,7 +442,7 @@ function SubjectsTab({ data }: { data: Payload }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {rows.map((s, i) => (
+            {more.visible.map((s, i) => (
               <tr key={s.key} className="hover:bg-gray-50">
                 <td className="px-5 py-3 tabular-nums text-gray-400">{i + 1}</td>
                 <td className="px-3 py-3">
@@ -462,6 +470,7 @@ function SubjectsTab({ data }: { data: Payload }) {
             ))}
           </tbody>
         </table>
+        <ShowMoreFooter {...more} noun="subjects" className="px-5" />
       </div>
       <p className="mt-4 text-xs text-gray-600">
         <strong>Waiting</strong> = asked to be told when a class opens. <strong>Price at</strong> = the
@@ -622,6 +631,7 @@ function RecruitTab({ data }: { data: Payload }) {
   const shown = data.clusters.filter(c =>
     filter === 'optins' ? c.optIns > 0 : filter === 'unmet' ? c.unmet > 0 : true
   );
+  const more = useShowMore(shown, 10);
 
   return (
     <div className="space-y-4">
@@ -652,7 +662,10 @@ function RecruitTab({ data }: { data: Payload }) {
           Nothing in this view.
         </div>
       ) : (
-        shown.map((c, i) => <RecruitCard key={c.key} c={c} rank={i + 1} />)
+        <>
+          {more.visible.map((c, i) => <RecruitCard key={c.key} c={c} rank={i + 1} />)}
+          <ShowMoreFooter {...more} noun="cards" />
+        </>
       )}
     </div>
   );
@@ -862,6 +875,7 @@ function NotifyTab({ data }: { data: Payload }) {
         : e.status === filter
   );
   const emails = Array.from(new Set(list.map(e => e.email).filter((e): e is string => Boolean(e))));
+  const more = useShowMore(list);
 
   const copyEmails = async () => {
     try {
@@ -970,7 +984,7 @@ function NotifyTab({ data }: { data: Payload }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {list.map(e => (
+                {more.visible.map(e => (
                   <tr key={e.id} className="align-top hover:bg-gray-50">
                     <td className="px-5 py-3">
                       <p className="font-medium text-gray-900">{e.name ?? (e.email ? 'No account' : 'Anonymous visitor')}</p>
@@ -1008,6 +1022,7 @@ function NotifyTab({ data }: { data: Payload }) {
                 ))}
               </tbody>
             </table>
+            <ShowMoreFooter {...more} noun="families" className="px-5" />
           </div>
         )}
       </Card>
