@@ -27,8 +27,10 @@ const SUPERADMIN_EMAILS = (process.env.SUPERADMIN_EMAILS ?? '')
 /**
  * 'full'             — admins and reviewers only.
  * 'marketing'        — admins, reviewers and the marketing role.
- * 'email-management' — same as 'marketing'; kept as its own name because the
- *                      email templates are not a marketing-only surface.
+ * 'email-management' — admins and reviewers only. The marketing role lost
+ *                      email management in the Dec 7 review (it also listed
+ *                      every account's email); kept as its own name so the
+ *                      email routes can be reopened in one place.
  */
 export type AdminAccessScope = 'full' | 'marketing' | 'email-management';
 
@@ -46,7 +48,6 @@ export const MARKETING_ADMIN_PATHS = [
   '/admin/link-tracking',
   '/admin/credit-codes',
   '/admin/demand',
-  '/admin/emails',
 ] as const;
 
 function normalizeEmail(email?: string | null) {
@@ -81,6 +82,6 @@ export function canAccessAdminScope(
 ) {
   if (!profile) return false;
   if (profile.role === 'admin' || profile.is_reviewer === true) return true;
-  if (isMarketingRole(profile.role)) return scope !== 'full';
+  if (isMarketingRole(profile.role)) return scope === 'marketing';
   return false;
 }

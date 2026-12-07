@@ -3,12 +3,13 @@
 /**
  * /admin/marketing — the growth dashboard, and the marketing role's home.
  *
- * Leads with confirmed paid joins against the target (5,000 in the first 90
- * days of the app) and the daily pace still needed, then the joins still
- * pending or refunded, then signups as separate measures (Marketing Admin
- * Account Spec; company dashboard guide: actual versus target first).
+ * A general marketing dashboard (Dec 7 review): the true paid-join figures
+ * (active, confirmed, pending, refunded) and signups, graphed over a range
+ * picked like Google Finance (24h … Max), plus retention. Paid joins count
+ * like subscriptions: the active line drops when someone stops paying.
+ * The goal is secondary: a compact card at the bottom, editable here.
  *
- * Every number comes from marketing_growth_summary() (migration 312).
+ * Data: GET /api/admin/marketing/dashboard?range= (migrations 312, 313).
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -16,11 +17,11 @@ import Link from 'next/link';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
 import { Card, Stat, fmtDate } from '@/components/admin/demand/DemandUi';
+import RangeChart, { type RangePoint } from '@/components/admin/marketing/RangeChart';
 import { useMarketingAdminGuard } from '@/lib/hooks/useMarketingAdminGuard';
 
 interface Block {
   since: string | null;
-  until?: string | null;
   joins_pending: number;
   joins_confirmed: number;
   joins_refunded: number;
@@ -38,20 +39,52 @@ interface Summary {
   generated_at: string;
 }
 
-type Preset = '7' | '30' | '90' | 'custom';
+interface Dashboard {
+  range: Range;
+  since: string;
+  until: string;
+  bucket: 'hour' | 'day' | 'week' | 'month';
+  summary: Summary;
+  paid: { active_now: number; active_at_start: number; added: number; lost: number };
+  retention: { eligible: number; retained: number; rate: number | null };
+  totals: { signups: number };
+  series: {
+    signups: { at: string; total: number; student: number; parent: number; tutor: number }[];
+    joins: { at: string; active: number; added: number; lost: number }[];
+  };
+}
+
+const RANGES = [
+  { id: '24h', label: '24H' },
+  { id: '1w', label: '1W' },
+  { id: '1m', label: '1M' },
+  { id: '6m', label: '6M' },
+  { id: 'ytd', label: 'YTD' },
+  { id: 'max', label: 'Max' },
+] as const;
+type Range = (typeof RANGES)[number]['id'];
 
 const n = (v: number) => v.toLocaleString('en-TT');
+const signed = (v: number) => (v > 0 ? `+${n(v)}` : v < 0 ? `−${n(Math.abs(v))}` : '0');
 
-function trinidadToday() {
-  return new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-function daysBefore(day: string, days: number) {
-  return new Date(Date.parse(`${day}T12:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
+function atFormatter(bucket: Dashboard['bucket']) {
+  return (iso: string) => {
+    const d = new Date(iso);
+    const opts: Intl.DateTimeFormatOptions =
+      bucket === 'hour'
+        ? { hour: 'numeric', minute: '2-digit' }
+        : bucket === 'month'
+          ? { month: 'short', year: 'numeric' }
+          : { day: 'numeric', month: 'short', ...(bucket === 'week' ? { year: '2-digit' } : {}) };
+    return d.toLocaleString('en-TT', { ...opts, timeZone: 'America/Port_of_Spain' });
+  };
 }
 
-function TargetCard({ summary, isAdmin, onSaved }: { summary: Summary; isAdmin: boolean; onSaved: () => void }) {
+function GoalCard({ summary, onSaved }: { summary: Summary; onSaved: () => void }) {
   const { settings, target } = summary;
   const [editing, setEditing] = useState(false);
+  const [goal, setGoal] = useState(String(settings.join_target));
+  const [days, setDays] = useState(String(settings.target_days));
   const [launch, setLaunch] = useState(settings.app_launch_date ?? '');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -62,7 +95,7 @@ function TargetCard({ summary, isAdmin, onSaved }: { summary: Summary; isAdmin: 
     const res = await fetch('/api/admin/marketing/dashboard', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ app_launch_date: launch || null }),
+      body: JSON.stringify({ join_target: Number(goal), target_days: Number(days), app_launch_date: launch || null }),
     });
     setSaving(false);
     if (!res.ok) {
@@ -74,107 +107,77 @@ function TargetCard({ summary, isAdmin, onSaved }: { summary: Summary; isAdmin: 
     onSaved();
   };
 
-  const goal = settings.join_target;
+  const total = settings.join_target;
   const confirmed = target?.confirmed ?? summary.cumulative.joins_confirmed;
-  const share = Math.min(1, confirmed / goal);
-  const remaining = Math.max(0, goal - confirmed);
-  const plannedPace = goal / settings.target_days;
+  const share = Math.min(1, confirmed / total);
+  const remaining = Math.max(0, total - confirmed);
   const neededPace = target && target.days_left > 0 ? remaining / target.days_left : null;
-  const expectedByNow = target ? Math.round(plannedPace * target.days_elapsed) : null;
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Confirmed paid joins</p>
-          <p className="mt-1 text-5xl font-bold tabular-nums text-gray-900">
-            {n(confirmed)}
-            <span className="ml-2 text-2xl font-semibold text-gray-400">/ {n(goal)}</span>
-          </p>
-          <p className="mt-1 text-sm text-gray-600">
-            {target
-              ? `Day ${Math.min(target.days_elapsed + 1, settings.target_days)} of ${settings.target_days} since launch on ${fmtDate(settings.app_launch_date)}`
-              : 'All time. Set the app launch date to track the 90-day target.'}
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-3 text-right sm:min-w-[18rem]">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Pace needed</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">
-              {neededPace === null ? '—' : `${Math.ceil(neededPace)}/day`}
-            </p>
-            <p className="text-xs text-gray-500">Planned {Math.round(plannedPace)}/day</p>
-          </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Days left</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{target ? target.days_left : '—'}</p>
-            <p className="text-xs text-gray-500">{n(remaining)} joins to go</p>
-          </div>
-        </div>
+    <Card
+      title="Goal"
+      subtitle={
+        target
+          ? `${n(total)} confirmed paid joins in ${settings.target_days} days from ${fmtDate(settings.app_launch_date)}. Day ${Math.min(target.days_elapsed + 1, settings.target_days)}, ${target.days_left} left.`
+          : `${n(total)} confirmed paid joins in ${settings.target_days} days. Set a start date to track the pace.`
+      }
+    >
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+        <span className="tabular-nums text-gray-900">
+          <strong>{n(confirmed)}</strong> / {n(total)} ({Math.round(share * 100)}%)
+        </span>
+        <span className="text-gray-600">{n(remaining)} to go</span>
+        {neededPace !== null ? <span className="text-gray-600">Needs {Math.ceil(neededPace)}/day</span> : null}
+      </div>
+      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-100">
+        <div className="h-full rounded-full bg-itutor-green" style={{ width: `${share * 100}%` }} />
       </div>
 
-      <div className="mt-5" aria-label={`${Math.round(share * 100)}% of target`}>
-        <div className="relative h-3 w-full overflow-hidden rounded-full bg-gray-100">
-          <div className="h-full rounded-full bg-itutor-green" style={{ width: `${share * 100}%` }} />
-          {expectedByNow !== null ? (
-            <div
-              className="absolute top-0 h-full w-0.5 bg-gray-700"
-              style={{ left: `${Math.min(100, (expectedByNow / goal) * 100)}%` }}
-              title={`On plan: ${n(expectedByNow)} by today`}
-            />
-          ) : null}
-        </div>
-        <div className="mt-1 flex justify-between text-xs text-gray-500">
-          <span>{Math.round(share * 100)}% of target</span>
-          {expectedByNow !== null ? (
-            <span>
-              {confirmed >= expectedByNow ? 'Ahead of' : 'Behind'} plan ({n(expectedByNow)} by today)
-            </span>
-          ) : null}
-        </div>
-      </div>
-
-      {isAdmin ? (
-        <div className="mt-4 text-sm">
-          {editing ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="text-gray-700">
-                App launch date{' '}
-                <input type="date" value={launch} onChange={(e) => setLaunch(e.target.value)} className="ml-1 rounded border border-gray-300 px-2 py-1" />
-              </label>
-              <button type="button" disabled={saving} onClick={() => void save()} className="rounded-lg bg-itutor-green px-3 py-1 font-semibold text-white disabled:opacity-40">
-                Save
-              </button>
-              <button type="button" onClick={() => setEditing(false)} className="text-gray-600 underline">Cancel</button>
-              {err ? <span className="text-red-600">{err}</span> : null}
-            </div>
-          ) : (
-            <button type="button" onClick={() => setEditing(true)} className="text-gray-600 underline">
-              {settings.app_launch_date ? 'Change launch date' : 'Set launch date'}
+      <div className="mt-3 text-sm">
+        {editing ? (
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-gray-700">
+              Goal
+              <input type="number" min={1} value={goal} onChange={(e) => setGoal(e.target.value)} className="ml-1 w-28 rounded border border-gray-300 px-2 py-1" />
+            </label>
+            <label className="text-gray-700">
+              Days
+              <input type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} className="ml-1 w-20 rounded border border-gray-300 px-2 py-1" />
+            </label>
+            <label className="text-gray-700">
+              Start date
+              <input type="date" value={launch} onChange={(e) => setLaunch(e.target.value)} className="ml-1 rounded border border-gray-300 px-2 py-1" />
+            </label>
+            <button type="button" disabled={saving} onClick={() => void save()} className="rounded-lg bg-itutor-green px-3 py-1 font-semibold text-white disabled:opacity-40">
+              {saving ? 'Saving…' : 'Save'}
             </button>
-          )}
-        </div>
-      ) : null}
-    </section>
+            <button type="button" onClick={() => setEditing(false)} className="text-gray-600 underline">Cancel</button>
+            {err ? <span className="text-red-600">{err}</span> : null}
+          </div>
+        ) : (
+          <button type="button" onClick={() => setEditing(true)} className="text-gray-600 underline">
+            Edit goal
+          </button>
+        )}
+      </div>
+    </Card>
   );
 }
 
 export default function MarketingDashboardPage() {
-  const { ready, role } = useMarketingAdminGuard();
-  const [preset, setPreset] = useState<Preset>('30');
-  const [to, setTo] = useState(trinidadToday());
-  const [from, setFrom] = useState(daysBefore(trinidadToday(), 29));
-  const [summary, setSummary] = useState<Summary | null>(null);
+  const { ready } = useMarketingAdminGuard();
+  const [range, setRange] = useState<Range>('1m');
+  const [data, setData] = useState<Dashboard | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed' | 'unavailable'>('loading');
 
-  const load = useCallback(async (f: string, t: string) => {
+  const load = useCallback(async (r: Range) => {
     setState('loading');
     try {
-      const res = await fetch(`/api/admin/marketing/dashboard?from=${f}&to=${t}`, { cache: 'no-store' });
+      const res = await fetch(`/api/admin/marketing/dashboard?range=${r}`, { cache: 'no-store' });
       const json = await res.json();
       if (!res.ok) throw new Error();
       if (json.unavailable) { setState('unavailable'); return; }
-      setSummary(json.summary as Summary);
+      setData(json as Dashboard);
       setState('ready');
     } catch {
       setState('failed');
@@ -182,16 +185,8 @@ export default function MarketingDashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (ready) void load(from, to);
-  }, [ready, from, to, load]);
-
-  const choose = (p: Preset) => {
-    setPreset(p);
-    if (p === 'custom') return;
-    const today = trinidadToday();
-    setTo(today);
-    setFrom(daysBefore(today, Number(p) - 1));
-  };
+    if (ready) void load(range);
+  }, [ready, range, load]);
 
   if (!ready) {
     return (
@@ -201,9 +196,22 @@ export default function MarketingDashboardPage() {
     );
   }
 
-  const r = summary?.range;
-  const c = summary?.cumulative;
+  const s = data?.summary;
+  const r = s?.range;
+  const fmt = data ? atFormatter(data.bucket) : () => '';
+  const rangeLabel = RANGES.find((x) => x.id === range)?.label ?? '';
   const rangeSignups = r ? r.signups_student + r.signups_parent + r.signups_tutor : 0;
+
+  const joinPoints: RangePoint[] = (data?.series.joins ?? []).map((p) => ({
+    at: p.at,
+    value: p.active,
+    detail: [`${signed(p.added)} new`, ...(p.lost ? [`−${n(p.lost)} stopped paying or refunded`] : [])],
+  }));
+  const signupPoints: RangePoint[] = (data?.series.signups ?? []).map((p) => ({
+    at: p.at,
+    value: p.total,
+    detail: [`+${n(p.student)} students`, `+${n(p.parent)} parents`, `+${n(p.tutor)} tutors`],
+  }));
 
   return (
     <DashboardLayout role="admin" userName="Admin">
@@ -214,88 +222,102 @@ export default function MarketingDashboardPage() {
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Growth</h1>
             <p className="mt-1 max-w-2xl text-gray-600">
-              A paid join is a student&apos;s first payment for a class. It is confirmed once the
-              payment has settled, the student has attended a session and 14 days have passed
-              without a refund.
+              Paid class joins and signups. A paid join counts while the student is still paying for
+              the class, so it drops when someone stops paying. Signups only go up.
             </p>
           </div>
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="inline-flex gap-1 rounded-xl border border-gray-200 bg-gray-50 p-1">
-              {(['7', '30', '90', 'custom'] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => choose(p)}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium ${preset === p ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
-                >
-                  {p === 'custom' ? 'Custom' : `${p} days`}
-                </button>
-              ))}
-            </div>
-            {preset === 'custom' ? (
-              <div className="flex items-center gap-1 text-sm">
-                <input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className="rounded border border-gray-300 px-2 py-1" />
-                <span className="text-gray-500">to</span>
-                <input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} className="rounded border border-gray-300 px-2 py-1" />
-              </div>
-            ) : null}
+          <div className="inline-flex gap-1 rounded-xl border border-gray-200 bg-gray-50 p-1" role="group" aria-label="Time range">
+            {RANGES.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                aria-pressed={range === x.id}
+                onClick={() => setRange(x.id)}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium ${range === x.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+              >
+                {x.label}
+              </button>
+            ))}
           </div>
         </header>
 
         {state === 'unavailable' ? (
           <p className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            The growth dashboard is not set up on this environment yet (migrations 311 and 312).
+            The growth dashboard is not set up on this environment yet (migrations 311 to 313).
           </p>
         ) : state === 'failed' ? (
           <p className="mt-6 text-sm text-red-600">
             Could not load the dashboard.{' '}
-            <button type="button" className="underline" onClick={() => void load(from, to)}>Try again</button>
+            <button type="button" className="underline" onClick={() => void load(range)}>Try again</button>
           </p>
-        ) : !summary || !r || !c ? (
+        ) : !data || !s || !r ? (
           <p className="mt-10 text-center text-gray-500">Loading…</p>
         ) : (
-          <div className="mt-6 space-y-6">
-            <TargetCard summary={summary} isAdmin={role === 'admin'} onSaved={() => void load(from, to)} />
+          <div className={`mt-6 space-y-6 ${state === 'loading' ? 'opacity-60' : ''}`}>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Stat
+                label="Active paid joins"
+                value={n(data.paid.active_now)}
+                tone="green"
+                hint={`${signed(data.paid.active_now - data.paid.active_at_start)} in ${rangeLabel}`}
+              />
+              <Stat
+                label={`Signups, ${rangeLabel}`}
+                value={n(rangeSignups)}
+                hint={`${n(data.totals.signups)} accounts in total`}
+              />
+              <Stat
+                label="Retention"
+                value={data.retention.rate === null ? '—' : `${Math.round(data.retention.rate * 100)}%`}
+                hint={
+                  data.retention.eligible
+                    ? `${n(data.retention.retained)} of ${n(data.retention.eligible)} still paying after their first period`
+                    : 'No paid join has finished its first period yet'
+                }
+              />
+              <Stat
+                label={`New paid joins, ${rangeLabel}`}
+                value={n(data.paid.added)}
+                hint={data.paid.lost ? `${n(data.paid.lost)} stopped paying or refunded` : 'None stopped paying'}
+              />
+            </div>
+
+            <Card title="Active paid joins" subtitle="Students still paying for a class, at each point in time.">
+              <RangeChart points={joinPoints} label={`Active paid joins, ${rangeLabel}`} formatAt={fmt} />
+            </Card>
+
+            <Card title="Signups" subtitle="Total student, parent and tutor accounts, at each point in time.">
+              <RangeChart points={signupPoints} label={`Total signups, ${rangeLabel}`} formatAt={fmt} />
+            </Card>
 
             <Card
-              title={`Paid joins, ${fmtDate(`${from}T12:00:00Z`)} – ${fmtDate(`${to}T12:00:00Z`)}`}
-              subtitle="By the date of the joining payment."
+              title={`Paid joins started in ${rangeLabel}`}
+              subtitle="By the date of the first payment. Confirmed once the payment has settled, the student has attended and 14 days have passed without a refund."
             >
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Stat label="Confirmed" value={n(r.joins_confirmed)} tone="green" />
                 <Stat label="Pending" value={n(r.joins_pending)} tone="amber" hint="Paid, not yet confirmed" />
                 <Stat label="Refunded" value={n(r.joins_refunded)} tone="red" />
-                <Stat
-                  label="Active paid enrollments"
-                  value={n(summary.active_paid_enrollments)}
-                  hint="Right now; not cumulative"
-                />
+                <Stat label="Still paying" value={n(data.paid.active_now)} hint="All paid joins, right now" />
               </div>
             </Card>
 
-            <Card
-              title="Signups"
-              subtitle={`${n(rangeSignups)} accounts in this range. Each account type is its own measure.`}
-            >
+            <Card title={`Signups in ${rangeLabel}`} subtitle="Each account type is its own measure.">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <Stat label="Students" value={n(r.signups_student)} hint={`${n(c.signups_student)} ${c.since ? 'since launch' : 'all time'}`} />
-                <Stat label="Parents" value={n(r.signups_parent)} hint={`${n(c.signups_parent)} ${c.since ? 'since launch' : 'all time'}`} />
-                <Stat label="Tutors" value={n(r.signups_tutor)} hint={`${n(c.signups_tutor)} ${c.since ? 'since launch' : 'all time'}`} />
+                <Stat label="Students" value={n(r.signups_student)} />
+                <Stat label="Parents" value={n(r.signups_parent)} />
+                <Stat label="Tutors" value={n(r.signups_tutor)} />
               </div>
             </Card>
 
-            <Card title={c.since ? 'Since app launch' : 'All time'} subtitle="Cumulative paid joins.">
-              <div className="grid grid-cols-3 gap-3">
-                <Stat label="Confirmed" value={n(c.joins_confirmed)} tone="green" />
-                <Stat label="Pending" value={n(c.joins_pending)} tone="amber" />
-                <Stat label="Refunded" value={n(c.joins_refunded)} tone="red" />
-              </div>
-            </Card>
+            <GoalCard key={JSON.stringify(s.settings)} summary={s} onSaved={() => void load(range)} />
 
             <p className="text-xs text-gray-500">
-              Test accounts are excluded. Joins and signups by link are on{' '}
+              Test accounts are excluded. When a student stopped paying is taken from the end of their
+              last paid period, so past points on the active line are a close estimate. Joins and
+              signups by link are on{' '}
               <Link href="/admin/link-tracking" className="underline">Attribution links</Link>.
-              Updated {new Date(summary.generated_at).toLocaleTimeString('en-TT', { hour: 'numeric', minute: '2-digit' })}.
+              Updated {new Date(s.generated_at).toLocaleTimeString('en-TT', { hour: 'numeric', minute: '2-digit' })}.
             </p>
           </div>
         )}

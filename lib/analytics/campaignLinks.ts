@@ -109,7 +109,11 @@ export const LINK_KINDS = [
   { id: 'creator', name: 'Content creator', hint: 'A paid or partner creator' },
   { id: 'ugc', name: 'UGC creator', hint: 'User-generated content' },
   { id: 'school_lead', name: 'School lead', hint: 'Joins count toward this lead’s payout' },
+  { id: 'individual', name: 'Individual', hint: 'One person sharing their own link' },
 ] as const;
+
+/** Kinds that belong to a named person or school, so the owner is required. */
+export const OWNED_LINK_KINDS: readonly LinkKind[] = ['creator', 'ugc', 'school_lead', 'individual'];
 
 export type LinkKind = (typeof LINK_KINDS)[number]['id'];
 
@@ -146,17 +150,27 @@ export interface LinkReportRow {
   signups_student: number;
   signups_parent: number;
   signups_tutor: number;
-  /** Null until migration 311 (paid joins) is applied. */
+  /** Null until migration 313 (per-link joins) is applied. */
   paid_joins: number | null;
   paid_joins_confirmed: number | null;
+  paid_joins_pending: number | null;
+  /** Paid joins whose student is still paying for the class. */
+  paid_joins_active: number | null;
+  /** Approved class joins with no payment behind them (free classes). */
+  free_joins: number | null;
 }
 
 export interface LinkReportPayload {
   from: string | null;
   to: string | null;
   rows: LinkReportRow[];
-  /** False until migration 311: the page then hides the paid-join columns. */
+  /** False until migration 313: the page then hides the join columns. */
   paid_joins_available: boolean;
+}
+
+/** Paid joins per signup. Null when the link has no signups yet. */
+export function paidConversion(row: Pick<LinkReportRow, 'signups' | 'paid_joins'>): number | null {
+  return row.paid_joins !== null && row.signups > 0 ? row.paid_joins / row.signups : null;
 }
 
 /** Signups per unique visitor. Null when nobody has visited yet. */
