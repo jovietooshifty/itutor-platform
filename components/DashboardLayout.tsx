@@ -215,9 +215,6 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
           { href: '/admin/marketing/activity', label: 'Class & Tutor Activity', icon: icons.book },
           { href: '/admin/demand', label: 'Unmet Demand', icon: icons.search },
         ]},
-        { label: 'Email', items: [
-          { href: '/admin/emails', label: 'Email Management', icon: icons.mail },
-        ]},
       ] satisfies NavSection[];
     }
 

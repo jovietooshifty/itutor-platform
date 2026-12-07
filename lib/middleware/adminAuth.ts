@@ -3,7 +3,7 @@
 // =====================================================
 // Checks if user has admin/reviewer privileges
 // Admin role: profiles.is_reviewer = true OR profiles.role = 'admin'.
-// The 'marketing' role passes only requireAdmin('marketing' | 'email-management').
+// The 'marketing' role passes only requireAdmin('marketing').
 
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
@@ -64,7 +64,7 @@ export async function requireAdmin(scope: AdminAccessScope = 'full') {
   }
 
   // Admins and reviewers pass every scope; the marketing role passes only the
-  // 'marketing' and 'email-management' scopes. See lib/auth/adminAccess.ts.
+  // 'marketing' scope. See lib/auth/adminAccess.ts.
   if (!canAccessAdminScope(profile, scope)) {
     console.error('User lacks admin privileges for scope', scope, profile.id);
     return {
