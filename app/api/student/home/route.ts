@@ -227,8 +227,9 @@ export async function GET() {
         // One quest since 1 Dec 2026: a class OR a 1:1 counts.
         joinedClass: groupIds.length > 0,
         bookedTutor: (bookingCount.count ?? 0) > 0,
-        // Ticks on the first tap of a share button (owner, 1 Dec 2026), or
-        // once a friend has signed up with the code.
+        // Ticks once a share goes out through the phone's share sheet (Liam,
+        // 6 Dec 2026: a copy or a tap no longer counts), or once a friend has
+        // signed up with the code.
         invitedFriend: sharedInvite || (referralCount.count ?? 0) > 0,
       },
       finder: isFinderEnabled(),

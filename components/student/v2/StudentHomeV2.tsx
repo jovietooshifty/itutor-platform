@@ -350,6 +350,34 @@ function QuestsCard({
   const invited = !!quests.invitedFriend;
   const list = [quests.subjects, learning, invited];
   const done = list.filter(Boolean).length;
+  // Liam, 6 Dec 2026: a finished quest leaves the list instead of lingering
+  // as "Done", and the card goes once all three are finished. The bar and the
+  // count still show how far along the student is.
+  if (done === list.length) return null;
+  const rows = [
+    {
+      key: 'subjects',
+      done: quests.subjects,
+      icon: <BookOpen size={20} aria-hidden />,
+      label: 'Add your subjects',
+      onClick: onSubjects,
+    },
+    {
+      key: 'learning',
+      done: learning,
+      icon: <VideoCamera size={20} aria-hidden />,
+      label: 'Join a class or book a 1:1 tutor',
+      onClick: () => router.push('/student/find-tutors'),
+    },
+    {
+      key: 'invite',
+      done: invited,
+      icon: <UserPlus size={20} aria-hidden />,
+      label: 'Invite a friend',
+      // Straight to the invite card, not the top of the Credits page.
+      onClick: () => router.push('/student/rewards#invite'),
+    },
+  ].filter((r) => !r.done);
   return (
     <section className="flex flex-col gap-[10px] rounded-ds-card bg-surface-card bw-hair border-border px-[17px] pb-[5px] pt-[17px]">
       <div className="flex items-baseline justify-between font-display font-extrabold text-ink">
@@ -367,25 +395,9 @@ function QuestsCard({
         ))}
       </div>
       <div className="flex flex-col">
-        <QuestRow
-          first
-          icon={<BookOpen size={20} aria-hidden />}
-          label="Add your subjects"
-          done={quests.subjects}
-          onClick={onSubjects}
-        />
-        <QuestRow
-          icon={<VideoCamera size={20} aria-hidden />}
-          label="Join a class or book a 1:1 tutor"
-          done={learning}
-          onClick={() => router.push('/student/find-tutors')}
-        />
-        <QuestRow
-          icon={<UserPlus size={20} aria-hidden />}
-          label="Invite a friend"
-          done={invited}
-          onClick={() => router.push('/student/rewards')}
-        />
+        {rows.map((r, i) => (
+          <QuestRow key={r.key} first={i === 0} icon={r.icon} label={r.label} done={false} onClick={r.onClick} />
+        ))}
       </div>
     </section>
   );
@@ -524,7 +536,9 @@ export default function StudentHomeV2() {
               <div className="h-[292px] animate-pulse rounded-ds-card bg-ink/90" aria-hidden />
             )}
           </div>
-          <div className="order-3 lg:order-none">
+          {/* empty:hidden — once every quest is done the card renders nothing,
+              and an empty wrapper would still take a gap in the column. */}
+          <div className="order-3 empty:hidden lg:order-none">
             {quests ? (
               <QuestsCard quests={quests} onSubjects={() => setEditSubjects(true)} />
             ) : (

@@ -67,8 +67,14 @@ const outlineBtn =
   'ds-press inline-flex h-12 items-center justify-center gap-ds-2 rounded-ds-sm bw-hair border-ink bg-surface-card px-ds-3 font-body text-[15px] font-extrabold text-ink no-underline cursor-pointer';
 
 /**
- * Ticks "Invite a friend" on Student Home: any tap of a share button counts
- * (owner, 1 Dec 2026). Fire and forget, once per page view.
+ * Ticks "Invite a friend" on Student Home. Fire and forget, once per page view.
+ *
+ * Only a COMPLETED share counts (Liam, 6 Dec 2026, replacing "any tap" from
+ * 1 Dec): the phone's share sheet resolving means the link went to someone.
+ * Copying the link, opening WhatsApp, or opening the sheet and backing out
+ * does not, because nothing has been sent yet. The quest also ticks once a
+ * friend signs up with the code (/api/student/home), which covers links sent
+ * by copy or WhatsApp.
  */
 let shareRecorded = false;
 function recordShare() {
@@ -94,7 +100,6 @@ function useShareLink(link: string) {
   }, []);
 
   const copy = async (then?: string) => {
-    recordShare();
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
@@ -106,11 +111,12 @@ function useShareLink(link: string) {
     }
   };
   const nativeShare = async () => {
-    recordShare();
     try {
       await navigator.share({ title: 'iTutor', text: MESSAGE, url: link });
+      // Resolves only once an app was picked and the share went through.
+      recordShare();
     } catch {
-      /* dismissed */
+      /* dismissed: nothing was sent, so the quest stays open */
     }
   };
   /** The phone's share sheet where there is one, otherwise copy. */
@@ -195,7 +201,7 @@ function Share({ link }: { link: string }) {
       </div>
       <span className="sr-only" aria-live="polite">{copied ? 'Link copied' : ''}</span>
       <div className="grid grid-cols-2 gap-ds-2">
-        <a href={whatsapp} target="_blank" rel="noopener noreferrer" onClick={recordShare} className={outlineBtn}>
+        <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={outlineBtn}>
           <ChatCircle size={18} weight="bold" aria-hidden /> WhatsApp
         </a>
         <button
@@ -320,6 +326,15 @@ export default function StudentRewardsV2() {
     if (!profile || profile.role !== 'student') router.push(nonStudentRedirect(profile));
   }, [profile, profileLoading, router]);
 
+  // Home's "Invite a friend" quest links to #invite. The card only exists once
+  // the credits have loaded, so the browser's own jump to the hash finds
+  // nothing; scroll to it when it appears.
+  const inviteReady = Boolean(data?.available);
+  useEffect(() => {
+    if (!inviteReady || window.location.hash !== '#invite') return;
+    document.getElementById('invite')?.scrollIntoView({ block: 'start' });
+  }, [inviteReady]);
+
   const title = <h1 className="ds-page-title m-0 font-display font-extrabold text-ink">Credits</h1>;
 
   if ((loading || profileLoading) && !data) {
@@ -400,7 +415,7 @@ export default function StudentRewardsV2() {
 
           {/* Invite — frame 2:2049 */}
           {inviting ? (
-            <section className="flex flex-col gap-[14px] rounded-ds-card bw-bold border-ink bg-surface-card p-[18px]">
+            <section id="invite" className="flex scroll-mt-[72px] flex-col gap-[14px] rounded-ds-card bw-bold border-ink bg-surface-card p-[18px]">
               <div className="flex items-baseline justify-between gap-ds-3">
                 <h2 className="m-0 font-display text-[20px] font-extrabold leading-[23px] text-ink">
                   {required === 1 ? `Invite a friend, earn ${reward}` : `Invite ${required}, earn ${reward}`}

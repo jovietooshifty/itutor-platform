@@ -372,35 +372,37 @@ function SetupHome({ data, name, stepsDone, setupDone }: { data: HomeData; name:
           </p>
         </div>
 
-        <Card eyebrow="Finish setting up">
-          <div className="flex flex-col gap-ds-2 pt-ds-2">
-            <QuestProgress variant="meter" total={3} done={stepsDone} />
-            <div className="text-[13px] text-ink-muted">
-              {stepsDone} of 3 done
+        {/* Liam, 6 Dec 2026: a finished step leaves the list instead of staying
+            as "Done", and the whole card goes once setup is complete. Each
+            step keeps its number, so "2, 3" left still reads in order. */}
+        {setupDone ? null : (
+          <Card eyebrow="Finish setting up">
+            <div className="flex flex-col gap-ds-2 pt-ds-2">
+              <QuestProgress variant="meter" total={3} done={stepsDone} />
+              <div className="text-[13px] text-ink-muted">
+                {stepsDone} of 3 done
+              </div>
+              <ol className="m-0 flex list-none flex-col p-0">
+                {steps.map((s, i) =>
+                  s.done ? null : (
+                    <li key={s.title}>
+                      <Link href={s.href} className="ds-press flex items-center gap-ds-3 py-ds-2 text-ink no-underline">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-ds-sm bg-surface-sunken font-display text-[14px] font-extrabold text-ink">
+                          {i + 1}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[14px] font-bold leading-5">{s.title}</span>
+                          <span className="block text-[13px] leading-[18px] text-ink-muted">{s.detail}</span>
+                        </span>
+                        <Tag tone="warning">To do</Tag>
+                      </Link>
+                    </li>
+                  )
+                )}
+              </ol>
             </div>
-            <ol className="m-0 flex list-none flex-col p-0">
-              {steps.map((s, i) => (
-                <li key={s.title}>
-                  <Link href={s.href} className="ds-press flex items-center gap-ds-3 py-ds-2 text-ink no-underline">
-                    <span
-                      className={cn(
-                        'flex h-8 w-8 shrink-0 items-center justify-center rounded-ds-sm font-display text-[14px] font-extrabold',
-                        s.done ? 'bg-brand text-ink' : 'bg-surface-sunken text-ink'
-                      )}
-                    >
-                      {i + 1}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-bold leading-5">{s.title}</span>
-                      <span className="block text-[13px] leading-[18px] text-ink-muted">{s.detail}</span>
-                    </span>
-                    <Tag tone={s.done ? 'brand' : 'warning'}>{s.done ? 'Done' : 'To do'}</Tag>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </Card>
+          </Card>
+        )}
 
         {setupDone ? (
           <Button variant="primary" size="lg" block onClick={() => router.push(inviteHref)}>
