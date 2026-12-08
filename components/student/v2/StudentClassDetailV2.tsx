@@ -43,6 +43,7 @@ import { ClassCover } from '@/components/parent/v2/ClassCover';
 import { preorderFor, type GroupData, type ParentGate, type SessionRow } from '@/components/classes/ClassDetailView';
 import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
 import { classCta, type ClassCta } from '@/lib/classes/classCta';
+import type { PriceQuote } from '@/lib/promotions/couponLink';
 import MessageTutorButton from '@/components/messages/MessageTutorButton';
 import { formatLevel } from '@/lib/utils/formatLevel';
 
@@ -143,13 +144,30 @@ function BasicsRow({
   );
 }
 
-function PriceBlock({ cta, perLabel }: { cta: ClassCta; perLabel: string }) {
+/**
+ * The price a coupon link (or another promotion in the quote) brings this
+ * student to, when it is below the list price. Liam, 6 Dec 2026: the page
+ * showed the list price (TT$120/month) until Join was pressed, and only the
+ * join sheet showed the coupon price. Null when there is nothing cheaper, or
+ * the student is already in the class.
+ */
+function offerPriceFor(group: GroupData, cta: ClassCta, quote: PriceQuote | null | undefined): number | null {
+  if (group.enrolled || !(cta.price > 0)) return null;
+  const p = quote?.best?.price;
+  return typeof p === 'number' && p >= 0 && p < cta.price ? p : null;
+}
+
+function PriceBlock({ cta, perLabel, offer = null }: { cta: ClassCta; perLabel: string; offer?: number | null }) {
+  const shown = offer ?? cta.price;
   return (
     <div className="min-w-0">
       <p className="m-0 font-display text-[20px] font-black leading-[22px] tabular-nums text-ink">
-        {cta.price > 0 ? money(cta.price) : 'Free'}
-        {cta.price > 0 ? (
+        {shown > 0 ? money(shown) : 'Free'}
+        {shown > 0 ? (
           <span className="font-body text-[13px] font-bold text-ink-muted">{` /${perLabel}`}</span>
+        ) : null}
+        {offer !== null ? (
+          <s className="ml-ds-1 font-body text-[13px] font-bold text-ink-muted">{money(cta.price)}</s>
         ) : null}
       </p>
       <p className="m-0 mt-[2px] truncate text-[13px] text-ink-muted">{cta.caption}</p>
@@ -162,6 +180,8 @@ export interface StudentClassDetailV2Props {
   parentGate: ParentGate | null;
   /** Called for every CTA except "Open class", which navigates itself. */
   onJoin: () => void;
+  /** The coupon link's price quote, if any: shown in place of the list price. */
+  quote?: PriceQuote | null;
 }
 
 export function useStudentClassCta(group: GroupData, parentGate: ParentGate | null) {
@@ -177,13 +197,14 @@ export function useStudentClassCta(group: GroupData, parentGate: ParentGate | nu
 }
 
 /** The bar pinned above the phone tab bar (passed to the shell's bottomBar). */
-export function StudentClassJoinBar({ group, parentGate, onJoin }: StudentClassDetailV2Props) {
+export function StudentClassJoinBar({ group, parentGate, onJoin, quote }: StudentClassDetailV2Props) {
   const router = useRouter();
   const cta = useStudentClassCta(group, parentGate);
   const perLabel = group.price_monthly ? 'mo' : 'session';
+  const offer = offerPriceFor(group, cta, quote);
   return (
     <div className="flex items-center justify-between gap-ds-3 bw-t-hair border-border bg-surface-card px-ds-4 pb-[14px] pt-[13px] lg:hidden">
-      <PriceBlock cta={cta} perLabel={perLabel} />
+      <PriceBlock cta={cta} perLabel={perLabel} offer={offer} />
       <Button
         size="lg"
         disabled={cta.disabled}
@@ -197,9 +218,10 @@ export function StudentClassJoinBar({ group, parentGate, onJoin }: StudentClassD
   );
 }
 
-export function StudentClassDetailV2({ group, parentGate, onJoin }: StudentClassDetailV2Props) {
+export function StudentClassDetailV2({ group, parentGate, onJoin, quote }: StudentClassDetailV2Props) {
   const router = useRouter();
   const cta = useStudentClassCta(group, parentGate);
+  const offer = offerPriceFor(group, cta, quote);
   const [aboutOpen, setAboutOpen] = useState(false);
   const preorder = useMemo(() => preorderFor(group), [group]);
 
@@ -267,9 +289,19 @@ export function StudentClassDetailV2({ group, parentGate, onJoin }: StudentClass
       </BasicsRow>
       <BasicsRow
         icon={<CreditCard size={18} weight="bold" aria-hidden />}
-        title={cta.price > 0 ? `${money(cta.price)} a ${perLabel === 'mo' ? 'month' : 'session'}` : 'Free'}
+        title={
+          offer !== null
+            ? offer > 0
+              ? `${money(offer)} a ${perLabel === 'mo' ? 'month' : 'session'}`
+              : 'Free with your coupon'
+            : cta.price > 0
+              ? `${money(cta.price)} a ${perLabel === 'mo' ? 'month' : 'session'}`
+              : 'Free'
+        }
         sub={
-          cta.price > 0 && group.price_monthly
+          offer !== null
+            ? `Normally ${money(cta.price)} a ${perLabel === 'mo' ? 'month' : 'session'}`
+            : cta.price > 0 && group.price_monthly
             ? preorder && !group.enrolled
               ? 'First month paid up front · nothing renews by itself'
               : 'Cancel anytime'
@@ -397,7 +429,7 @@ export function StudentClassDetailV2({ group, parentGate, onJoin }: StudentClass
       <aside className="hidden flex-col gap-ds-3 lg:sticky lg:top-[80px] lg:flex">
         {basics}
         <div className="flex flex-col gap-ds-3 rounded-ds-card bg-surface-card bw-hair border-border p-ds-4">
-          <PriceBlock cta={cta} perLabel={perLabel} />
+          <PriceBlock cta={cta} perLabel={perLabel} offer={offer} />
           <Button
             size="lg"
             block="always"

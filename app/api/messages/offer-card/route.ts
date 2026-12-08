@@ -16,6 +16,10 @@
 // `membership` (student viewer, or the tutor's ?student=): 'member' once they
 // are in the class, 'pending' while a place or a parent's approval is waiting,
 // else null. The card shows Claimed / Waiting instead of the Claim button.
+// `member_since` is when that membership began, so the card can tell a
+// student who joined through the offer (Claimed) from one who was already in
+// the class when it was sent (Liam, 6 Dec 2026: an invite to an enrolled
+// student read "Claimed" on the teacher's side).
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
@@ -70,16 +74,26 @@ export async function GET(req: NextRequest) {
       .in('status', ['approved', 'active']);
 
     let membership: 'member' | 'pending' | null = null;
+    let memberSince: string | null = null;
     if (studentId) {
       const { data: rows } = await admin
         .from('group_members')
-        .select('status')
+        .select('status, joined_at')
         .eq('group_id', groupId)
         .eq('user_id', studentId)
         .limit(5);
-      const st = ((rows ?? []) as Array<{ status: string | null }>).map((r) => (r.status ?? '').toLowerCase());
-      if (st.some((x) => x === 'approved' || x === 'active')) membership = 'member';
-      else if (st.some((x) => x === 'pending' || x === 'pending_payment')) membership = 'pending';
+      const list = (rows ?? []) as Array<{ status: string | null; joined_at: string | null }>;
+      const live = list.filter((r) => ['approved', 'active'].includes((r.status ?? '').toLowerCase()));
+      if (live.length > 0) {
+        membership = 'member';
+        memberSince =
+          live
+            .map((r) => r.joined_at)
+            .filter((t): t is string => Boolean(t))
+            .sort()[0] ?? null;
+      } else if (list.some((r) => ['pending', 'pending_payment'].includes((r.status ?? '').toLowerCase()))) {
+        membership = 'pending';
+      }
     }
 
     const basePrice = basePriceOf(group);
@@ -103,6 +117,7 @@ export async function GET(req: NextRequest) {
       base_price: basePrice,
       one_time: isOneTime(group),
       membership,
+      member_since: memberSince,
       viewer_is_student: !isTutor && studentId === user.id,
       best: best
         ? {

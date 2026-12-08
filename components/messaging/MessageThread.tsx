@@ -217,6 +217,7 @@ export default function MessageThread({
                     viewerRole={viewerRole}
                     forStudent={offerForStudent}
                     mine={mine}
+                    sentAt={m.created_at}
                   />
                 ) : null}
                 {endsRun ? (

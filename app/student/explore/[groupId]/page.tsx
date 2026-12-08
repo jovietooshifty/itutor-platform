@@ -46,6 +46,17 @@ export default function ExploreClassDetailPage() {
   // Shown on the class page itself, signed in or not, before the join sheet.
   const couponQuote = usePriceQuote(groupId, { coupon: couponCode, enabled: Boolean(couponCode) });
 
+  // A student already in the class who opens a coupon link (a teacher's offer
+  // in chat, a notification) goes to their own class page: the coupon cannot
+  // be used on a class they are in, and the marketplace listing with a
+  // discounted Join was the wrong place to land (Liam, 6 Dec 2026).
+  useEffect(() => {
+    if (!couponCode || !group?.enrolled || profile?.role !== 'student') return;
+    clearCoupon();
+    router.replace(`/student/classes/${groupId}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [couponCode, group?.enrolled, profile?.role, groupId, router]);
+
   // A parent opening a coupon link belongs on the parent's class page, which
   // enrols a child and carries the coupon to checkout.
   useEffect(() => {
@@ -162,14 +173,26 @@ export default function ExploreClassDetailPage() {
       <StudentV2Shell
         width="wide"
         title={group.name}
-        bottomBar={<StudentClassJoinBar group={group} parentGate={parentGate} onJoin={startJoin} />}
+        bottomBar={
+          <StudentClassJoinBar
+            group={group}
+            parentGate={parentGate}
+            onJoin={startJoin}
+            quote={couponCode ? couponQuote : null}
+          />
+        }
       >
         {couponCode && couponQuote ? (
           <div className="mb-ds-4 flex flex-col gap-ds-2">
             <CouponPriceNote quote={couponQuote} />
           </div>
         ) : null}
-        <StudentClassDetailV2 group={group} parentGate={parentGate} onJoin={startJoin} />
+        <StudentClassDetailV2
+          group={group}
+          parentGate={parentGate}
+          onJoin={startJoin}
+          quote={couponCode ? couponQuote : null}
+        />
         <StudentJoinSheet
           group={group}
           step={step}

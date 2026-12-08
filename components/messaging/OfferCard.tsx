@@ -41,6 +41,8 @@ interface Card {
   } | null;
   coupon: { code: string; status: string; message: string | null } | null;
   membership?: 'member' | 'pending' | null;
+  /** When the student's membership began (offer-card API). */
+  member_since?: string | null;
   viewer_is_student?: boolean;
 }
 
@@ -67,6 +69,7 @@ export default function OfferCard({
   viewerRole,
   forStudent,
   mine,
+  sentAt,
 }: {
   groupId: string;
   coupon: string | null;
@@ -75,6 +78,8 @@ export default function OfferCard({
   /** The tutor's view of a card in a student's chat: price for that student. */
   forStudent?: string | null;
   mine?: boolean;
+  /** When the card's message was sent: tells "claimed it" from "was already in". */
+  sentAt?: string | null;
 }) {
   const [card, setCard] = useState<Card | null>(null);
   const [failed, setFailed] = useState(false);
@@ -117,10 +122,21 @@ export default function OfferCard({
   const full = card.places_left === 0;
   const scholarship = offer?.kind === 'scholarship';
   const member = card.membership === 'member' || claim.state === 'joined';
+  // Liam, 6 Dec 2026: an offer sent to a student who was ALREADY in the class
+  // read "Claimed" on both sides. It is claimed only when the membership
+  // began after the message was sent (or the student just claimed it here).
+  const sentMs = sentAt ? Date.parse(sentAt) : NaN;
+  const sinceMs = card.member_since ? Date.parse(card.member_since) : NaN;
+  const claimedHere =
+    claim.state === 'joined' ||
+    (card.membership === 'member' && Number.isFinite(sentMs) && Number.isFinite(sinceMs) && sinceMs >= sentMs);
+  const alreadyIn = member && !claimedHere;
   const tag = !card.available
     ? 'CLASS CLOSED'
-    : member && (scholarship || card.coupon)
+    : claimedHere && (scholarship || card.coupon)
       ? 'CLAIMED'
+    : alreadyIn
+      ? 'ALREADY ENROLLED'
     : scholarship
       ? 'SCHOLARSHIP'
       : card.coupon && !couponBad
@@ -129,6 +145,9 @@ export default function OfferCard({
           ? 'OFFER'
           : 'SHARED CLASS';
   const href = offerHref(viewerRole, card.id, card.coupon && !couponBad ? card.coupon.code : null);
+  // A student who is in the class goes to their own class page, not back to
+  // the marketplace listing with a coupon they cannot use (Liam, 6 Dec 2026).
+  const memberHref = viewerRole === 'parent' || viewerRole === 'tutor' ? href : `/student/classes/${card.id}`;
   const usableCoupon = card.coupon && !couponBad ? card.coupon.code : null;
   const canClaim =
     Boolean(card.viewer_is_student) && card.available && !full && !card.one_time && !card.membership && claim.state !== 'joined';
@@ -232,16 +251,16 @@ export default function OfferCard({
           <div className="ds-rise flex flex-col gap-ds-2">
             <p className="m-0 flex items-center gap-ds-2 font-body text-[14px] font-extrabold text-ink">
               <CheckCircle size={20} weight="fill" className="shrink-0 text-brand" aria-hidden />
-              {claim.state === 'joined' ? 'Claimed. You’re in the class.' : 'You’re in this class.'}
+              {claimedHere ? 'Claimed. You’re in the class.' : 'You’re already in this class.'}
             </p>
-            <Link href={href} className="ds-link font-body text-[14px] font-extrabold text-ink underline">
+            <Link href={memberHref} className="ds-link font-body text-[14px] font-extrabold text-ink underline">
               Open class
             </Link>
           </div>
         ) : member && viewerRole === 'tutor' && forStudent ? (
           <p className="m-0 flex items-center gap-ds-2 font-body text-[13px] font-extrabold text-ink">
             <CheckCircle size={18} weight="fill" className="shrink-0 text-brand" aria-hidden />
-            Claimed. They’re in the class.
+            {claimedHere ? 'Claimed. They’re in the class.' : 'Already in this class when this was sent.'}
           </p>
         ) : card.membership === 'pending' && viewerRole !== 'tutor' ? (
           <p className="m-0 flex items-center gap-ds-2 font-body text-[13px] text-ink">
