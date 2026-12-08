@@ -63,6 +63,7 @@ export async function GET(_req: NextRequest) {
       enrolments,
       seated,
       seatsByGroup,
+      studentIds,
       summaries,
     } = await loadTutorClasses(db, user.id, now, {
       enrolmentSelect:
@@ -288,7 +289,9 @@ export async function GET(_req: NextRequest) {
       },
       classes,
       totalClasses: groups.length,
-      totalStudents: new Set(seated.map((e: any) => e.student_id)).size,
+      // Added-by-username students count too (lib/tutor/classSummaries), so a
+      // tutor with only those is not stuck on the setup screen.
+      totalStudents: studentIds.size,
       setup,
     });
   } catch (error: any) {

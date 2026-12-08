@@ -23,6 +23,15 @@ import { sessionPatternsToDisplay } from '@/lib/utils/scheduleFormat';
 /** Enrolments that count as a student actually in the class. */
 export const SEATED_STATES = ['ACTIVE', 'SECURED', 'GRACE', 'COMPLETED'];
 
+/**
+ * Memberships that count as a student in the class. A student the tutor adds
+ * by username or email (POST /api/groups/[id]/invite) gets an approved
+ * group_members row and NO enrolment, so counting enrolments alone left them
+ * out of every count while the class page's roster showed them (Liam, 6 Dec
+ * 2026). The same two statuses the roster counts.
+ */
+export const MEMBER_STATES = ['approved', 'active'];
+
 const NONE = ['00000000-0000-0000-0000-000000000000'];
 
 export type ClassState = 'live' | 'full' | 'fix' | 'draft' | 'paused';
@@ -64,7 +73,10 @@ export interface TutorClassData {
   nextByGroup: Map<string, any>;
   enrolments: any[];
   seated: any[];
+  /** Distinct students per class: seated enrolments plus approved members. */
   seatsByGroup: Map<string, number>;
+  /** Every distinct student across the tutor's classes, on the same rule. */
+  studentIds: Set<string>;
   summaries: ClassSummary[];
 }
 
@@ -86,7 +98,7 @@ export async function loadTutorClasses(
   const groupIds = groups.map((g: any) => g.id as string);
   const ids = groupIds.length ? groupIds : NONE;
 
-  const [{ data: patterns }, { data: upcoming }, { data: enrolRows }] = await Promise.all([
+  const [{ data: patterns }, { data: upcoming }, { data: enrolRows }, { data: memberRows }] = await Promise.all([
     db
       .from('group_sessions')
       .select('id, group_id, title, recurrence_type, recurrence_days, start_time, duration_minutes, starts_on, ends_on')
@@ -106,6 +118,7 @@ export async function loadTutorClasses(
           'id, group_id, student_id, status, enrolled_at, plan_price_ttd, pause_reason, pause_start, pause_end, paused_at'
       )
       .in('group_id', ids),
+    db.from('group_members').select('group_id, user_id').in('group_id', ids).in('status', MEMBER_STATES),
   ]);
 
   const nextByGroup = new Map<string, any>();
@@ -116,8 +129,23 @@ export async function loadTutorClasses(
 
   const enrolments = (enrolRows ?? []) as any[];
   const seated = enrolments.filter((e) => SEATED_STATES.includes(e.status));
+  // One student counts once per class, whether they arrived by paying, by an
+  // approved request, or by the tutor adding them.
+  const studentsByGroup = new Map<string, Set<string>>();
+  const addStudent = (groupId: string, studentId: string | null | undefined) => {
+    if (!groupId || !studentId) return;
+    let set = studentsByGroup.get(groupId);
+    if (!set) studentsByGroup.set(groupId, (set = new Set()));
+    set.add(studentId);
+  };
+  for (const e of seated) addStudent(e.group_id, e.student_id);
+  for (const m of (memberRows ?? []) as Array<{ group_id: string; user_id: string | null }>) addStudent(m.group_id, m.user_id);
   const seatsByGroup = new Map<string, number>();
-  for (const e of seated) seatsByGroup.set(e.group_id, (seatsByGroup.get(e.group_id) ?? 0) + 1);
+  const studentIds = new Set<string>();
+  for (const [gid, set] of studentsByGroup) {
+    seatsByGroup.set(gid, set.size);
+    for (const sid of set) studentIds.add(sid);
+  }
 
   // One break window per class. pause-all writes the same window on every
   // enrolment of a class, so the first row found stands for the class.
@@ -176,6 +204,7 @@ export async function loadTutorClasses(
     enrolments,
     seated,
     seatsByGroup,
+    studentIds,
     summaries,
   };
 }
