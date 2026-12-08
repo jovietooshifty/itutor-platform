@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, Pill, Stat } from '@/components/admin/demand/DemandUi';
 import { ShowMoreFooter, useShowMore } from '@/components/admin/ShowMore';
+import PlatformBreakdown from '@/components/admin/link-tracking/PlatformBreakdown';
 import {
   LINK_CODE_PATTERN,
   LINK_DESTINATIONS,
@@ -216,6 +217,7 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
   const [showCreate, setShowCreate] = useState(false);
   const [busyCode, setBusyCode] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [platformFilter, setPlatformFilter] = useState<string | null>(null);
 
   const load = useCallback(async (f: Filters) => {
     setState('loading');
@@ -277,7 +279,11 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
     };
   }, [data]);
   const owners = useMemo(() => ownerTotals(data?.rows ?? []), [data]);
-  const linkRows = useShowMore(data?.rows ?? []);
+  const tableRows = useMemo(
+    () => (data?.rows ?? []).filter((r) => !platformFilter || r.platform === platformFilter),
+    [data, platformFilter],
+  );
+  const linkRows = useShowMore(tableRows);
   const ownerRows = useShowMore(owners, 10);
 
   const paid = data?.paid_joins_available === true;
@@ -358,6 +364,15 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
             browsers. Signups and joins are credited to the link a person first arrived through.
           </p>
 
+          <PlatformBreakdown
+            rows={data.rows}
+            paid={paid}
+            selected={platformFilter}
+            onSelect={setPlatformFilter}
+            onCopy={(code) => void copy(code)}
+            copied={copied}
+          />
+
           {paid && owners.length > 0 ? (
             <div className="mt-5">
               <h3 className="text-sm font-semibold text-gray-900">Totals by owner</h3>
@@ -398,7 +413,15 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
 
           <div className="mt-4 flex items-center justify-between gap-2">
             <p className="text-xs text-gray-500">
-              {data.rows.length} link{data.rows.length === 1 ? '' : 's'}
+              {tableRows.length} link{tableRows.length === 1 ? '' : 's'}
+              {platformFilter ? (
+                <>
+                  {' '}on {platformFilter === OTHER_PLATFORM ? 'Other / offline' : platformName(platformFilter)} ·{' '}
+                  <button type="button" className="font-semibold text-itutor-green underline" onClick={() => setPlatformFilter(null)}>
+                    Show all platforms
+                  </button>
+                </>
+              ) : null}
               {state === 'loading' ? ' · updating…' : ''}
               {!paid ? ' · paid joins appear once the paid-join record is set up' : ''}
             </p>
@@ -471,7 +494,7 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
                     </td>
                   </tr>
                 ))}
-                {data.rows.length === 0 ? (
+                {tableRows.length === 0 ? (
                   <tr><td colSpan={paid ? 9 : 6} className="py-6 text-center text-gray-500">No links match.</td></tr>
                 ) : null}
               </tbody>
