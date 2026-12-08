@@ -101,6 +101,7 @@ export default function MatchResultsV2(p: MatchResultsV2Props) {
           requestId={p.requestId}
           browseHref={browseHref}
           isAnonymous={p.isAnonymous}
+          role={p.role}
           initialSubscribed={p.initialSubscribed}
           notify={p.notify}
         />

@@ -27,6 +27,7 @@ import { useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { Bell, Check, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { signupThenNotify, type FinderRole } from '@/lib/finder/links';
 
 const FOCUS =
   'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-brand-edge';
@@ -36,6 +37,8 @@ interface Props {
   requestId: string;
   browseHref: string;
   isAnonymous: boolean;
+  /** The role chosen at /start, so signup does not ask for it again. */
+  role: FinderRole;
   /** True when the server confirmed the student already has an active alert. */
   initialSubscribed?: boolean;
   /** ?notify= URL param from the previous no-JS form POST. */
@@ -47,6 +50,7 @@ export default function ZeroStateCard({
   requestId,
   browseHref,
   isAnonymous,
+  role,
   initialSubscribed = false,
   notify,
 }: Props) {
@@ -140,7 +144,7 @@ export default function ZeroStateCard({
           {isAnonymous ? (
             /* Anonymous: sign-up gate */
             <Link
-              href="/signup?redirect=%2Ffind%2Fclaim%3Fto%3D%252Ffind%252Fresults&intent=notify"
+              href={signupThenNotify(role)}
               className={cn(
                 'mt-6 inline-flex self-start items-center gap-[10px]',
                 'rounded-[14px] bw-bold border-ink',

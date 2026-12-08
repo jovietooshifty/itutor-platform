@@ -29,7 +29,7 @@ import {
 import { nearMissButtonLabel, type GatingDimension } from '@/lib/matching/finder';
 import { levelLabel, type CanonicalLevel } from '@/lib/matching/levels';
 import type { AvailabilityBlock } from '@/lib/matching/availability';
-import { classHref, signupThen } from '@/lib/finder/links';
+import { classHref, signupThenNotify } from '@/lib/finder/links';
 /**
  * What `finder_requests.results` stores per match: the RANKING, not the card.
  * It used to live on MatchCard, which no longer exists — the Finder renders
@@ -325,7 +325,7 @@ export default async function MatchResults({
               // the one place in this flow where it genuinely buys the visitor
               // something, so the copy says what it buys.
               <Link
-                href={`${signupThen(role, '/find/results')}&intent=notify`}
+                href={signupThenNotify(role)}
                 className="inline-flex rounded-full bg-brand px-6 py-3 text-[15px] font-semibold text-white transition hover:brightness-110"
               >
                 Create a free account and we&rsquo;ll email you

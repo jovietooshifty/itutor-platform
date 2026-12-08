@@ -33,6 +33,19 @@ export function signupThen(role: FinderRole, to: string): string {
   return `/signup?role=${role}&redirect=${encodeURIComponent(claim(to))}`;
 }
 
+/**
+ * "Notify me" on a no-match result, for a visitor with no account.
+ *
+ * Signup with the Finder's role (so it does not ask again), then the claim
+ * hop with notify=1, which records the opt-in on the new account before
+ * forwarding to the matches. Before this the link carried neither: signup
+ * asked the role a second time, and the visitor arrived with the alert still
+ * off and had to press "Notify me" again (Liam, 6 Dec 2026).
+ */
+export function signupThenNotify(role: FinderRole): string {
+  return `/signup?role=${role}&redirect=${encodeURIComponent('/find/claim?notify=1&to=/find/results')}`;
+}
+
 /** Sign in to an existing account, then continue to `to`. */
 export function loginThen(to: string): string {
   return `/login?redirect=${encodeURIComponent(claim(to))}`;
