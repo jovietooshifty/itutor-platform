@@ -133,6 +133,9 @@ export default function StudentV2Shell({
         bottomBar={bottomBar}
         unread={unread}
         initials={parentInitials(profile)}
+        // The chip showed initials only, even with a photo on the account
+        // (Liam, 6 Dec 2026).
+        avatarUrl={profile?.avatar_url ?? null}
         // Inbox between search and the bell (owner, 2026-11-30), with a dot
         // while any message is unread (get_unread_count, mig 293).
         chatUnread={unreadMessages > 0}

@@ -134,6 +134,11 @@ export default function TutorV2Shell({
   );
   const initials = parentInitials(profile);
   const name = profile?.display_name || profile?.full_name || 'Teacher';
+  // The sidebar's "me" card shows the photo too; a broken URL falls back to
+  // the initials.
+  const [sidePhotoFailed, setSidePhotoFailed] = useState(false);
+  useEffect(() => setSidePhotoFailed(false), [profile?.avatar_url]);
+  const sidePhoto = profile?.avatar_url && !sidePhotoFailed ? profile.avatar_url : null;
 
   return (
     <NewUiShell
@@ -147,6 +152,9 @@ export default function TutorV2Shell({
       unread={unreadNotifs}
       chatUnread={unreadMessages > 0}
       initials={initials}
+      // The chip showed initials only, even with a photo on the account
+      // (Liam, 6 Dec 2026).
+      avatarUrl={profile?.avatar_url ?? null}
       // Inbox beside the bell on every role's bar (owner, 2026-11-30), on top
       // of the Messages tab, which carries the unread count.
       headerActions={['chat', 'bell']}
@@ -179,8 +187,20 @@ export default function TutorV2Shell({
           onClick={() => router.push('/tutor/profile')}
           className="flex w-full items-center gap-ds-3 rounded-ds-sm border-0 bg-transparent p-ds-2 text-left font-body cursor-pointer [@media(hover:hover)_and_(pointer:fine)]:hover:bg-ink-raised"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand font-display text-[13px] font-extrabold text-ink">
-            {initials}
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand font-display text-[13px] font-extrabold text-ink">
+            {sidePhoto ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={sidePhoto}
+                alt=""
+                width={36}
+                height={36}
+                onError={() => setSidePhotoFailed(true)}
+                className="block h-full w-full object-cover"
+              />
+            ) : (
+              initials
+            )}
           </span>
           <span className="min-w-0">
             <span className="block truncate text-[14px] font-bold text-on-ink">{name}</span>

@@ -13,7 +13,7 @@
  * renders no logo rather than a guessed one.
  */
 
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { DsIcon } from './icons';
 
@@ -41,6 +41,11 @@ export interface AppHeaderProps {
   /** Red dot on the inbox (chat) button: unread messages. */
   chatUnread?: boolean;
   initials?: string;
+  /**
+   * The account's profile photo. Drawn in the chip in place of the initials;
+   * the initials come back if the image fails to load.
+   */
+  avatarUrl?: string | null;
   onAction?: (action: HeaderAction) => void;
   onAccount?: () => void;
   className?: string;
@@ -62,11 +67,18 @@ export function AppHeader({
   unread,
   chatUnread,
   initials,
+  avatarUrl,
   onAction,
   onAccount,
   className,
 }: AppHeaderProps) {
   const dark = tone === 'dark';
+  // A broken or expired photo URL falls back to the initials instead of an
+  // empty box with a broken-image glyph. Reset when the URL changes (a new
+  // upload).
+  const [photoFailed, setPhotoFailed] = useState(false);
+  useEffect(() => setPhotoFailed(false), [avatarUrl]);
+  const photo = avatarUrl && !photoFailed ? avatarUrl : null;
 
   return (
     <header
@@ -123,12 +135,24 @@ export function AppHeader({
           aria-label="Account"
           onClick={onAccount}
           className={cn(
-            'inline-flex h-[34px] w-[34px] items-center justify-center',
-            'rounded-ds-sm border-0 font-extrabold text-[12px] text-brand cursor-pointer',
+            'inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden',
+            'rounded-ds-sm border-0 p-0 font-extrabold text-[12px] text-brand cursor-pointer',
             dark ? 'bg-ink-raised' : 'bg-ink'
           )}
         >
-          {initials ?? ''}
+          {photo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={photo}
+              alt=""
+              width={34}
+              height={34}
+              onError={() => setPhotoFailed(true)}
+              className="block h-full w-full object-cover"
+            />
+          ) : (
+            initials ?? ''
+          )}
         </button>
       </div>
     </header>

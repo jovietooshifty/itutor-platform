@@ -157,6 +157,9 @@ export default function ParentV2Shell({
       width={width}
       unread={unread}
       initials={initials}
+      // The chip showed initials only, even with a photo on the account
+      // (Liam, 6 Dec 2026).
+      avatarUrl={profile?.avatar_url ?? null}
       // Inbox beside the bell, as on the student and tutor bars (owner,
       // 2026-11-30), with a dot while any message is unread.
       chatUnread={unreadMessages > 0}

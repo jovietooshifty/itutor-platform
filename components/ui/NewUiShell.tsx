@@ -58,6 +58,8 @@ export interface NewUiShellProps {
   /** Red dot on the inbox button (unread messages). */
   chatUnread?: boolean;
   initials?: string;
+  /** Profile photo for the account chip; initials are the fallback. */
+  avatarUrl?: string | null;
   /** Drop the header too, for full-bleed flows. */
   header?: boolean;
   /** Content column width from md up. See the note above. */
@@ -94,6 +96,7 @@ export function NewUiShell({
   unread,
   chatUnread,
   initials,
+  avatarUrl,
   header = true,
   width = 'reading',
   title,
@@ -146,6 +149,7 @@ export function NewUiShell({
             unread={unread}
             chatUnread={chatUnread}
             initials={initials}
+            avatarUrl={avatarUrl}
             className="ds-glass sticky top-0 z-10"
           />
         ) : null}
