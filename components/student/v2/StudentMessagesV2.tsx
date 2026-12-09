@@ -83,7 +83,7 @@ function setAddress(path: string) {
 }
 
 function previewOf(c: Conv): string {
-  return offerPreview(c.last_message_preview) ?? (c.last_message_preview || 'No messages yet');
+  return offerPreview(c.last_message_preview) ?? (c.last_message_preview || (c.unread_count > 0 ? 'New message' : 'No messages yet'));
 }
 
 /** §9.4 — persistent, no close button, states the date the access starts. */

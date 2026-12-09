@@ -571,7 +571,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
             name={nameOf(c)}
             role={personOf(c)?.role ?? c.other_participant?.role}
             avatar={c.other_participant?.avatar_url}
-            preview={offerPreview(c.last_message_preview) ?? (c.last_message_preview || 'No messages yet')}
+            preview={offerPreview(c.last_message_preview) ?? (c.last_message_preview || (c.unread_count > 0 ? 'New message' : 'No messages yet'))}
             time={inboxTime(c.last_message_at)}
             unread={c.unread_count}
             active={wide && c.id === openId}
