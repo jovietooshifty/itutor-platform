@@ -19,6 +19,7 @@ import {
   LINK_CODE_PATTERN,
   LINK_DESTINATIONS,
   LINK_KINDS,
+  SELECTABLE_LINK_KINDS,
   LINK_PLATFORMS,
   OTHER_PLATFORM,
   OWNED_LINK_KINDS,
@@ -166,14 +167,14 @@ function CreateLinkForm({ onCreated, origin }: { onCreated: () => void; origin: 
         <label className={lbl}>
           Type
           <select className={input} value={kind} onChange={(e) => setKind(e.target.value as LinkKind)}>
-            {LINK_KINDS.map((k) => (
+            {SELECTABLE_LINK_KINDS.map((k) => (
               <option key={k.id} value={k.id}>{k.name}</option>
             ))}
           </select>
           <span className="mt-1 block font-normal text-gray-500">{LINK_KINDS.find((k) => k.id === kind)?.hint}</span>
         </label>
         <label className={lbl}>
-          {kind === 'school_lead' ? 'School lead' : kind === 'creator' || kind === 'ugc' ? 'Creator' : kind === 'individual' ? 'Person' : 'Owner (optional)'}
+          {kind === 'school_lead' ? 'School lead' : kind === 'creator' ? 'Creator' : kind === 'individual' ? 'Person' : 'Owner (optional)'}
           <input className={input} value={owner} onChange={(e) => setOwner(e.target.value)} maxLength={120} placeholder={kind === 'school_lead' ? 'e.g. Ms Ramdeen, QRC' : 'Name'} />
         </label>
         <label className={lbl}>
@@ -369,7 +370,7 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
           Type
           <select className={input} value={filters.kind} onChange={(e) => setFilters({ ...filters, kind: e.target.value as Filters['kind'] })}>
             <option value="">All types</option>
-            {LINK_KINDS.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+            {SELECTABLE_LINK_KINDS.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
           </select>
         </label>
         <label className={lbl}>

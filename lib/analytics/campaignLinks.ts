@@ -106,8 +106,9 @@ export const EMPTY_STATS: LinkStats = { clicks: 0, visitors: 0, signups: 0 };
 export const LINK_KINDS = [
   { id: 'social', name: 'Social', hint: 'Our own Instagram, TikTok or Facebook' },
   { id: 'campaign', name: 'Campaign', hint: 'An ad, flyer or other campaign' },
-  { id: 'creator', name: 'Content creator', hint: 'A paid or partner creator' },
-  { id: 'ugc', name: 'UGC creator', hint: 'User-generated content' },
+  { id: 'creator', name: 'Content creator', hint: 'One link per creator, showing everything they bring in' },
+  // Retired for new links (creators get one General link; UGC uses social links). Kept so old rows still read.
+  { id: 'ugc', name: 'UGC creator', hint: 'Retired' },
   { id: 'school_lead', name: 'School lead', hint: 'Joins count toward this lead’s payout' },
   { id: 'individual', name: 'Individual', hint: 'One person sharing their own link' },
 ] as const;
@@ -120,12 +121,15 @@ export const OWNED_LINK_KINDS: readonly LinkKind[] = ['creator', 'ugc', 'school_
  * one link however they like, so the platform is always "General" (stored as
  * OTHER_PLATFORM) and they are left out of the by-platform comparison.
  */
-export const GENERAL_LINK_KINDS: readonly LinkKind[] = ['school_lead', 'individual'];
+export const GENERAL_LINK_KINDS: readonly LinkKind[] = ['school_lead', 'individual', 'creator'];
 
-/** Kinds that can be tagged with a campaign. Social, school-lead and individual links cannot. */
-export const CAMPAIGN_LINK_KINDS: readonly LinkKind[] = ['campaign', 'creator', 'ugc'];
+/** Kinds that can be tagged with a campaign. Only campaign links can. */
+export const CAMPAIGN_LINK_KINDS: readonly LinkKind[] = ['campaign'];
 
 export type LinkKind = (typeof LINK_KINDS)[number]['id'];
+
+/** Types offered when creating or filtering. UGC is retired: use social links. */
+export const SELECTABLE_LINK_KINDS = LINK_KINDS.filter((k) => k.id !== 'ugc');
 
 export function isLinkKind(value: unknown): value is LinkKind {
   return LINK_KINDS.some((k) => k.id === value);

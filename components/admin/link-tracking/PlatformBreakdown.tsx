@@ -40,7 +40,7 @@ const rate = (num: number, den: number) => {
 
 function totalsFor(rows: LinkReportRow[], scope: Scope): PlatformTotal[] {
   const ids: string[] = [...LINK_PLATFORMS.map((p) => p.id as string)];
-  // School leads and individuals are "General", not a platform, so they never appear here.
+  // Creators, school leads and individuals are "General", not a platform, so they never appear here.
   const scoped = rows.filter((r) => !GENERAL_LINK_KINDS.includes(r.kind) && (scope === 'all' || r.kind === 'social'));
   if (scoped.some((r) => r.platform === OTHER_PLATFORM)) ids.push(OTHER_PLATFORM);
   return ids.map((platform) => {
@@ -102,7 +102,7 @@ export default function PlatformBreakdown({
           <p className="text-xs text-gray-500">
             {scope === 'own'
               ? 'Our own Instagram, TikTok and Facebook links, side by side.'
-              : 'Every link posted on each platform: our accounts plus creators and campaigns. School leads and individuals are general, not by platform.'}{' '}
+              : 'Every link posted on each platform: our accounts plus campaigns. Creators, school leads and individuals are general, not by platform.'}{' '}
             Click a platform to show only its links below.
           </p>
         </div>
