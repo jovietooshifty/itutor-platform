@@ -653,7 +653,6 @@ export function TutorVideoSetupV2() {
               onConnect={() => connect('google_meet')}
               onDisconnect={disconnect}
             />
-            <ProviderCard name="Zoom" detail="Zoom meetings for your lessons" state="soon" busy={busy} />
           </div>
         </>
       )}

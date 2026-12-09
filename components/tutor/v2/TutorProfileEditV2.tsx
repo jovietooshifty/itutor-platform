@@ -137,8 +137,8 @@ export default function TutorProfileEditV2() {
       title="Edit profile"
       nav={false}
       bottomBar={
-        <div className="flex gap-ds-3 lg:hidden">
-          <Button block="always" onClick={() => void save()} disabled={saving || !dirty}>
+        <div className="flex gap-ds-3 bw-t-hair border-line-soft bg-surface-page px-ds-4 pb-ds-3 pt-ds-3 lg:hidden">
+          <Button variant="dark" block="always" onClick={() => void save()} disabled={saving || !dirty}>
             {saving ? 'Saving…' : 'Save'}
           </Button>
         </div>

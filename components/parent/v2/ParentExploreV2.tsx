@@ -335,7 +335,7 @@ function LessonCover({ image, title }: { image?: string | null; title: string })
  * (or "New") and day pills, the title, tutor and price, and a meta row (time,
  * class size) pinned to the bottom so cards in a row line up.
  */
-function LessonCard({
+export function LessonCard({
   lesson,
   enrolled,
   href,

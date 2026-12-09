@@ -53,7 +53,7 @@ export default function ScrollRow({
         aria-label={dir === 1 ? 'Scroll right' : 'Scroll left'}
         onClick={() => nudge(dir)}
         className={cn(
-          'absolute top-1/2 z-[1] flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-ink/20 bg-surface-card text-[16px] font-extrabold leading-none text-ink shadow-md cursor-pointer',
+          'absolute top-[calc(50%-2px)] z-[1] flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-ink/20 bg-surface-card text-[16px] font-extrabold leading-none text-ink shadow-md cursor-pointer',
           dir === 1 ? 'right-0' : 'left-0'
         )}
       >

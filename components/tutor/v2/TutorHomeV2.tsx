@@ -21,11 +21,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Button, Card, QuestProgress, SectionHeader, SubjectTile, Tag } from '@/components/ui';
-import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
+import { Button, Card, QuestProgress, SectionHeader, Tag } from '@/components/ui';
+import { ClassCardSlim } from '@/components/ui/ClassCardSlim';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
 import { cn } from '@/lib/utils';
-import { classSubline, type ClassItem } from './classState';
+import type { ClassItem } from './classState';
 
 type Action = { id: string; tone: 'danger' | 'warn' | 'info'; tag: string; title: string; detail: string; href: string; cta: string };
 type ClassRowData = ClassItem;
@@ -259,6 +259,7 @@ function AttentionCard({
   const phoneMessages = messages.slice(0, 2);
   const phoneEmpty = actions.length === 0 && phoneMessages.length === 0;
   const desktopEmpty = all.length === 0;
+  const firstOnPhone = all.findIndex((a) => actions.includes(a));
   return (
     <section className={cn('flex flex-col gap-ds-2', phoneEmpty && 'max-lg:hidden', desktopEmpty && 'lg:hidden', className)}>
       <h2 className="m-0 hidden font-display text-[18px] font-extrabold text-ink lg:block">Needs your attention</h2>
@@ -269,7 +270,7 @@ function AttentionCard({
           {all.map((a, i) => {
             const onPhone = actions.includes(a);
             return (
-              <li key={a.id} className={cn(i > 0 && 'lg:bw-t-hair lg:border-line-soft', !onPhone && 'max-lg:hidden')}>
+              <li key={a.id} className={cn(i > 0 && 'bw-t-hair border-line-soft', i === firstOnPhone && 'max-lg:!border-t-0', !onPhone && 'max-lg:hidden')}>
                 <Link href={a.href} className="ds-press flex items-center gap-ds-3 py-ds-2 text-ink no-underline">
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14px] font-bold leading-5">{a.title}</span>
@@ -281,7 +282,7 @@ function AttentionCard({
             );
           })}
           {phoneMessages.map((m) => (
-            <li key={m.id} className="lg:hidden">
+            <li key={m.id} className="bw-t-hair border-line-soft lg:hidden">
               <Link href={m.href} className="ds-press flex items-center gap-ds-3 py-ds-2 text-ink no-underline">
                 <span className="min-w-0 flex-1">
                   <span className="block text-[14px] font-bold leading-5">{m.name} messaged you</span>
@@ -298,27 +299,24 @@ function AttentionCard({
 }
 
 function ClassLine({ c }: { c: ClassRowData }) {
-  const label = c.subject || c.name;
-  const draft = c.state === 'draft';
-  const sub = classSubline(c);
+  const status =
+    c.state === 'draft'
+      ? 'Draft · not published'
+      : c.state === 'paused'
+        ? c.pause?.end
+          ? `On a break until ${new Date(c.pause.end).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: AST_TIME_ZONE })}`
+          : 'On a break'
+        : null;
   return (
-    <Link href={`/tutor/classes/${c.id}`} className="ds-press block text-ink no-underline">
-      <Card className="flex-row items-center gap-ds-3">
-        <SubjectTile code={subjectCode(label)} color={subjectColor(label)} size={48} className="text-[15px] font-black" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-extrabold leading-5">{c.name}</span>
-          <span className="block text-[13px] leading-[18px] text-ink-muted">{sub}</span>
-        </span>
-        {c.price > 0 ? (
-          <span className="shrink-0 text-right font-display text-[15px] font-extrabold tabular-nums">
-            {money(c.price)}
-            {c.priceUnit ? <small className="block text-[11px] font-bold text-ink-muted">/{c.priceUnit}</small> : null}
-          </span>
-        ) : draft ? (
-          <Tag tone="outline">Draft</Tag>
-        ) : (<Tag tone="outline">Free</Tag>)}
-      </Card>
-    </Link>
+    <ClassCardSlim
+      href={`/tutor/classes/${c.id}`}
+      title={c.name}
+      price={c.price}
+      nextStart={c.nextStart}
+      schedule={c.schedule}
+      noUpcoming={!c.hasUpcoming}
+      statusText={status}
+    />
   );
 }
 

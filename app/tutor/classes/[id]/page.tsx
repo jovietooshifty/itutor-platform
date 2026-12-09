@@ -91,7 +91,11 @@ function ClassPageV2() {
   const onUnavailable = useMemo(() => () => setOverviewFailed(true), []);
 
   if (loading || !id) return null;
-  const hub = wantsHub || overviewFailed || profile?.role !== 'tutor';
+  // A tutor always lands on the overview. ?tab=, ?schedule= and the OAuth
+  // return are handled inside its embedded hub, so none of them swaps the
+  // page for the old banner header (which showed a price/discount banner and
+  // a different tab bar).
+  const hub = overviewFailed || profile?.role !== 'tutor';
   // The overview keeps its new-design header card and share rail; below them
   // sits the hub's own tab section (Stream / Sessions / Students / Settings /
   // Analytics), embedded rather than reached through a list of links — the

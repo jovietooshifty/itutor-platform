@@ -88,6 +88,9 @@ function SettingsBody() {
   const [pushBusy, setPushBusy] = useState(false);
   const [marketing, setMarketing] = useState<boolean | null>(null);
   const [marketingBusy, setMarketingBusy] = useState(false);
+  // null = the column is not in this environment: the switch is hidden.
+  const [feedback, setFeedback] = useState<boolean | null>(null);
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -114,6 +117,12 @@ function SettingsBody() {
       .then((r) => (r.ok ? r.json() : { marketing: null }))
       .then((j) => {
         if (!cancelled) setMarketing(typeof j.marketing === 'boolean' ? j.marketing : null);
+      })
+      .catch(() => undefined);
+    fetch('/api/tutor/feedback-settings', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { accepts: null }))
+      .then((j) => {
+        if (!cancelled) setFeedback(typeof j.accepts === 'boolean' ? j.accepts : null);
       })
       .catch(() => undefined);
     return () => {
@@ -162,6 +171,23 @@ function SettingsBody() {
     setMarketingBusy(false);
     if (!res?.ok) {
       setMarketing(!next);
+      flash('That did not save. Try again.');
+    }
+  };
+
+  const toggleFeedback = async () => {
+    if (feedback === null) return;
+    const next = !feedback;
+    setFeedbackBusy(true);
+    setFeedback(next);
+    const res = await fetch('/api/tutor/feedback-settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accepts: next }),
+    }).catch(() => null);
+    setFeedbackBusy(false);
+    if (!res?.ok) {
+      setFeedback(!next);
       flash('That did not save. Try again.');
     }
   };
@@ -222,6 +248,14 @@ function SettingsBody() {
         </p>
       </Section>
 
+      {feedback !== null ? (
+        <Section title="Feedback">
+          <SettingRow first title="Give feedback" detail={feedback ? 'Families can ask you for an update' : 'Families cannot ask you for feedback'}>
+            <Switch on={feedback} onToggle={() => void toggleFeedback()} label="Give feedback" busy={feedbackBusy} />
+          </SettingRow>
+        </Section>
+      ) : null}
+
       <p className="m-0 text-[13px] text-ink-muted">
         Your contact details stay hidden from families. Keep bookings and payments on iTutor. Lesson links and resources are fine to share.
       </p>
@@ -230,7 +264,7 @@ function SettingsBody() {
         <LinkRow first href="/tutor/wallet?payout=1" icon={<Bank size={20} weight="bold" />} title="Payout account" detail="Where your earnings are sent" />
         <LinkRow href="/tutor/settings?section=profile" icon={<IdentificationCard size={20} weight="bold" />} title="Account details" detail="Username, email, school and country" />
         <LinkRow href="/tutor/settings?section=security" icon={<LockKey size={20} weight="bold" />} title="Password and security" detail="Change your password or delete your account" />
-        <LinkRow href="/tutor/video-setup" icon={<VideoCamera size={20} weight="bold" />} title="Video setup" detail="Zoom or Google Meet for your lessons" />
+        <LinkRow href="/tutor/video-setup" icon={<VideoCamera size={20} weight="bold" />} title="Video setup" detail="Google Meet for your lessons" />
         <button
           type="button"
           onClick={() => void logout()}

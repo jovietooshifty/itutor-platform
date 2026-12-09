@@ -96,6 +96,21 @@ export async function GET(_req: NextRequest, { params }: Params) {
       at: m.status_changed_at ?? m.joined_at ?? null,
     }));
 
+    // The meeting link feeds the Join button. Read apart from the main query:
+    // the mode / generated-at columns are newer, and a database without them
+    // must still answer the overview.
+    let meeting: { link: string; mode: 'custom' | 'generated'; generatedAt: string | null } = { link: '', mode: 'custom', generatedAt: null };
+    {
+      const full = await db.from('groups').select('meeting_link, meeting_link_generated_at, meeting_link_mode').eq('id', classId).maybeSingle();
+      if (!full.error && full.data) {
+        const m: any = full.data;
+        meeting = { link: m.meeting_link ?? '', mode: m.meeting_link_mode === 'generated' ? 'generated' : 'custom', generatedAt: m.meeting_link_generated_at ?? null };
+      } else {
+        const basic = await db.from('groups').select('meeting_link').eq('id', classId).maybeSingle();
+        meeting = { link: (basic.data as any)?.meeting_link ?? '', mode: 'custom', generatedAt: null };
+      }
+    }
+
     const closedUntil = g?.enrolment_closed_until && g.enrolment_closed_until > now.toISOString() ? g.enrolment_closed_until : null;
 
     return ok({
@@ -105,6 +120,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
         endDate: g?.end_date ?? null,
         enrolmentClosedUntil: closedUntil,
         requireJoinRequests: Boolean(g?.require_join_requests),
+        meeting,
       },
       next: nextOcc?.[0] ? { id: nextOcc[0].id, start: nextOcc[0].scheduled_start_at, end: nextOcc[0].scheduled_end_at } : null,
       lastEnded: lastOcc?.[0]?.scheduled_end_at ?? null,

@@ -148,7 +148,13 @@ export default function StudentNotificationsV2({ variant = 'page', onUnreadChang
       await supabase.from('notifications').update({ is_read: true }).eq('id', r.id);
     }
     // Only in-app paths; a stored absolute URL is not followed blindly.
-    if (r.link && r.link.startsWith('/')) router.push(r.link);
+    let to = r.link && r.link.startsWith('/') ? r.link : null;
+    // Identity / verification results were stored with a link to a page that
+    // does not exist (a 404). The verification screen is where the outcome shows.
+    if (audience === 'tutor' && /identity|verification/i.test(`${r.title} ${r.type ?? ''}`) && !to?.startsWith('/tutor/verification')) {
+      to = '/tutor/verification';
+    }
+    if (to) router.push(to);
   };
 
   const renderRow = (r: Row, compact: boolean) => {

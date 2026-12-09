@@ -42,6 +42,19 @@ export function isLongPause(start: string | Date, end: string | Date): boolean {
   return pauseLengthDays(start, end) >= LONG_PAUSE_WEEKS * 7;
 }
 
+/**
+ * The first calendar day (YYYY-MM-DD) a break can start on and still pass
+ * hasSufficientNotice. The forms send a picked day as 12:00 UTC, so a day only
+ * counts when its noon is at least PAUSE_NOTICE_DAYS away: the date of "now + 7
+ * days" is often one day too early (picked at 14:00, its noon is already past).
+ */
+export function earliestPauseStartDate(now: Date = new Date()): string {
+  const limit = now.getTime() + PAUSE_NOTICE_DAYS * DAY_MS;
+  const day = new Date(limit).toISOString().slice(0, 10);
+  const noon = new Date(`${day}T12:00:00Z`).getTime();
+  return noon >= limit ? day : new Date(noon + DAY_MS).toISOString().slice(0, 10);
+}
+
 /** Has the caller given enough notice for a change taking effect at `when`? */
 export function hasSufficientNotice(when: string | Date, now: Date = new Date()): boolean {
   const t = new Date(when).getTime();

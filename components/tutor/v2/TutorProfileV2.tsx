@@ -34,6 +34,7 @@ import {
   SealCheck,
   SignOut,
   Star,
+  UsersThree,
 } from '@phosphor-icons/react';
 import { Button, Card, Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -282,7 +283,11 @@ function ProfileBody() {
         title="Reviews"
         detail={reviews ? (reviews.count ? `${reviews.avg.toFixed(1)} from ${reviews.count} review${reviews.count === 1 ? '' : 's'}` : 'No reviews yet') : '…'}
       />
-      {/* The phone's way in to Coupons & promotions (a sidebar item on desktop). */}
+      {/* The phone's way in to Clients (students and feedback) and to Coupons
+          & promotions; both are sidebar items on desktop. */}
+      {desktop ? null : (
+        <Row href="/tutor/clients" icon={<UsersThree size={20} weight="bold" />} title="Clients" detail="Students, parents and feedback" />
+      )}
       {desktop ? null : (
         <Row href="/tutor/coupons" icon={<Ticket size={20} weight="bold" />} title="Coupons & promotions" detail="Coupons, scholarships and class offers" />
       )}

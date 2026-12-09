@@ -19,7 +19,7 @@
  * Differences: rates save on a button instead of a 900 ms autosave.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CaretRight, MagnifyingGlass, X } from '@phosphor-icons/react';
@@ -36,6 +36,8 @@ type Found = { id: string; label: string; curriculum: string | null };
 const subjectLabel = (s: { name?: string | null; label?: string | null } | null) => s?.label || s?.name || 'Subject';
 
 export default function TutorSubjectsRatesV2() {
+  const addRef = useRef<HTMLElement>(null);
+  const hadQuery = useRef(false);
   const router = useRouter();
   const { profile, loading } = useProfile();
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -45,6 +47,16 @@ export default function TutorSubjectsRatesV2() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [q, setQ] = useState('');
+  // The results list appears under the search box once something is typed; with
+  // the keyboard up that pushed the box out of view. Bring it back to the top
+  // of the visible area the first time results show.
+  useEffect(() => {
+    const has = q.trim().length > 0;
+    if (has && !hadQuery.current) {
+      window.setTimeout(() => addRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
+    }
+    hadQuery.current = has;
+  }, [q]);
   const [found, setFound] = useState<Found[]>([]);
   const [searching, setSearching] = useState(false);
 
@@ -174,7 +186,7 @@ export default function TutorSubjectsRatesV2() {
     changed.length > 0 && hasPayout ? (
       <div className="flex items-center gap-ds-3 bw-t-hair border-line-soft bg-surface-card px-ds-4 py-ds-3 lg:hidden">
         <span className="flex-1 text-[14px] font-bold text-ink-muted">Not saved yet</span>
-        <Button variant="primary" size="md" disabled={busy} onClick={() => void saveRates()}>
+        <Button variant="dark" size="md" disabled={busy} onClick={() => void saveRates()}>
           {busy ? 'Saving…' : 'Save rates'}
         </Button>
       </div>
@@ -228,8 +240,8 @@ export default function TutorSubjectsRatesV2() {
         ) : (
           <ul className="m-0 flex list-none flex-col overflow-hidden rounded-ds-card bw-hair border-border bg-surface-card p-0">
             {rows.map((r, i) => (
-              <li key={r.subject_id} className={cn('flex flex-wrap items-center gap-ds-3 px-ds-card py-ds-3', i > 0 && 'bw-t-hair border-line-soft')}>
-                <span className="min-w-0 flex-1 basis-[160px]">
+              <li key={r.subject_id} className={cn('relative flex flex-wrap items-center gap-ds-3 px-ds-card py-ds-3', i > 0 && 'bw-t-hair border-line-soft')}>
+                <span className="min-w-0 flex-1 basis-[160px] pr-8">
                   <span className="block text-[16px] font-extrabold text-ink">{r.label}</span>
                   <span className="block text-[13px] text-ink-muted">
                     {r.curriculum ? `${r.curriculum} · ` : ''}
@@ -256,9 +268,9 @@ export default function TutorSubjectsRatesV2() {
                     disabled={busy}
                     onClick={() => void remove(r)}
                     aria-label={`Remove ${r.label}`}
-                    className="ds-press grid size-11 place-items-center rounded-full text-ink hover:bg-surface-sunken disabled:opacity-45"
+                    className="ds-press absolute right-[2px] top-[2px] grid size-10 place-items-center rounded-full text-ink-muted hover:bg-surface-sunken hover:text-ink disabled:opacity-45"
                   >
-                    <X size={18} weight="bold" aria-hidden />
+                    <X size={16} weight="bold" aria-hidden />
                   </button>
                 ) : null}
               </li>
@@ -275,7 +287,7 @@ export default function TutorSubjectsRatesV2() {
           </div>
         ) : null}
 
-        <section className="flex flex-col gap-ds-2">
+        <section ref={addRef} className="flex scroll-mt-ds-4 flex-col gap-ds-2">
           <h2 className="m-0 font-display text-[18px] font-extrabold text-ink">Add a subject</h2>
           <label className="flex items-center gap-ds-2 rounded-ds-btn bw-hair border-ink bg-surface-card px-ds-3 focus-within:[outline-style:solid] focus-within:outline-2 focus-within:outline-ink">
             <MagnifyingGlass size={18} weight="bold" aria-hidden className="text-ink-muted" />

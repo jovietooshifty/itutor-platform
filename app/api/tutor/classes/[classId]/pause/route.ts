@@ -15,6 +15,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import {
   PAUSE_NOTICE_DAYS,
+  earliestPauseStartDate,
   extendTutorPause,
   resumeTutorPauseEarly,
   scheduleTutorPause,
@@ -81,9 +82,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
       .in('status', ['ACTIVE', 'GRACE'])
       .is('cancelled_at', null);
 
-    const earliestStart = new Date(Date.now() + PAUSE_NOTICE_DAYS * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
+    const earliestStart = earliestPauseStartDate();
 
     return NextResponse.json({
       className: g.name,

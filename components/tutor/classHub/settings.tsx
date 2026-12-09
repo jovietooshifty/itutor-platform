@@ -35,7 +35,7 @@ import type { MeetingLinkMode } from '@/lib/types/groups';
 import { formatOffersSeat } from '@/lib/utils/seatCapacity';
 import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/InPersonSection';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
-import ClassCard, { classCardColor } from '@/components/marketplace/ClassCard';
+import { LessonCard } from '@/components/parent/v2/ParentExploreV2';
 import ScrollRow from '@/components/ui/ScrollRow';
 import { Button, Tag } from '@/components/ui';
 import { Sheet } from '@/components/parent/v2/Sheet';
@@ -148,6 +148,17 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
     window.sessionStorage.removeItem('classHub.settingsSection');
     return (SETTINGS_SECTIONS.some((x) => x.id === want) ? want : 'basics') as SettingsSectionId;
   });
+  // Settings can already be open when the overview's Pause / Manage break
+  // button is pressed; it asks this panel to move to that section.
+  useEffect(() => {
+    const onWant = (e: Event) => {
+      const want = (e as CustomEvent<string>).detail;
+      try { window.sessionStorage.removeItem('classHub.settingsSection'); } catch { /* private mode */ }
+      if (SETTINGS_SECTIONS.some((x) => x.id === want)) setSection(want as SettingsSectionId);
+    };
+    window.addEventListener('classHub:settingsSection', onWant);
+    return () => window.removeEventListener('classHub:settingsSection', onWant);
+  }, []);
   const tryChangeSection = (id: SettingsSectionId) => {
     if (dirty && !window.confirm('You have unsaved changes. Discard them and switch sections?')) return;
     // Back to the saved snapshot, exactly as the Discard button does. The live
@@ -460,8 +471,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                   className={cn(
                     DS_PILL,
                     'shrink-0 whitespace-nowrap',
-                    danger && 'text-danger',
-                    active && (danger ? '!border-danger !bg-danger !text-on-ink' : DS_PILL_ON)
+                    active && DS_PILL_ON
                   )}
                 >
                   <Icon className="size-3.5" />
@@ -486,8 +496,8 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                     'ds-press flex w-full items-center gap-ds-3 rounded-ds-btn bw-bold px-ds-3 py-[10px] text-left font-body text-[14px] font-extrabold cursor-pointer transition-colors',
                     danger && 'mt-ds-2',
                     active
-                      ? danger ? 'border-danger bg-surface-card text-danger' : 'border-ink bg-ink text-on-ink'
-                      : danger ? 'border-transparent text-danger hover:bg-danger/10' : 'border-transparent text-ink hover:bg-surface-sunken'
+                      ? 'border-ink bg-ink text-on-ink'
+                      : 'border-transparent text-ink hover:bg-surface-sunken'
                   )}
                 >
                   <Icon className="size-4 shrink-0" />
@@ -824,7 +834,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
 
           {section === 'danger' && (
             <>
-              <SettingsHead title="Danger zone" desc="Irreversible actions. Double-check before confirming." tone="danger" />
+              <SettingsHead title="Danger zone" desc="These affect everyone in the class. Check twice." />
               <div className="flex flex-col gap-ds-3">
                 {/* Pausing is reversible, unlike everything else in this section,
                     and the panel says so. It lives here because of who it
@@ -832,17 +842,18 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                     enrolled family at once. */}
                 <ClassPausePanel classId={group.id} />
 
-                <div className="flex flex-wrap items-center gap-ds-3 rounded-ds-card bw-hair border-danger bg-surface-card p-ds-card">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-danger/10 text-danger">
+                <div className="flex flex-wrap items-center gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-sunken text-ink">
                     <Trash2 className="size-5" />
                   </span>
                   <div className="min-w-0 flex-1 basis-[200px]">
-                    <div className="text-[15px] font-extrabold text-danger">Delete class</div>
+                    <div className="text-[15px] font-extrabold text-ink">Delete class</div>
                     <div className="text-[13px] leading-[18px] text-ink-muted">Permanently archive this class and all its data.</div>
                   </div>
                   <Button
-                    variant="danger"
+                    variant="outline"
                     size="sm"
+                    className="text-danger"
                     onClick={() => { setDeleteOpen(true); setDeleteConfirmText(''); setDeleteReason(''); setDeleteError(''); }}
                   >
                     Delete class
@@ -1011,18 +1022,17 @@ export function ClassBannerUpload({ groupId, currentUrl, onUploaded }: { groupId
 
 /* ─── Marketplace preview card ───────────────────────── */
 export function ClassPreviewCard({ draft, enrolledCount }: { draft: any; enrolledCount: number }) {
-  // The SAME card families get in Explore (components/marketplace/ClassCard),
-  // fed the draft. The hand-drawn copy that lived here showed a 0.0 rating and
-  // a subject line the marketplace never shows.
+  // The Explore card students see in the new UI (LessonCard), fed the draft.
+  // It is the same component, so the preview cannot drift from the real thing.
   const { profile } = useProfile();
-  const capacity: number | null = draft.capacity ?? null;
   const firstLine = typeof draft.scheduleDisplay === 'string' ? draft.scheduleDisplay.split(/\r?\n/)[0] : '';
   const monthly = draft.billingModel === 'per-month' ? Number(draft.pricePerSession) || 0 : 0;
   return (
-    <div className="pointer-events-none w-full max-w-xs select-none" aria-hidden>
-      <ClassCard
+    <div className="pointer-events-none w-full max-w-sm select-none" aria-hidden>
+      <LessonCard
         href="#"
-        l={{
+        enrolled={false}
+        lesson={{
           id: 'preview',
           title: draft.title || 'Untitled class',
           tutor: profile?.display_name || profile?.full_name || 'You',
@@ -1032,17 +1042,12 @@ export function ClassPreviewCard({ draft, enrolledCount }: { draft: any; enrolle
           day: firstLine,
           time: '',
           hasCompactSchedule: false,
-          scheduleEntries: [],
+          scheduleEntries: Array.isArray(draft.scheduleData) ? draft.scheduleData : [],
           monthlyPrice: monthly,
-          seats: { taken: enrolledCount, total: capacity },
-          sessionLength: null,
-          tutorRating: null,
-          tutorReviews: 0,
-          color: classCardColor(draft.subject || draft.title || ''),
-          description: draft.description || null,
+          seats: { taken: enrolledCount },
           coverImage: draft.coverImage || null,
-          requireJoinRequests: !!draft.requireJoinRequests,
-          classFormat: draft.classFormat,
+          classRating: null,
+          classReviews: 0,
         }}
       />
     </div>

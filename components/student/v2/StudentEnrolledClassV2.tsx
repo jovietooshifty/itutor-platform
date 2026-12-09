@@ -615,7 +615,10 @@ function Hero({
       onToast(
         res.ok
           ? { title: 'Feedback requested', body: "You'll get a notification when they reply." }
-          : { title: 'Already asked this month', body: j.message ?? 'That could not be requested right now.' }
+          : {
+              title: j.error === 'not_accepting' ? 'Not available' : 'Already asked this month',
+              body: j.message ?? 'That could not be requested right now.',
+            }
       );
     } finally {
       setAsking(false);

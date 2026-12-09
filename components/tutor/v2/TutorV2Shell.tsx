@@ -38,6 +38,7 @@ const TABS: Tab[] = [
   { id: 'home', label: 'Home', icon: 'home', href: '/tutor/dashboard' },
   { id: 'classes', label: 'Classes', icon: 'teach', href: '/tutor/classes' },
   { id: 'messages', label: 'Messages', icon: 'messages', href: '/tutor/messages' },
+  { id: 'clients', label: 'Clients', icon: 'users', href: '/tutor/clients', sideOnly: true },
   { id: 'wallet', label: 'Wallet', icon: 'wallet', href: '/tutor/wallet' },
   { id: 'insights', label: 'Insights', icon: 'insights', href: '/tutor/analytics', also: ['/tutor/reviews'], group: 'Grow', sideOnly: true },
   { id: 'coupons', label: 'Coupons & promotions', icon: 'coupon', href: '/tutor/coupons', sideOnly: true },

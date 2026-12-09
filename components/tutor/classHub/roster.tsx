@@ -22,6 +22,7 @@ import { useUnsavedGuard } from '@/lib/hooks/useUnsavedGuard';
 import { UnsavedBar } from '@/components/UnsavedBar';
 import { supabase } from '@/lib/supabase/client';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
+import { getOrCreateConversation } from '@/lib/services/notificationService';
 import { formatLevel, LEVEL_LABELS } from '@/lib/utils/formatLevel';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import { uploadStreamAttachment } from '@/lib/utils/streamAttachments';
@@ -309,9 +310,9 @@ export function RosterTab({ members, setMembers, group, isOneOnOne, atCapacity, 
           <table className="w-full min-w-[640px] font-body text-[14px]">
             <thead className="bg-surface-sunken">
               <tr>
-                <th className={TH}>Member</th>
-                <th className={TH}>Contact</th>
-                <th className={TH}>Membership</th>
+                <th className={cn(TH, 'min-w-[210px]')}>Member</th>
+                <th className={cn(TH, 'w-12')}>Email</th>
+                <th className={cn(TH, 'w-14')}>Status</th>
                 {/* Only when it says something. "Online" against every
                     student of a purely online class is a column of noise on
                     a table that already scrolls sideways. */}
@@ -528,6 +529,41 @@ export function SecuredPayoutInfo({ secured }: { secured: NonNullable<Subscriber
   );
 }
 
+/** A status shown as an icon; tapping it says what the state means, like an (i). */
+function StateIcon({ icon: Icon, tone, title, blurb }: { icon: any; tone: TagTone; title: string; blurb: string }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState({ top: 0, left: 0 });
+  const ref = useRef<HTMLButtonElement>(null);
+  // Fixed, not absolute: the table scrolls, and a popover inside it is clipped.
+  const toggle = () => {
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setPos({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - 232)) });
+    setOpen((o) => !o);
+  };
+  const color = tone === 'danger' ? 'bg-danger text-on-ink' : tone === 'warning' ? 'bg-accent-yellow text-ink' : 'bg-brand text-ink';
+  return (
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        ref={ref}
+        onClick={toggle}
+        onBlur={() => window.setTimeout(() => setOpen(false), 120)}
+        aria-label={`${title}. What does this mean?`}
+        aria-expanded={open}
+        className={cn('grid size-8 place-items-center rounded-full focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink', color)}
+      >
+        <Icon className="size-4" />
+      </button>
+      {open && (
+        <span role="status" style={{ top: pos.top, left: pos.left }} className="fixed z-50 w-56 rounded-ds-card bw-bold border-ink bg-surface-card p-ds-3 text-left shadow-[0_8px_24px_rgba(0,0,0,0.14)]">
+          <span className="block text-[13px] font-extrabold text-ink">{title}</span>
+          <span className="mt-[2px] block text-[13px] font-normal leading-[18px] text-ink-muted">{blurb}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function RosterRow({ m, groupId, onUpdate, onRemoved, externalChannels, showSeat }: { m: GroupMember; groupId: string; onUpdate: (p: Partial<GroupMember>) => void; onRemoved?: () => void; externalChannels?: string; showSeat?: boolean }) {
   const [menu, setMenu] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, right: 0 });
@@ -539,6 +575,20 @@ export function RosterRow({ m, groupId, onUpdate, onRemoved, externalChannels, s
   const [err, setErr] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
   const infoRef = useRef<HTMLButtonElement>(null);
+  const router = useRouter();
+  const { profile: tutorProfile } = useProfile();
+  const [opening, setOpening] = useState(false);
+  // The name opens the conversation with this student (created if new).
+  const openChat = async () => {
+    if (!tutorProfile?.id || opening) return;
+    setOpening(true);
+    try {
+      const id = await getOrCreateConversation(tutorProfile.id, m.studentId);
+      router.push(`/tutor/messages/${id}`);
+    } catch {
+      setOpening(false);
+    }
+  };
 
   // Default suspension end: 7 days from now
   const defaultSuspendUntil = (() => {
@@ -650,7 +700,17 @@ export function RosterRow({ m, groupId, onUpdate, onRemoved, externalChannels, s
             <Avatar name={m.name} />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-[6px]">
-                <span className="text-[15px] font-extrabold text-ink">{m.name}</span>
+                {/* Long names scroll sideways inside their own box instead of
+                    stretching the column. Tapping the name opens the chat. */}
+                <button
+                  type="button"
+                  onClick={openChat}
+                  disabled={opening}
+                  title={`Message ${m.name}`}
+                  className="max-w-[150px] cursor-pointer overflow-x-auto whitespace-nowrap border-0 bg-transparent p-0 text-left font-body text-[15px] font-extrabold text-ink [scrollbar-width:none] hover:underline disabled:opacity-60 [&::-webkit-scrollbar]:hidden"
+                >
+                  {m.name}
+                </button>
                 {/* Visually distinct from an active subscriber: this student
                     has paid, but the tutor has not been paid yet. */}
                 {m.paymentStatus === 'secured' && <Tag tone="orange">Spot secured</Tag>}
@@ -688,11 +748,29 @@ export function RosterRow({ m, groupId, onUpdate, onRemoved, externalChannels, s
         </td>
         <td className={cn(TD, 'text-[13px]')}>
           {m.email ? (
-            <a href={`mailto:${m.email}`} className="block max-w-[180px] text-ink [overflow-wrap:anywhere] hover:underline">{m.email}</a>
+            <a
+              href={`mailto:${m.email}`}
+              aria-label={`Email ${m.name}`}
+              title={m.email}
+              className="grid size-9 place-items-center rounded-ds-sm text-ink hover:bg-surface-sunken focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink"
+            >
+              <Mail className="size-[18px]" />
+            </a>
           ) : <span className="text-ink-muted">—</span>}
         </td>
         <td className={TD}>
-          <Tag tone={membershipView.tone}>{membershipView.label}</Tag>
+          <StateIcon
+            icon={membershipView.label === 'Active' ? Check : membershipView.label === 'Banned' ? Ban : ShieldAlert}
+            tone={membershipView.tone}
+            title={membershipView.label}
+            blurb={
+              membershipView.label === 'Active'
+                ? 'Has access to the stream, sessions and meeting link.'
+                : membershipView.label === 'Banned'
+                  ? 'Removed and blocked from rejoining this class.'
+                  : 'Access is paused until you reactivate them or the balance is settled.'
+            }
+          />
         </td>
         {showSeat && (
           <td className={TD}>

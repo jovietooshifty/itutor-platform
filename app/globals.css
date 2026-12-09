@@ -349,3 +349,10 @@ html[data-kbd="open"] .kbd-hide { display: none !important; }
   select,
   textarea { font-size: 16px !important; }
 }
+
+/* New UI: anything the shell does not paint (the strip under the tab bar, an
+   iOS rubber-band) shows the tab bar's ink instead of the legacy white. */
+html:has(.ds-root),
+html:has(.ds-root) body {
+  background-color: #0d2318;
+}

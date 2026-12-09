@@ -16,7 +16,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
-import { PAUSE_NOTICE_DAYS, scheduleTutorPause } from '@/lib/payments/tutorPause';
+import { PAUSE_NOTICE_DAYS, earliestPauseStartDate, scheduleTutorPause } from '@/lib/payments/tutorPause';
 import { fanOutPauseNotice } from '@/lib/server/tutorPauseNotify';
 
 export const dynamic = 'force-dynamic';
@@ -29,10 +29,15 @@ async function tutorClasses(
 ): Promise<ClassRow[]> {
   const { data } = await admin
     .from('groups')
-    .select('id, name, subject')
+    .select('id, name, subject, status')
     .eq('tutor_id', tutorId)
+    // The same set My Classes lists: an archived class is not on the page, so
+    // it must not count towards (or fail) a break the tutor never saw it in.
+    .is('archived_at', null)
     .limit(200);
-  return (data ?? []) as unknown as ClassRow[];
+  return ((data ?? []) as unknown as Array<ClassRow & { status: string | null }>).filter(
+    (g) => g.status !== 'ARCHIVED'
+  );
 }
 
 export async function GET(_request: NextRequest) {
@@ -96,9 +101,7 @@ export async function GET(_request: NextRequest) {
       anyPaused: rows.some((r) => r.paused),
       pausedCount: rows.filter((r) => r.paused).length,
       noticeDays: PAUSE_NOTICE_DAYS,
-      earliestStart: new Date(Date.now() + PAUSE_NOTICE_DAYS * 86_400_000)
-        .toISOString()
-        .slice(0, 10),
+      earliestStart: earliestPauseStartDate(),
     });
   } catch (err) {
     console.error('[GET /api/tutor/pause-all]', err);
@@ -138,7 +141,7 @@ export async function POST(request: NextRequest) {
 
     const applied: string[] = [];
     const skipped: string[] = [];
-    const failed: Array<{ name: string; reason: string }> = [];
+    const failed: Array<{ id: string; name: string; reason: string }> = [];
     let familiesAffected = 0;
     let familiesNotified = 0;
 
@@ -168,7 +171,7 @@ export async function POST(request: NextRequest) {
 
       if (!result.ok) {
         // Logged and reported, never silent. One bad class must not stop the rest.
-        failed.push({ name, reason: result.reason });
+        failed.push({ id: c.id, name, reason: result.reason });
         continue;
       }
 

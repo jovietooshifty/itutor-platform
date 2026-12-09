@@ -38,6 +38,8 @@ import { useProfile } from '@/lib/hooks/useProfile';
 import { parentInitials } from '@/components/parent/v2/initials';
 import { STATE_TAG, money, shortDate, type ClassItem } from './classState';
 import { shareOrCopy } from '@/components/tutor/classHub/shared';
+import { liveClassLink } from '@/lib/utils/meetingLink';
+import { markClassJoin } from '@/lib/attendance/markClassJoin';
 
 type RosterRow = {
   id: string;
@@ -55,6 +57,7 @@ type Overview = {
     endDate: string | null;
     enrolmentClosedUntil: string | null;
     requireJoinRequests: boolean;
+    meeting?: { link: string; mode: 'custom' | 'generated'; generatedAt: string | null };
   };
   next: { id: string; start: string; end: string } | null;
   lastEnded: string | null;
@@ -163,7 +166,10 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
   // With the hub's tabs embedded below (renderTabs), every "go to X" button
   // switches that section in place and scrolls to it. Without them, the old
   // behaviour: open the full hub at that tab.
-  const [tab, setTab] = useState<ClassTab>('stream');
+  const [tab, setTab] = useState<ClassTab>(() => {
+    const want = searchParams?.get('tab');
+    return (['stream', 'sessions', 'roster', 'payments', 'settings', 'analytics'] as ClassTab[]).includes(want as ClassTab) ? (want as ClassTab) : 'stream';
+  });
   const tabsRef = useRef<HTMLDivElement>(null);
   const hub = (t: ClassTab) => {
     if (!renderTabs) { router.push(`/tutor/classes/${classId}?tab=${t}`); return; }
@@ -233,6 +239,25 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
     .filter(Boolean)
     .join(' · ');
 
+  // Join is live from ten minutes before a session starts until it ends.
+  const isLive = Boolean(
+    data.next &&
+      Date.now() >= new Date(data.next.start).getTime() - 10 * 60_000 &&
+      Date.now() <= new Date(data.next.end).getTime()
+  );
+  const joinSession = () => {
+    markClassJoin(classId);
+    const m = c.meeting;
+    const url = !m
+      ? ''
+      : m.mode === 'custom'
+        ? m.link
+        : liveClassLink({ mode: 'generated', link: m.link || null, generatedAt: m.generatedAt }) ?? '';
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    // No usable link: the Sessions tab explains and offers Generate link.
+    else hub('sessions');
+  };
+
   const fixCard =
     c.state === 'fix' ? (
       <Card tone="alert" tag={<Tag tone="warning">Fix this class</Tag>} title={`${c.name} is missing a session`}
@@ -290,7 +315,7 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
           {/* The class (m10 hero / d03 header card). */}
           <Card className="gap-ds-3">
             {/* Phone (m10): two lines. Desktop (d03): three facts. */}
-            <div className="flex flex-col gap-[2px] bw-t-hair border-line-soft pt-ds-3 lg:hidden">
+            <div className="flex flex-col gap-[2px] lg:hidden">
               <span className="text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">Next session</span>
               <span className={cn('text-[15px] font-extrabold', !nextText && 'text-danger')}>{nextText ?? 'None scheduled'}</span>
               {c.schedule ? <span className="text-[13px] font-bold text-ink">Meets {c.schedule}</span> : null}
@@ -303,20 +328,22 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
             </dl>
 
             <div className="flex flex-wrap justify-center gap-ds-2">
-              <Button variant="primary" size="md" onClick={() => setShareOpen(true)}>
-                Add students
+              <Button
+                variant="primary"
+                size="md"
+                disabled={!isLive || c.format === 'physical'}
+                onClick={joinSession}
+              >
+                Join session
               </Button>
               <Button variant="outline" size="md" onClick={() => {
                 try { window.sessionStorage.setItem('classHub.settingsSection', 'danger'); } catch { /* private mode */ }
+                // Settings may already be open: tell it to move to the break form.
+                window.dispatchEvent(new CustomEvent('classHub:settingsSection', { detail: 'danger' }));
                 hub('settings');
               }}>
                 {data.class.enrolmentClosedUntil || c.state === 'paused' ? 'Manage break' : 'Pause'}
               </Button>
-              {registerId && data.roster.length > 0 ? (
-                <Button variant="outline" size="md" onClick={() => router.push(`/tutor/classes/${classId}/sessions/${registerId}/attendance`)}>
-                  Take attendance
-                </Button>
-              ) : null}
             </div>
           </Card>
 

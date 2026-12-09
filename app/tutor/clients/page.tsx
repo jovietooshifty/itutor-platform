@@ -27,7 +27,7 @@
 //
 // Attendance remains a report. Nothing in a row is editable, here or anywhere.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   BookOpen,
@@ -41,6 +41,9 @@ import {
   X,
 } from 'lucide-react';
 import TutorShell from '@/components/tutor/TutorShell';
+import TutorV2Shell from '@/components/tutor/v2/TutorV2Shell';
+import TutorClientsV2 from '@/components/tutor/v2/TutorClientsV2';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import FeedbackComposer from '@/components/tutor/FeedbackComposer';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { getOrCreateConversation } from '@/lib/services/notificationService';
@@ -89,6 +92,17 @@ function thisMonthName(): string {
 }
 
 export default function TutorClientsPage() {
+  // New UI: the same roll in the new shell (header, tab bar, design system).
+  // useSearchParams needs a Suspense boundary above it.
+  if (isNewUiEnabled()) {
+    return (
+      <TutorV2Shell title="Clients">
+        <Suspense fallback={null}>
+          <TutorClientsV2 />
+        </Suspense>
+      </TutorV2Shell>
+    );
+  }
   return (
     <TutorShell>
       <ClientsContent />

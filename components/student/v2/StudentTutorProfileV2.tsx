@@ -28,7 +28,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, SealCheck, Star } from '@phosphor-icons/react';
-import { ClassRow } from '@/components/ui';
+import { ClassCardSlim } from '@/components/ui/ClassCardSlim';
 import { cn } from '@/lib/utils';
 import { ClassRatingsSection } from '@/components/ratings/v2/ClassRating';
 import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
@@ -206,21 +206,9 @@ export function StudentTutorProfileV2({
           {classes.length > 0 ? (
             <section className="flex flex-col gap-ds-2">
               <h2 className="m-0 font-display text-[20px] font-extrabold leading-[23px] tracking-[-0.2px] text-ink">Classes by {first}</h2>
-              {classes.map((c) => {
-                const label = c.subject || c.name;
-                return (
-                  <Link key={c.id} href={classHref ? classHref(c.id) : `/student/explore/${c.id}`} className="block no-underline">
-                    <ClassRow
-                      code={subjectCode(label)}
-                      color={subjectColor(label)}
-                      title={c.name}
-                      meta={c.schedule ?? undefined}
-                      price={c.price ? fmtTTD(c.price) : 'Free'}
-                      unit={c.price ? '/month' : ''}
-                    />
-                  </Link>
-                );
-              })}
+              {classes.map((c) => (
+                <ClassCardSlim key={c.id} href={classHref ? classHref(c.id) : `/student/explore/${c.id}`} title={c.name} price={c.price} schedule={c.schedule} />
+              ))}
             </section>
           ) : null}
 

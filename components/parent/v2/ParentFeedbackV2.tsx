@@ -262,7 +262,7 @@ function RequestPanelV2({ onSent }: { onSent: () => void }) {
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error ?? 'That request did not go through.');
+        setError(json.message ?? json.error ?? 'That request did not go through.');
         return;
       }
       setNote(json.message ?? 'Requested.');

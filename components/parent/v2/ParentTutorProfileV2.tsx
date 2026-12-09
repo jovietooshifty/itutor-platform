@@ -38,7 +38,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { Check, ShieldCheck, X } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase/client';
-import { Button, ClassRow, NavRow, StepList, SummaryRow } from '@/components/ui';
+import { Button, NavRow, StepList, SummaryRow } from '@/components/ui';
+import { ClassCardSlim } from '@/components/ui/ClassCardSlim';
 import { cn } from '@/lib/utils';
 import { ClassRatingsSection } from '@/components/ratings/v2/ClassRating';
 import { DetailScreen, DetailSkeleton, EmptyCard } from './DetailScreen';
@@ -360,21 +361,9 @@ export default function ParentTutorProfileV2() {
             }
           />
         ) : (
-          classes.map((c) => {
-            const label = c.subject || c.name;
-            return (
-              <a key={c.id} href={`/parent/classes/${c.id}`} className="block no-underline">
-                <ClassRow
-                  code={subjectCode(label)}
-                  color={subjectColor(label)}
-                  title={c.name}
-                  meta={c.schedule ?? undefined}
-                  price={c.price ? ttd(c.price) : 'Free'}
-                  unit={c.price ? '/month' : ''}
-                />
-              </a>
-            );
-          })
+          classes.map((c) => (
+            <ClassCardSlim key={c.id} href={`/parent/classes/${c.id}`} title={c.name} price={c.price} schedule={c.schedule} />
+          ))
         )}
       </section>
 

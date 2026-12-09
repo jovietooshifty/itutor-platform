@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarClock, Loader2, PauseCircle, PlayCircle } from 'lucide-react';
+import { Button } from '@/components/ui';
 
 type PauseState = {
   className: string | null;
@@ -98,10 +99,11 @@ export default function ClassPausePanel({ classId }: { classId: string }) {
         return;
       }
 
+      const told = json.familiesNotified ?? 0;
       setNotice(
-        `${json.familiesNotified ?? 0} of ${json.familiesAffected ?? 0} ${
-          (json.familiesAffected ?? 0) === 1 ? 'family has' : 'families have'
-        } been told.`
+        (json.familiesAffected ?? 0) === 0
+          ? 'Break saved. No enrolled families to tell.'
+          : `Break saved. ${told} of ${json.familiesAffected} ${json.familiesAffected === 1 ? 'family' : 'families'} told.`
       );
       setOpen(false);
       await load();
@@ -113,158 +115,118 @@ export default function ClassPausePanel({ classId }: { classId: string }) {
   };
 
   const p = state.pause;
+  const FIELD =
+    'mt-1 block h-11 min-h-[44px] w-full min-w-0 max-w-full appearance-none rounded-ds-sm bw-hair border-border bg-surface-card px-3 text-[15px] text-ink';
+  const families = `${state.familyCount} ${state.familyCount === 1 ? 'family' : 'families'}`;
+  const startError =
+    mode === 'pause' && startDate && startDate < state.earliestStart
+      ? `The earliest start is ${fmt(state.earliestStart)}.`
+      : mode === 'pause' && startDate && endDate && endDate <= startDate
+        ? 'The break must end after it starts.'
+        : null;
 
   return (
-    <div className="w-full rounded-xl border border-rose-200 bg-background px-4 py-3">
-      <div className="flex items-start gap-3">
-        {p.scheduled ? (
-          <PlayCircle className="size-4 mt-0.5 text-rose-600" />
-        ) : (
-          <PauseCircle className="size-4 mt-0.5 text-rose-600" />
-        )}
+    <div className="w-full min-w-0 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
+      <div className="flex items-start gap-ds-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-sunken text-ink">
+          {p.scheduled ? <PlayCircle className="size-5" /> : <PauseCircle className="size-5" />}
+        </span>
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-rose-700">
-            {p.scheduled ? 'Class break' : 'Pause this class'}
-          </div>
+          <div className="text-[15px] font-extrabold text-ink">{p.scheduled ? 'Class break' : 'Pause this class'}</div>
 
           {p.scheduled ? (
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              {p.active ? 'On break' : 'Break scheduled'} from{' '}
-              <strong className="text-ink">{fmt(p.start)}</strong> until{' '}
+            <div className="mt-[2px] text-[13px] leading-[18px] text-ink-muted">
+              {p.active ? 'On break' : 'Break scheduled'} from <strong className="text-ink">{fmt(p.start)}</strong> until{' '}
               <strong className="text-ink">{fmt(p.end)}</strong>.
               {p.adjustedRenewal && (
-                <>
-                  {' '}
-                  Renewal moved to <strong className="text-ink">{fmt(p.adjustedRenewal)}</strong>.
-                </>
-              )}
-              {' '}Places are held and new enrolment is closed until it ends.
+                <> Renewal moved to <strong className="text-ink">{fmt(p.adjustedRenewal)}</strong>.</>
+              )}{' '}
+              Places are held and new enrolment is closed until it ends.
             </div>
           ) : (
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              Stops billing for {state.familyCount}{' '}
-              {state.familyCount === 1 ? 'family' : 'families'} and shifts each renewal date by the
-              length of the break. Nobody is refunded and nobody loses a session — the dates move.
-              Places are held. <strong className="text-ink">This is reversible.</strong>
+            <div className="mt-[2px] text-[13px] leading-[18px] text-ink-muted">
+              Stops billing and moves each renewal date by the length of the break. Nobody is refunded or loses a
+              session. <strong className="text-ink">You can undo it.</strong>
             </div>
           )}
 
-          {notice && <div className="mt-1.5 text-xs text-brand">{notice}</div>}
+          {notice && <div role="status" className="mt-ds-2 text-[13px] font-bold text-ink">{notice}</div>}
 
           {!open && (
-            <div className="mt-2 flex flex-wrap gap-2">
+            <div className="mt-ds-3 flex flex-wrap gap-ds-2">
               {p.scheduled ? (
                 <>
-                  <button
-                    onClick={() => {
-                      setMode('extend');
-                      setEndDate('');
-                      setOpen(true);
-                    }}
-                    className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                  >
+                  <Button variant="outline" size="sm" onClick={() => { setMode('extend'); setEndDate(''); setOpen(true); }}>
                     Extend the break
-                  </button>
-                  <button
-                    onClick={() => {
-                      setMode('resume-early');
-                      setEndDate('');
-                      setOpen(true);
-                    }}
-                    className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink hover:bg-muted"
-                  >
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => { setMode('resume-early'); setEndDate(''); setOpen(true); }}>
                     Come back sooner
-                  </button>
+                  </Button>
                 </>
               ) : (
-                <button
-                  onClick={() => {
-                    setMode('pause');
-                    setOpen(true);
-                  }}
-                  className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                >
+                <Button variant="outline" size="sm" onClick={() => { setMode('pause'); setOpen(true); }}>
                   Schedule a break
-                </button>
+                </Button>
               )}
-            </div>
-          )}
-
-          {open && (
-            <div className="mt-3 space-y-2 rounded-lg border border-border bg-muted/30 p-3">
-              {/* Every action needs the same notice, including coming back
-                  sooner — a family charged ahead of schedule has a legitimate
-                  grievance. */}
-              <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-                <CalendarClock className="mt-0.5 size-3.5 shrink-0" />
-                Families need at least {state.noticeDays} days&rsquo; notice, so the earliest date
-                you can choose is {fmt(state.earliestStart)}.
-              </p>
-
-              {mode === 'pause' && (
-                <label className="block text-xs font-medium text-muted-foreground">
-                  Break starts
-                  <input
-                    type="date"
-                    value={startDate}
-                    min={state.earliestStart}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-ink"
-                  />
-                </label>
-              )}
-
-              <label className="block text-xs font-medium text-muted-foreground">
-                {mode === 'resume-early' ? 'Comes back on' : 'Break ends'}
-                <input
-                  type="date"
-                  value={endDate}
-                  min={state.earliestStart}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-ink"
-                />
-              </label>
-
-              {/* An end date is mandatory — a break with no end never
-                  auto-resumes, which is the one shape that could leave a class
-                  paused indefinitely. */}
-              <p className="text-xs text-muted-foreground">
-                {mode === 'resume-early'
-                  ? 'Families will be told the class is coming back earlier, and when billing restarts.'
-                  : 'A break must have an end date. Billing restarts on that date on its own — you do not have to do anything.'}
-              </p>
-
-              {error && <p className="text-xs text-rose-600">{error}</p>}
-
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  onClick={submit}
-                  disabled={busy || !endDate || (mode === 'pause' && !startDate)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-60"
-                >
-                  {busy && <Loader2 className="size-3.5 animate-spin" />}
-                  {mode === 'pause'
-                    ? `Pause and notify ${state.familyCount} ${
-                        state.familyCount === 1 ? 'family' : 'families'
-                      }`
-                    : mode === 'extend'
-                      ? 'Extend and notify'
-                      : 'Confirm and notify'}
-                </button>
-                <button
-                  onClick={() => {
-                    setOpen(false);
-                    setError(null);
-                  }}
-                  className="rounded-lg border border-border px-3.5 py-2 text-xs font-semibold text-ink"
-                >
-                  Cancel
-                </button>
-              </div>
             </div>
           )}
         </div>
       </div>
+
+      {open && (
+        <div className="mt-ds-3 flex min-w-0 flex-col gap-ds-3 bw-t-hair border-line-soft pt-ds-3">
+          {/* Every action needs the same notice, including coming back sooner:
+              a family charged ahead of schedule has a legitimate grievance. */}
+          <p className="m-0 flex items-start gap-ds-2 text-[13px] leading-[18px] text-ink-muted">
+            <CalendarClock className="mt-[2px] size-4 shrink-0" />
+            Families need {state.noticeDays} days&rsquo; notice. Earliest date: {fmt(state.earliestStart)}.
+          </p>
+
+          <div className="grid min-w-0 grid-cols-1 gap-ds-2 sm:grid-cols-2">
+            {mode === 'pause' && (
+              <label className="block min-w-0 text-[13px] font-bold text-ink-muted">
+                Break starts
+                <input type="date" value={startDate} min={state.earliestStart} onChange={(e) => setStartDate(e.target.value)} className={FIELD} />
+              </label>
+            )}
+            <label className="block min-w-0 text-[13px] font-bold text-ink-muted">
+              {mode === 'resume-early' ? 'Comes back on' : 'Break ends'}
+              <input
+                type="date"
+                value={endDate}
+                min={mode === 'pause' && startDate ? startDate : state.earliestStart}
+                onChange={(e) => setEndDate(e.target.value)}
+                className={FIELD}
+              />
+            </label>
+          </div>
+
+          {/* An end date is mandatory: a break with no end never auto-resumes,
+              the one shape that could leave a class paused indefinitely. */}
+          <p className="m-0 text-[13px] leading-[18px] text-ink-muted">
+            {mode === 'resume-early'
+              ? 'Families are told the class is coming back earlier.'
+              : 'Billing restarts on the end date by itself.'}
+          </p>
+
+          {(startError || error) && <p role="alert" className="m-0 text-[13px] font-bold text-danger">{startError ?? error}</p>}
+
+          <div className="flex flex-wrap gap-ds-2">
+            <Button
+              variant="dark"
+              size="md"
+              onClick={submit}
+              disabled={busy || !endDate || (mode === 'pause' && !startDate) || !!startError}
+            >
+              {busy && <Loader2 className="size-4 animate-spin" />}
+              {mode === 'pause' ? (state.familyCount > 0 ? `Pause and notify ${families}` : 'Schedule the break') : mode === 'extend' ? 'Extend and notify' : 'Confirm and notify'}
+            </Button>
+            <Button variant="outline" size="md" onClick={() => { setOpen(false); setError(null); }}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

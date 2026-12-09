@@ -14,7 +14,9 @@
 // Danger zone; this is the "I am going on holiday" shortcut.
 
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { AlertTriangle, CalendarClock, Loader2, PauseCircle } from 'lucide-react';
+import { Button } from '@/components/ui';
 
 type ClassRow = {
   id: string;
@@ -50,6 +52,7 @@ function fmt(iso: string | null): string {
 }
 
 export default function PauseAllClasses() {
+  const router = useRouter();
   const [state, setState] = useState<State | null>(null);
   const [open, setOpen] = useState(false);
   const [startDate, setStartDate] = useState('');
@@ -104,19 +107,30 @@ export default function PauseAllClasses() {
         return;
       }
 
-      // 207 means some classes did not pause. Reported plainly — a tutor who
-      // believes everything is on break will not chase the one that is not.
-      const parts: string[] = [];
+      // 207 means some classes did not pause. A line of text cannot explain
+      // that well, so it gets its own page: why, per class, and the fix.
+      if (json.failed?.length) {
+        try {
+          window.sessionStorage.setItem(
+            'pauseAll.issues',
+            JSON.stringify({
+              failed: json.failed,
+              applied: json.applied ?? [],
+              skipped: json.skipped ?? [],
+              start: startDate,
+              end: endDate,
+              earliest: state.earliestStart,
+              noticeDays: state.noticeDays,
+            })
+          );
+        } catch { /* private mode: the page falls back to a plain message */ }
+        router.push('/tutor/classes/break-issues');
+        return;
+      }
       const n = (c: number, one: string, many: string) => `${c} ${c === 1 ? one : many}`;
+      const parts: string[] = [];
       if (json.applied?.length) parts.push(`${n(json.applied.length, 'class', 'classes')} paused`);
       if (json.skipped?.length) parts.push(`${json.skipped.length} already on a break`);
-      if (json.failed?.length) {
-        parts.push(
-          `${json.failed.length} could not be paused (${json.failed
-            .map((f: { name: string; reason?: string }) => (f.reason ? `${f.name}: ${f.reason}` : f.name))
-            .join(', ')})`
-        );
-      }
       parts.push(`${n(json.familiesNotified ?? 0, 'family', 'families')} notified`);
       setResult(parts.join(' · '));
       setOpen(false);
@@ -195,7 +209,7 @@ export default function PauseAllClasses() {
                 value={startDate}
                 min={state.earliestStart}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 block w-full min-w-0 max-w-full appearance-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-ink"
+                className="mt-1 block h-11 min-h-[44px] w-full min-w-0 max-w-full appearance-none rounded-ds-sm bw-hair border-border bg-surface-card px-3 text-[15px] text-ink"
               />
             </label>
             <label className="block min-w-0 text-xs font-medium text-muted-foreground">
@@ -205,7 +219,7 @@ export default function PauseAllClasses() {
                 value={endDate}
                 min={startDate && startDate >= state.earliestStart ? startDate : state.earliestStart}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="mt-1 block w-full min-w-0 max-w-full appearance-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-ink"
+                className="mt-1 block h-11 min-h-[44px] w-full min-w-0 max-w-full appearance-none rounded-ds-sm bw-hair border-border bg-surface-card px-3 text-[15px] text-ink"
               />
             </label>
           </div>
@@ -215,26 +229,16 @@ export default function PauseAllClasses() {
             not have to do anything. Classes already on a break are left alone.
           </p>
 
-          {(dateError || error) && <p className="text-xs text-rose-600">{dateError ?? error}</p>}
+          {(dateError || error) && <p role="alert" className="m-0 text-xs font-bold text-danger">{dateError ?? error}</p>}
 
           <div className="flex flex-wrap gap-2 pt-1">
-            <button
-              onClick={submit}
-              disabled={busy || !startDate || !endDate || !!dateError}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
-            >
+            <Button variant="dark" size="md" onClick={submit} disabled={busy || !startDate || !endDate || !!dateError}>
               {busy && <Loader2 className="size-4 animate-spin" />}
-              Pause {state.classes.length - state.pausedCount} classes and notify families
-            </button>
-            <button
-              onClick={() => {
-                setOpen(false);
-                setError(null);
-              }}
-              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-ink"
-            >
+              Pause {state.classes.length - state.pausedCount} {state.classes.length - state.pausedCount === 1 ? 'class' : 'classes'} and notify families
+            </Button>
+            <Button variant="outline" size="md" onClick={() => { setOpen(false); setError(null); }}>
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       )}

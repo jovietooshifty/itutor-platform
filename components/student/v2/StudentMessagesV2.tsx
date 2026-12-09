@@ -408,6 +408,20 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
 
   const threadOnly = !wide && openId !== null;
 
+  // Swipe right from the left edge closes the open chat and returns to the
+  // inbox (MobileViewportGuard fires this; unhandled, it goes back a page).
+  const swipeBackOn = threadOnly;
+  useEffect(() => {
+    if (!swipeBackOn) return;
+    const onSwipe = (e: Event) => {
+      e.preventDefault();
+      backToList();
+    };
+    window.addEventListener('app:swipe-back', onSwipe);
+    return () => window.removeEventListener('app:swipe-back', onSwipe);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [swipeBackOn]);
+
   /* ---------- pieces ---------- */
 
   const inboxHead = (

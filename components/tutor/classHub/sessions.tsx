@@ -62,7 +62,7 @@ export const NO_CLASS_LINK_MESSAGE =
 // The Attendance link sits beside DS Buttons, so it borrows the outline
 // Button's look (a Link cannot be a <Button>).
 const OUTLINE_LINK =
-  'mb-[3px] inline-flex h-10 items-center justify-center gap-ds-2 rounded-ds-btn bw-bold border-ink bg-surface-card px-ds-4 text-[14px] font-extrabold leading-none text-ink shadow-edge-ink no-underline transition-transform active:translate-y-[2px] focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-ink';
+  'mb-[3px] inline-flex h-9 items-center justify-center gap-ds-2 rounded-ds-btn bw-bold border-ink bg-surface-card px-ds-3 text-[13px] font-extrabold leading-none text-ink shadow-edge-ink no-underline transition-transform active:translate-y-[2px] focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-ink';
 
 const CHECKBOX = 'size-[18px] shrink-0 cursor-pointer accent-ink';
 
@@ -93,6 +93,9 @@ export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode,
   // attendance" button on a class three weeks away is noise, and worse, it
   // invites a sheet to be filled in before anybody is in the room.
   const hasStarted = valid && d.getTime() <= Date.now();
+  // Join is for a session that is on: from ten minutes before the start until
+  // it ends. Any other time the button is there but inactive.
+  const canJoin = valid && Date.now() >= d.getTime() - 10 * 60_000 && Date.now() <= d.getTime() + durationMin * 60_000;
   const [cancelling, setCancelling] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [joiningLink, setJoiningLink] = useState(false);
@@ -213,11 +216,11 @@ export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode,
     <>
       <div
         className={cn(
-          'flex flex-col gap-ds-3 rounded-ds-card bw-hair p-ds-card md:flex-row md:items-center',
+          'flex items-center gap-ds-2 rounded-ds-card bw-hair p-ds-3',
           selected ? 'border-ink bg-brand/10' : 'border-border bg-surface-card'
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-ds-3">
+        <div className="flex min-w-0 flex-1 items-center gap-ds-2">
           <input
             type="checkbox"
             checked={selected}
@@ -228,18 +231,18 @@ export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode,
           {/* Date block, as on the student's enrolled-class page. */}
           <span
             className={cn(
-              'flex size-[52px] shrink-0 flex-col items-center justify-center gap-[2px] rounded-ds-sm',
+              'flex size-[44px] shrink-0 flex-col items-center justify-center gap-[1px] rounded-ds-sm',
               s.status === 'upcoming' ? 'bg-ink text-brand' : 'bg-surface-sunken text-ink'
             )}
           >
-            <span className="font-display text-[20px] font-black leading-5 tabular-nums">{valid ? d.getDate() : '—'}</span>
-            <span className="text-[10px] font-extrabold uppercase tracking-[0.8px]">{valid ? d.toLocaleString(undefined, { month: 'short' }) : '—'}</span>
+            <span className="font-display text-[17px] font-black leading-[18px] tabular-nums">{valid ? d.getDate() : '—'}</span>
+            <span className="text-[9px] font-extrabold uppercase tracking-[0.6px]">{valid ? d.toLocaleString(undefined, { month: 'short' }) : '—'}</span>
           </span>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[15px] font-extrabold text-ink">
+            <div className="truncate text-[14px] font-extrabold text-ink">
               {valid ? d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }) : 'Scheduled'}
             </div>
-            <div className="text-[13px] text-ink-muted tabular-nums">
+            <div className="text-[12px] text-ink-muted tabular-nums">
               {valid ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}{valid ? ' · ' : ''}{durLabel}
             </div>
             <div className="mt-ds-1 flex flex-wrap items-center gap-ds-1">
@@ -253,7 +256,7 @@ export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode,
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-ds-2 md:shrink-0 md:justify-end">
+        <div className="flex shrink-0 flex-col items-stretch gap-[6px]">
           {canRelocate && (
             <div className="relative">
               <Button variant="outline" size="sm" onClick={() => setRelocateOpen((o) => !o)}>
@@ -292,11 +295,11 @@ export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode,
           )}
           {/* Nothing to join in a room. */}
           {classFormat !== 'physical' && (
-            <Button variant="dark" size="sm" onClick={handleJoin} disabled={joiningLink}>
+            <Button variant="dark" size="sm" onClick={handleJoin} disabled={joiningLink || !canJoin}>
               <Video className="size-4" /> {joiningLink ? 'Generating…' : 'Join'}
             </Button>
           )}
-          <Button variant="outline" size="sm" className="text-danger" onClick={() => setConfirmCancel(true)}>
+          <Button variant="outline" size="sm" className="text-ink-muted" onClick={() => setConfirmCancel(true)}>
             <X className="size-4" /> Cancel
           </Button>
         </div>
@@ -365,7 +368,9 @@ export function SessionsTab({ sessions, groupId, setSessions, reconnected, group
   const upcoming = sessions.filter((s) => s.status === 'upcoming').sort((a, b) => byTime(a) - byTime(b));
   const history = sessions.filter((s) => s.status !== 'upcoming').sort((a, b) => byTime(b) - byTime(a));
   const [view, setView] = useState<'upcoming' | 'history'>('upcoming');
-  const shown = view === 'upcoming' ? upcoming : history;
+  const [limit, setLimit] = useState(5);
+  const allShown = view === 'upcoming' ? upcoming : history;
+  const shown = allShown.slice(0, limit);
   const physical = group.classFormat === 'physical';
   // Loaded once, here rather than per row: a class with twenty sessions
   // would otherwise make twenty identical requests the moment it renders.
@@ -479,7 +484,7 @@ export function SessionsTab({ sessions, groupId, setSessions, reconnected, group
         label="Sessions view"
         className="w-full sm:max-w-[360px]"
         value={view}
-        onChange={(v) => { setView(v); setSelectedIds(new Set()); }}
+        onChange={(v) => { setView(v); setLimit(5); setSelectedIds(new Set()); }}
         options={[
           { id: 'upcoming', label: `Upcoming (${upcoming.length})` },
           { id: 'history', label: `History (${history.length})` },
@@ -534,6 +539,11 @@ export function SessionsTab({ sessions, groupId, setSessions, reconnected, group
             onLinkMinted={handleLinkMinted}
           />
         ))}
+        {allShown.length > shown.length && (
+          <Button variant="outline" size="md" className="self-center" onClick={() => setLimit((n) => n + 5)}>
+            Load more ({allShown.length - shown.length} more)
+          </Button>
+        )}
       </div>
     </div>
   );

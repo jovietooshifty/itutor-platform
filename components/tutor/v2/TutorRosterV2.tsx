@@ -30,7 +30,8 @@ import { ArrowLeft, WifiSlash } from '@phosphor-icons/react';
 import { Button, Segmented, Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
-import FeedbackComposer, { type ComposerStudent } from '@/components/tutor/FeedbackComposer';
+import FeedbackComposer from './FeedbackSheetV2';
+import type { ComposerStudent } from '@/components/tutor/FeedbackComposer';
 import TutorV2Shell from './TutorV2Shell';
 
 type Mark = 'attended' | 'late' | 'absent';
@@ -175,7 +176,7 @@ export default function TutorRosterV2() {
     : '';
 
   const saveBar = (
-    <div className="flex flex-col gap-[6px]">
+    <div className="flex flex-col gap-[6px] bw-t-hair border-line-soft bg-surface-page px-ds-4 pb-ds-3 pt-ds-3">
       {error ? (
         <p className="m-0 flex items-center gap-[6px] text-[14px] font-bold text-danger" role="alert">
           <WifiSlash size={18} weight="bold" aria-hidden /> {error}

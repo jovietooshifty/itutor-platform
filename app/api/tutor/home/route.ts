@@ -200,6 +200,43 @@ export async function GET(_req: NextRequest) {
       }
     }
 
+    // A student or parent asked for feedback. The in-app notification goes out
+    // when they ask (app/api/feedback/requests); this is the same fact where the
+    // tutor looks for what needs them. href opens the give-feedback sheet.
+    // Failure here must never take the Home screen down, so it is best-effort.
+    try {
+      const { data: openFeedback } = await db
+        .from('feedback_requests')
+        .select('id, child_id, requested_at, requester_role')
+        .eq('tutor_id', user.id)
+        .eq('status', 'open')
+        .order('requested_at', { ascending: false })
+        .limit(10);
+      if (openFeedback?.length) {
+        const { data: kids } = await db
+          .from('profiles')
+          .select('id, full_name, display_name')
+          .in('id', Array.from(new Set(openFeedback.map((f: any) => f.child_id))));
+        const kidById = new Map((kids ?? []).map((p: any) => [p.id, p]));
+        for (const f of openFeedback as any[]) {
+          const when = f.requested_at
+            ? new Date(f.requested_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'America/Port_of_Spain' })
+            : null;
+          actions.push({
+            id: `fb-${f.id}`,
+            tone: 'info',
+            tag: 'Feedback',
+            title: `Feedback for ${firstName(kidById.get(f.child_id))}`,
+            detail: `${f.requester_role === 'parent' ? 'Parent asked' : 'Student asked'}${when ? ` ${when}` : ''}`,
+            href: `/tutor/clients?feedback=${f.child_id}`,
+            cta: 'Write',
+          });
+        }
+      }
+    } catch (e) {
+      console.error('[tutor/home] feedback requests:', e);
+    }
+
     // ── Unread messages (the Messages badge and the inbox teaser) ────────
     // From the messaging read function (get_inbox, migration 293) as the
     // tutor: one call, unread counted from their read time. Nothing here reads

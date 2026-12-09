@@ -400,6 +400,7 @@ export function Composer({
   const photoInput = useRef<HTMLInputElement | null>(null);
   const cameraInput = useRef<HTMLInputElement | null>(null);
   const docInput = useRef<HTMLInputElement | null>(null);
+  const fieldRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(
     () => () => {
@@ -435,6 +436,8 @@ export function Composer({
     if (ok) {
       setDraft('');
       setFile(null);
+      // Like WhatsApp: the field stays open, ready for the next message.
+      fieldRef.current?.focus({ preventScroll: true });
     }
   };
 
@@ -557,9 +560,12 @@ export function Composer({
         </label>
         <textarea
           id={inputId}
+          ref={fieldRef}
           rows={1}
           value={draft}
-          disabled={sending}
+          // readOnly, not disabled: a disabled field loses focus, which closes
+          // the keyboard after every send.
+          readOnly={sending}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -571,7 +577,14 @@ export function Composer({
           className="max-h-32 min-h-[44px] min-w-0 flex-1 resize-none rounded-[22px] bw-hair border-ink bg-surface-card px-[16px] py-[11px] font-body text-[15px] leading-[20px] text-ink placeholder:text-ink-muted focus:[outline-style:solid] focus:outline-2 focus:outline-ink disabled:opacity-60"
         />
         {draft.trim() || file ? (
-          <button type="submit" disabled={sending} aria-label={sending ? 'Sending' : 'Send'} className={roundBtn}>
+          <button
+            type="submit"
+            disabled={sending}
+            aria-label={sending ? 'Sending' : 'Send'}
+            // Tapping Send must not take focus from the field.
+            onMouseDown={(e) => e.preventDefault()}
+            className={roundBtn}
+          >
             <PaperPlaneRight size={20} weight="bold" aria-hidden />
           </button>
         ) : (
