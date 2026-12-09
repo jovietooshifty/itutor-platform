@@ -17,11 +17,11 @@
  */
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
-import { Card } from '@/components/admin/demand/DemandUi';
 import AttributionLinksPanel from '@/components/admin/link-tracking/AttributionLinksPanel';
 
 export default function AdminLinkTrackingPage() {
@@ -64,52 +64,20 @@ export default function AdminLinkTrackingPage() {
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
         <AdminBreadcrumb items={[{ label: 'Growth' }, { label: 'Attribution Links' }]} />
 
-        <header className="mt-4">
-          <h1 className="text-3xl font-bold text-gray-900">Attribution Links</h1>
-          <p className="mt-1 max-w-2xl text-gray-600">
-            Every tracked link: our own social links, campaigns, creators, school leads and
-            individuals. See how many people each one brings in, how many sign up, and how many
-            pay for a class.
-          </p>
+        <header className="mt-4 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">Attribution Links</h1>
+            <p className="mt-1 max-w-2xl text-sm text-gray-600">
+              See which links bring people in, who signs up and who pays for a class.
+            </p>
+          </div>
+          <Link href="/admin/link-tracking/new" className="rounded-lg bg-itutor-green px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600">
+            + New link
+          </Link>
         </header>
 
-        <div className="mt-6 space-y-6">
+        <div className="mt-6">
           <AttributionLinksPanel origin={origin} />
-
-          <Card title="How these are counted">
-            <ul className="list-disc space-y-1.5 pl-5 text-sm text-gray-700">
-              <li>
-                <strong>Clicks</strong> count every time a link is opened, repeats included.
-                Preview cards that Instagram, Facebook and WhatsApp draw for a link are not counted.
-              </li>
-              <li>
-                <strong>Visitors</strong> count different people, by browser. Someone who opens a
-                link three times is three clicks and one visitor.
-              </li>
-              <li>
-                <strong>Signups</strong> are accounts whose first tracked link was this one, up to
-                90 days after the tap, or who typed the link&apos;s code at signup. Each account
-                counts once, for one link. The dates filter signups by when the account was created.
-              </li>
-              <li>
-                <strong>Paid class joins</strong> are a student&apos;s first payment for a class,
-                credited to the link followed at checkout (within 90 days) or else the signup link.
-                Refunded joins are left out. <strong>Still paying</strong> is how many of those
-                students are still paying for that class today.
-              </li>
-              <li>
-                <strong>Free class joins</strong> are classes the student joined without paying,
-                credited to their signup link.
-              </li>
-              <li>
-                <strong>Signup → paid</strong> is paid class joins divided by signups.
-              </li>
-              <li>
-                Someone who taps a link on their phone and signs up later on a different device
-                cannot be connected to the link.
-              </li>
-            </ul>
-          </Card>
         </div>
       </div>
     </DashboardLayout>
