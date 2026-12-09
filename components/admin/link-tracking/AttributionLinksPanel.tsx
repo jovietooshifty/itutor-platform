@@ -1,228 +1,148 @@
 'use client';
 
 /**
- * Every attribution link in one table: school leads, creators, UGC creators,
- * campaigns and our own social links (migration 310). Filters by date, type,
- * owner and campaign; exports exactly what is on screen.
+ * Attribution Links list (Dec 2026 redesign).
  *
- * Signups are split by account type. Per link (migration 313): paid class
- * joins, how many of those are still paying, free class joins, and signup to
- * paid conversion. "Totals by owner" rolls links up per creator, school lead
- * and individual, sorted by paid joins.
+ * One screen: filter chips by link group, search, a period; four totals; and a
+ * table that can be grouped by Link, Owner or Platform. Rows expand for the
+ * detail and the deactivate action. New links are made on their own page
+ * (/admin/link-tracking/new).
+ *
+ * Group rules: school leads, creators and individuals are "General" and never
+ * sit under a platform. Paid joins and conversion come from migration 313.
  */
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Card, Pill, Stat } from '@/components/admin/demand/DemandUi';
+import { Pill, Segmented } from '@/components/admin/demand/DemandUi';
 import { ShowMoreFooter, useShowMore } from '@/components/admin/ShowMore';
-import PlatformBreakdown from '@/components/admin/link-tracking/PlatformBreakdown';
+import PlatformIcon from '@/components/admin/link-tracking/PlatformIcon';
 import {
-  LINK_CODE_PATTERN,
-  LINK_DESTINATIONS,
-  LINK_KINDS,
-  LINK_PLATFORMS,
-  OTHER_PLATFORM,
-  OWNED_LINK_KINDS,
+  UI_LINK_KINDS,
+  destinationLabel,
   linkKindName,
-  paidConversion,
+  platformGroupName,
   platformName,
-  suggestLinkCode,
-  type LinkKind,
+  uiLinkKind,
+  OTHER_PLATFORM,
   type LinkReportPayload,
   type LinkReportRow,
+  type UiLinkKind,
 } from '@/lib/analytics/campaignLinks';
 
-type Filters = { from: string; to: string; kind: '' | LinkKind; owner: string; campaign: string };
+type Group = 'links' | 'owners' | 'platforms';
+type Period = '7' | '30' | '90' | 'all' | 'custom';
 
-const EMPTY_FILTERS: Filters = { from: '', to: '', kind: '', owner: '', campaign: '' };
+const n = (v: number | null) => (v === null ? '—' : v.toLocaleString('en-TT'));
+const pct = (num: number, den: number) => (den > 0 ? `${Math.round((num / den) * 100)}%` : '—');
+const plural = (count: number, word: string) => `${count.toLocaleString('en-TT')} ${word}${count === 1 ? '' : 's'}`;
+const sum = (rows: LinkReportRow[], f: (r: LinkReportRow) => number | null) => rows.reduce((a, r) => a + (f(r) ?? 0), 0);
 
-function query(f: Filters, extra: Record<string, string> = {}) {
+const KIND_TONE: Record<UiLinkKind, 'gray' | 'amber' | 'green' | 'blue'> = {
+  channel: 'gray',
+  campaign: 'amber',
+  person: 'green',
+  school: 'blue',
+};
+
+const GRID =
+  'grid grid-cols-[minmax(260px,2.6fr)_repeat(4,minmax(84px,1fr))_minmax(100px,1fr)_100px] items-center gap-2';
+
+function isoDaysAgo(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  const p = (x: number) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function linksUrl(from: string, to: string, extra: Record<string, string> = {}) {
   const p = new URLSearchParams({ view: 'links', ...extra });
-  if (f.from) p.set('from', f.from);
-  if (f.to) p.set('to', f.to);
-  if (f.kind) p.set('kind', f.kind);
-  if (f.owner.trim()) p.set('owner', f.owner.trim());
-  if (f.campaign.trim()) p.set('campaign', f.campaign.trim());
+  if (from) p.set('from', from);
+  if (to) p.set('to', to);
   return `/api/admin/campaign-links?${p.toString()}`;
 }
 
-const n = (v: number | null) => (v === null ? '—' : v.toLocaleString('en-TT'));
-const pct = (v: number | null) => (v === null ? '—' : `${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)}%`);
-
-interface OwnerTotal {
-  key: string;
-  kind: LinkKind;
-  owner: string;
-  links: number;
-  signups: number;
-  paid: number;
-  active: number;
-  free: number;
+interface Item {
+  id: string;
+  name: string;
+  slug: string;
+  kind: UiLinkKind | null;
+  meta: string;
+  platform: string | null;
+  src: LinkReportRow[];
+  single: LinkReportRow | null;
 }
 
-function ownerTotals(rows: LinkReportRow[]): OwnerTotal[] {
-  const by = new Map<string, OwnerTotal>();
-  for (const r of rows) {
-    if (!OWNED_LINK_KINDS.includes(r.kind) || !r.owner_name) continue;
-    const key = `${r.kind}:${r.owner_name.trim().toLowerCase()}`;
-    const t = by.get(key) ?? { key, kind: r.kind, owner: r.owner_name.trim(), links: 0, signups: 0, paid: 0, active: 0, free: 0 };
-    t.links += 1;
-    t.signups += r.signups;
-    t.paid += r.paid_joins ?? 0;
-    t.active += r.paid_joins_active ?? 0;
-    t.free += r.free_joins ?? 0;
-    by.set(key, t);
+function buildItems(rows: LinkReportRow[], group: Group): Item[] {
+  if (group === 'links') {
+    return rows.map((r) => ({
+      id: r.code,
+      name: r.kind === 'social' ? `${platformName(r.platform)} · ${r.is_primary ? 'Main link' : r.label ?? ''}` : r.label ?? r.code,
+      slug: `/r/${r.code}`,
+      kind: uiLinkKind(r.kind),
+      meta: [r.owner_name, r.campaign, r.active ? '' : 'Inactive'].filter(Boolean).join(' · '),
+      platform: r.kind === 'social' ? r.platform : null,
+      src: [r],
+      single: r,
+    }));
   }
-  return [...by.values()].sort((a, b) => b.paid - a.paid || b.signups - a.signups || a.owner.localeCompare(b.owner));
+  const by = new Map<string, LinkReportRow[]>();
+  for (const r of rows) {
+    const key = group === 'owners' ? r.owner_name?.trim() ?? '' : platformGroupName(r);
+    if (!key) continue;
+    by.set(key, [...(by.get(key) ?? []), r]);
+  }
+  return [...by.entries()].map(([key, src]) => ({
+    id: `${group}:${key}`,
+    name: key,
+    slug: '',
+    kind: group === 'owners' ? uiLinkKind(src[0].kind) : null,
+    meta: plural(src.length, 'link'),
+    platform: group === 'platforms' && key !== 'General' ? (src.find((r) => r.platform !== OTHER_PLATFORM)?.platform ?? null) : null,
+    src,
+    single: null,
+  }));
 }
 
-function CreateLinkForm({ onCreated }: { onCreated: () => void }) {
-  const [kind, setKind] = useState<LinkKind>('school_lead');
-  const [platform, setPlatform] = useState<string>(OTHER_PLATFORM);
-  const [label, setLabel] = useState('');
-  const [owner, setOwner] = useState('');
-  const [campaign, setCampaign] = useState('');
-  const [code, setCode] = useState('');
-  const [codeEdited, setCodeEdited] = useState(false);
-  const [destination, setDestination] = useState<string>('');
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
-
-  const needsOwner = OWNED_LINK_KINDS.includes(kind);
-  const platforms = kind === 'social' ? LINK_PLATFORMS.map((p) => p.id as string) : [OTHER_PLATFORM, ...LINK_PLATFORMS.map((p) => p.id as string)];
-
-  // Suggest an ending from the owner or name until the user types their own.
-  useEffect(() => {
-    if (codeEdited) return;
-    const base = kind === 'social' ? platform : kind.replace('_', '-');
-    setCode(suggestLinkCode(base, owner || label));
-  }, [kind, platform, owner, label, codeEdited]);
-
-  useEffect(() => {
-    if (!platforms.includes(platform)) setPlatform(platforms[0]);
-  }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const valid = label.trim().length > 0 && LINK_CODE_PATTERN.test(code) && (!needsOwner || owner.trim().length > 0);
-
-  const submit = async () => {
-    setBusy(true);
-    setMessage(null);
-    const res = await fetch('/api/admin/campaign-links', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        kind,
-        platform,
-        label: label.trim(),
-        owner_name: owner.trim() || null,
-        campaign: campaign.trim() || null,
-        code,
-        landing_path: destination || null,
-      }),
-    });
-    const json = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) {
-      setMessage({ tone: 'error', text: json?.error ?? 'Could not create the link' });
-      return;
-    }
-    setMessage({ tone: 'ok', text: `Created /r/${code}.` });
-    setLabel('');
-    setOwner('');
-    setCodeEdited(false);
-    onCreated();
-  };
-
-  const input = 'mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900';
-  const lbl = 'block text-xs font-semibold text-gray-700';
-
+function HelpPanel() {
   return (
-    <div className="rounded-lg border border-gray-200 p-4">
-      <h3 className="text-sm font-semibold text-gray-900">New link</h3>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label className={lbl}>
-          Type
-          <select className={input} value={kind} onChange={(e) => setKind(e.target.value as LinkKind)}>
-            {LINK_KINDS.map((k) => (
-              <option key={k.id} value={k.id}>{k.name}</option>
-            ))}
-          </select>
-          <span className="mt-1 block font-normal text-gray-500">{LINK_KINDS.find((k) => k.id === kind)?.hint}</span>
-        </label>
-        <label className={lbl}>
-          {kind === 'school_lead' ? 'School lead' : kind === 'creator' || kind === 'ugc' ? 'Creator' : kind === 'individual' ? 'Person' : 'Owner (optional)'}
-          <input className={input} value={owner} onChange={(e) => setOwner(e.target.value)} maxLength={120} placeholder={kind === 'school_lead' ? 'e.g. Ms Ramdeen, QRC' : 'Name'} />
-        </label>
-        <label className={lbl}>
-          Name
-          <input className={input} value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} placeholder="e.g. Form 5 flyer, January" />
-        </label>
-        <label className={lbl}>
-          Platform
-          <select className={input} value={platform} onChange={(e) => setPlatform(e.target.value)}>
-            {platforms.map((p) => (
-              <option key={p} value={p}>{p === OTHER_PLATFORM ? 'Other / offline' : platformName(p)}</option>
-            ))}
-          </select>
-        </label>
-        <label className={lbl}>
-          Campaign (optional)
-          <input className={input} value={campaign} onChange={(e) => setCampaign(e.target.value)} maxLength={120} placeholder="e.g. Back to school 2027" />
-        </label>
-        <label className={lbl}>
-          Sends people to
-          <select className={input} value={destination} onChange={(e) => setDestination(e.target.value)}>
-            {LINK_DESTINATIONS.map((d) => (
-              <option key={d.path ?? 'default'} value={d.path ?? ''}>{d.label}</option>
-            ))}
-          </select>
-        </label>
-        <label className={`${lbl} sm:col-span-2 lg:col-span-3`}>
-          Link ending
-          <div className="mt-1 flex items-center gap-1">
-            <span className="text-sm text-gray-500">/r/</span>
-            <input
-              className="w-full max-w-sm rounded-lg border border-gray-300 px-3 py-2 font-mono text-sm text-gray-900"
-              value={code}
-              onChange={(e) => { setCode(e.target.value.toLowerCase()); setCodeEdited(true); }}
-              maxLength={64}
-            />
-          </div>
-          {code && !LINK_CODE_PATTERN.test(code) ? (
-            <span className="mt-1 block font-normal text-red-600">Lowercase letters, numbers, - and _ only.</span>
-          ) : null}
-        </label>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          disabled={busy || !valid}
-          onClick={() => void submit()}
-          className="rounded-lg bg-itutor-green px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
-        >
-          {busy ? 'Creating…' : 'Create link'}
-        </button>
-        {message ? (
-          <span className={`text-sm ${message.tone === 'ok' ? 'text-itutor-green' : 'text-red-600'}`}>{message.text}</span>
-        ) : null}
-      </div>
+    <div
+      role="region"
+      aria-label="How counts work"
+      className="absolute right-5 top-[68px] z-10 flex w-[420px] max-w-[calc(100%-40px)] flex-col gap-2 rounded-xl border border-gray-200 bg-white p-4 text-xs leading-relaxed text-gray-900 shadow-lg"
+    >
+      <div><b>Clicks</b> count every time a link is opened, repeats included. Link previews from Instagram, Facebook and WhatsApp are left out. <b>Visitors</b> are distinct browsers.</div>
+      <div><b>Signups</b> are accounts whose first tracked link was this one, within 90 days of the tap, or who typed its code. Each account counts once.</div>
+      <div><b>Paid joins</b> are a student&apos;s first payment for a class, credited to the link followed at checkout (within 90 days), otherwise to the signup link. Refunds are left out. <b>Free joins</b> are classes joined without paying, credited to the signup link.</div>
+      <div className="text-gray-500">Someone who taps a link on their phone and signs up on another device can&apos;t be matched to it.</div>
     </div>
   );
 }
 
 export default function AttributionLinksPanel({ origin }: { origin: string }) {
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
-  const [applied, setApplied] = useState<Filters>(EMPTY_FILTERS);
+  const [period, setPeriod] = useState<Period>('all');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [kind, setKind] = useState<'all' | UiLinkKind>('all');
+  const [query, setQuery] = useState('');
+  const [group, setGroup] = useState<Group>('links');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [help, setHelp] = useState(false);
   const [data, setData] = useState<LinkReportPayload | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed' | 'unavailable'>('loading');
-  const [showCreate, setShowCreate] = useState(false);
   const [busyCode, setBusyCode] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const [platformFilter, setPlatformFilter] = useState<string | null>(null);
 
-  const load = useCallback(async (f: Filters) => {
+  const range = useMemo(() => {
+    if (period === 'custom') return { from: customFrom, to: customTo };
+    if (period === 'all') return { from: '', to: '' };
+    return { from: isoDaysAgo(Number(period)), to: '' };
+  }, [period, customFrom, customTo]);
+
+  const load = useCallback(async (from: string, to: string) => {
     setState('loading');
     try {
-      const res = await fetch(query(f), { cache: 'no-store' });
+      const res = await fetch(linksUrl(from, to), { cache: 'no-store' });
       const json = await res.json();
       if (!res.ok) throw new Error();
       if (json.unavailable) { setState('unavailable'); return; }
@@ -233,7 +153,49 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
     }
   }, []);
 
-  useEffect(() => { void load(applied); }, [applied, load]);
+  useEffect(() => { void load(range.from, range.to); }, [range, load]);
+
+  const paidOn = data?.paid_joins_available === true;
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (data?.rows ?? []).filter(
+      (r) =>
+        (kind === 'all' || uiLinkKind(r.kind) === kind) &&
+        (!q || `${r.label ?? ''} ${r.code} ${r.owner_name ?? ''} ${r.campaign ?? ''} ${platformGroupName(r)}`.toLowerCase().includes(q))
+    );
+  }, [data, kind, query]);
+
+  const items = useMemo(
+    () => buildItems(filtered, group).sort((a, b) => sum(b.src, (r) => r.clicks) - sum(a.src, (r) => r.clicks)),
+    [filtered, group]
+  );
+  const shown = useShowMore(items);
+
+  const tot = useMemo(
+    () => ({
+      clicks: sum(filtered, (r) => r.clicks),
+      visitors: sum(filtered, (r) => r.visitors),
+      signups: sum(filtered, (r) => r.signups),
+      paid: sum(filtered, (r) => r.paid_joins),
+      confirmed: sum(filtered, (r) => r.paid_joins_confirmed),
+      paying: sum(filtered, (r) => r.paid_joins_active),
+      free: sum(filtered, (r) => r.free_joins),
+    }),
+    [filtered]
+  );
+  const maxClicks = Math.max(1, ...items.map((i) => sum(i.src, (r) => r.clicks)));
+
+  const copy = async (code: string) => {
+    const url = `${origin}/r/${code}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(code);
+      setTimeout(() => setCopied((c) => (c === code ? null : c)), 1500);
+    } catch {
+      window.prompt('Copy this link', url);
+    }
+  };
 
   const setActive = async (row: LinkReportRow, active: boolean) => {
     if (!active && !window.confirm(`Deactivate /r/${row.code}?\n\nThe link keeps redirecting and keeps its history, but it credits no new signups or joins.`)) return;
@@ -249,260 +211,241 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
       window.alert(json?.error ?? 'Could not update the link');
       return;
     }
-    void load(applied);
+    void load(range.from, range.to);
   };
 
-  const copy = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(`${origin}/r/${code}`);
-      setCopied(code);
-      setTimeout(() => setCopied((c) => (c === code ? null : c)), 1500);
-    } catch {
-      window.prompt('Copy this link', `${origin}/r/${code}`);
-    }
-  };
+  const hasFilters = kind !== 'all' || query.trim() !== '';
+  const chip = (on: boolean) =>
+    `min-h-[40px] rounded-full border px-4 text-sm font-medium ${on ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 bg-white text-gray-900 hover:bg-gray-50'}`;
+  const periodBtn = (on: boolean) =>
+    `rounded-lg px-3 py-1.5 text-sm ${on ? 'bg-white font-semibold text-gray-900 shadow-sm' : 'font-medium text-gray-600 hover:text-gray-900'}`;
 
-  const totals = useMemo(() => {
-    const rows = data?.rows ?? [];
-    const sum = (f: (r: LinkReportRow) => number | null) => rows.reduce((a, r) => a + (f(r) ?? 0), 0);
-    const signups = sum((r) => r.signups);
-    const paid = sum((r) => r.paid_joins);
-    return {
-      clicks: sum((r) => r.clicks),
-      visitors: sum((r) => r.visitors),
-      signups,
-      paid,
-      confirmed: sum((r) => r.paid_joins_confirmed),
-      active: sum((r) => r.paid_joins_active),
-      free: sum((r) => r.free_joins),
-      conversion: signups > 0 ? paid / signups : null,
-    };
-  }, [data]);
-  const owners = useMemo(() => ownerTotals(data?.rows ?? []), [data]);
-  const tableRows = useMemo(
-    () => (data?.rows ?? []).filter((r) => !platformFilter || r.platform === platformFilter),
-    [data, platformFilter],
+  const stat = (label: string, value: string, hint: string) => (
+    <div className="rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+      <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">{label}</p>
+      <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{value}</p>
+      <p className="mt-0.5 text-xs text-gray-600">{hint}</p>
+    </div>
   );
-  const linkRows = useShowMore(tableRows);
-  const ownerRows = useShowMore(owners, 10);
-
-  const paid = data?.paid_joins_available === true;
-  const input = 'mt-1 w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900';
-  const lbl = 'block text-xs font-semibold text-gray-700';
 
   return (
-    <Card
-      title="Attribution links"
-      subtitle="School leads, creators, UGC creators, campaigns and our own social links, with the signups and paid joins each one brought in."
-      action={
-        <button
-          type="button"
-          onClick={() => setShowCreate((v) => !v)}
-          className="rounded-lg bg-itutor-green px-3 py-1.5 text-sm font-semibold text-white"
-        >
-          {showCreate ? 'Close' : 'New link'}
-        </button>
-      }
-    >
-      {showCreate ? <div className="mb-4"><CreateLinkForm onCreated={() => void load(applied)} /></div> : null}
-
-      <div className="grid gap-3 rounded-lg bg-gray-50 p-3 sm:grid-cols-3 lg:grid-cols-6">
-        <label className={lbl}>
-          From
-          <input type="date" className={input} value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} />
-        </label>
-        <label className={lbl}>
-          To
-          <input type="date" className={input} value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} />
-        </label>
-        <label className={lbl}>
-          Type
-          <select className={input} value={filters.kind} onChange={(e) => setFilters({ ...filters, kind: e.target.value as Filters['kind'] })}>
-            <option value="">All types</option>
-            {LINK_KINDS.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
-          </select>
-        </label>
-        <label className={lbl}>
-          Creator or lead
-          <input className={input} value={filters.owner} onChange={(e) => setFilters({ ...filters, owner: e.target.value })} placeholder="Any" />
-        </label>
-        <label className={lbl}>
-          Campaign
-          <input className={input} value={filters.campaign} onChange={(e) => setFilters({ ...filters, campaign: e.target.value })} placeholder="Any" />
-        </label>
-        <div className="flex items-end gap-2">
-          <button type="button" onClick={() => setApplied(filters)} className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-semibold text-white">
-            Apply
-          </button>
-          <button type="button" onClick={() => { setFilters(EMPTY_FILTERS); setApplied(EMPTY_FILTERS); }} className="text-sm text-gray-600 underline">
-            Clear
-          </button>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <div role="group" aria-label="Link type" className="flex flex-wrap items-center gap-2">
+          <button type="button" aria-pressed={kind === 'all'} onClick={() => setKind('all')} className={chip(kind === 'all')}>All</button>
+          {UI_LINK_KINDS.map((k) => (
+            <button key={k.id} type="button" aria-pressed={kind === k.id} onClick={() => setKind(k.id)} className={chip(kind === k.id)}>
+              {k.plural}
+            </button>
+          ))}
+          {hasFilters ? (
+            <button type="button" onClick={() => { setKind('all'); setQuery(''); }} className="px-2 text-sm font-semibold text-emerald-800 underline">
+              Clear
+            </button>
+          ) : null}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search links, owners, campaigns"
+            aria-label="Search links"
+            className="w-[300px] max-w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
+          />
+          <div role="group" aria-label="Period" className="flex gap-0.5 rounded-xl bg-gray-100 p-1">
+            {([['7', '7D'], ['30', '30D'], ['90', '90D'], ['all', 'All time'], ['custom', 'Custom']] as Array<[Period, string]>).map(([v, label]) => (
+              <button key={v} type="button" aria-pressed={period === v} onClick={() => setPeriod(v)} className={periodBtn(period === v)}>
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
+      {period === 'custom' ? (
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="block text-xs font-semibold text-gray-700">
+            From
+            <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className="mt-1 block rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900" />
+          </label>
+          <label className="block text-xs font-semibold text-gray-700">
+            To
+            <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className="mt-1 block rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900" />
+          </label>
+        </div>
+      ) : null}
+
       {state === 'unavailable' ? (
-        <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
           Link types are not set up on this environment yet (migration 310).
         </p>
       ) : state === 'failed' ? (
-        <p className="mt-4 text-sm text-red-600">
-          Could not load the links. <button type="button" className="underline" onClick={() => void load(applied)}>Try again</button>
+        <p className="text-sm text-red-600">
+          Could not load the links. <button type="button" className="underline" onClick={() => void load(range.from, range.to)}>Try again</button>
         </p>
       ) : !data ? (
-        <p className="mt-4 text-sm text-gray-500">Loading…</p>
+        <p className="text-sm text-gray-500">Loading…</p>
       ) : (
         <>
-          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Stat label="Clicks" value={n(totals.clicks)} hint={`${n(totals.visitors)} visitors`} />
-            <Stat label="Signups" value={n(totals.signups)} />
-            <Stat label="Paid class joins" value={paid ? n(totals.paid) : '—'} tone="green" hint={paid ? `${n(totals.confirmed)} confirmed · ${n(totals.active)} still paying` : undefined} />
-            <Stat label="Free class joins" value={paid ? n(totals.free) : '—'} hint="Joined a class without paying" />
-            <Stat label="Signup → paid" value={paid ? pct(totals.conversion) : '—'} hint="Paid joins per signup" />
-          </div>
-          <p className="mt-2 text-xs text-gray-500">
-            Clicks count every time a link is opened, repeats included. Visitors count distinct
-            browsers. Signups and joins are credited to the link a person first arrived through.
-          </p>
+          <section aria-label="Totals" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {stat('Clicks', n(tot.clicks), plural(tot.visitors, 'visitor'))}
+            {stat('Signups', n(tot.signups), `${pct(tot.signups, tot.visitors)} of visitors`)}
+            {stat('Paid joins', paidOn ? n(tot.paid) : '—', paidOn ? `${pct(tot.paid, tot.signups)} of signups · ${tot.confirmed} confirmed · ${tot.paying} still paying` : 'Not set up yet')}
+            {stat('Free joins', paidOn ? n(tot.free) : '—', 'Joined a class without paying')}
+          </section>
 
-          <PlatformBreakdown
-            rows={data.rows}
-            paid={paid}
-            selected={platformFilter}
-            onSelect={setPlatformFilter}
-            onCopy={(code) => void copy(code)}
-            copied={copied}
-          />
-
-          {paid && owners.length > 0 ? (
-            <div className="mt-5">
-              <h3 className="text-sm font-semibold text-gray-900">Totals by owner</h3>
-              <p className="text-xs text-gray-500">Creators, school leads and individuals, every link they own added up. Sorted by paid joins.</p>
-              <div className="mt-2 overflow-x-auto">
-                <table className="w-full min-w-[720px] text-sm">
-                  <thead>
-                    <tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wide text-gray-500">
-                      <th className="py-2 pr-3">Owner</th>
-                      <th className="py-2 pr-3">Type</th>
-                      <th className="py-2 pr-3 text-right">Links</th>
-                      <th className="py-2 pr-3 text-right">Signups</th>
-                      <th className="py-2 pr-3 text-right">Paid joins</th>
-                      <th className="py-2 pr-3 text-right">Still paying</th>
-                      <th className="py-2 pr-3 text-right">Free joins</th>
-                      <th className="py-2 pr-3 text-right">Signup → paid</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ownerRows.visible.map((o) => (
-                      <tr key={o.key} className="border-b border-gray-100">
-                        <td className="py-2 pr-3 font-medium text-gray-900 break-words">{o.owner}</td>
-                        <td className="py-2 pr-3"><Pill tone={o.kind === 'school_lead' ? 'blue' : 'gray'}>{linkKindName(o.kind)}</Pill></td>
-                        <td className="py-2 pr-3 text-right tabular-nums">{n(o.links)}</td>
-                        <td className="py-2 pr-3 text-right tabular-nums">{n(o.signups)}</td>
-                        <td className="py-2 pr-3 text-right font-semibold tabular-nums">{n(o.paid)}</td>
-                        <td className="py-2 pr-3 text-right tabular-nums">{n(o.active)}</td>
-                        <td className="py-2 pr-3 text-right tabular-nums">{n(o.free)}</td>
-                        <td className="py-2 pr-3 text-right tabular-nums">{pct(o.signups > 0 ? o.paid / o.signups : null)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <section className="relative rounded-xl border border-gray-200 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <Segmented<Group>
+                  value={group}
+                  options={[['links', 'Links'], ['owners', 'Owners'], ['platforms', 'Platforms']]}
+                  onChange={(g) => { setGroup(g); setOpenId(null); }}
+                />
+                <span className="text-sm text-gray-600">
+                  {plural(items.length, group === 'links' ? 'link' : group === 'owners' ? 'owner' : 'platform')}
+                  {state === 'loading' ? ' · updating…' : ''}
+                </span>
               </div>
-              <ShowMoreFooter {...ownerRows} noun="owners" />
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setHelp((v) => !v)} aria-expanded={help} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-800 hover:bg-gray-50">
+                  How counts work
+                </button>
+                <a href={linksUrl(range.from, range.to, { format: 'csv' })} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-800 hover:bg-gray-50">
+                  Export CSV
+                </a>
+              </div>
             </div>
-          ) : null}
+            {help ? <HelpPanel /> : null}
+            {group === 'platforms' ? (
+              <p className="px-5 pb-3 text-xs text-gray-500">
+                Creators, school leads and individuals are General: they are not tied to a platform. Visitors are added up per link, so a person who opened two links on one platform counts twice.
+              </p>
+            ) : null}
 
-          <div className="mt-4 flex items-center justify-between gap-2">
-            <p className="text-xs text-gray-500">
-              {tableRows.length} link{tableRows.length === 1 ? '' : 's'}
-              {platformFilter ? (
-                <>
-                  {' '}on {platformFilter === OTHER_PLATFORM ? 'Other / offline' : platformName(platformFilter)} ·{' '}
-                  <button type="button" className="font-semibold text-itutor-green underline" onClick={() => setPlatformFilter(null)}>
-                    Show all platforms
-                  </button>
-                </>
-              ) : null}
-              {state === 'loading' ? ' · updating…' : ''}
-              {!paid ? ' · paid joins appear once the paid-join record is set up' : ''}
-            </p>
-            <a href={query(applied, { format: 'csv' })} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-semibold">
-              Export CSV
-            </a>
-          </div>
+            <div className="overflow-x-auto rounded-b-xl">
+              <div role="table" aria-label="Attribution results" className="min-w-[820px]">
+                <div role="row" className={`${GRID} border-t border-gray-200 bg-gray-50 px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500`}>
+                  <div role="columnheader">{group === 'links' ? 'Link' : group === 'owners' ? 'Owner' : 'Platform'}</div>
+                  <div role="columnheader">Clicks</div>
+                  <div role="columnheader">Signups</div>
+                  <div role="columnheader">Paid joins</div>
+                  <div role="columnheader">Free joins</div>
+                  <div role="columnheader">Signup → paid</div>
+                  <div role="columnheader" />
+                </div>
 
-          <div className="mt-2 overflow-x-auto">
-            <table className="w-full min-w-[1100px] text-sm">
-              <thead>
-                <tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wide text-gray-500">
-                  <th className="py-2 pr-3">Link</th>
-                  <th className="py-2 pr-3">Type</th>
-                  <th className="py-2 pr-3">Owner · campaign</th>
-                  <th className="py-2 pr-3 text-right" title="Every open · distinct browsers">Clicks</th>
-                  <th className="py-2 pr-3 text-right" title="Students · parents · tutors">Signups (S · P · T)</th>
-                  {paid ? <th className="py-2 pr-3 text-right" title="All paid class joins, with how many are still paying">Paid joins</th> : null}
-                  {paid ? <th className="py-2 pr-3 text-right" title="Joined a class without paying">Free joins</th> : null}
-                  {paid ? <th className="py-2 pr-3 text-right" title="Paid joins per signup">Signup → paid</th> : null}
-                  <th className="py-2 pr-3">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {linkRows.visible.map((r) => (
-                  <tr key={r.code} className="border-b border-gray-100 align-top">
-                    <td className="py-2 pr-3">
-                      <div className="font-mono text-gray-900 break-all">/r/{r.code}</div>
-                      <div className="text-xs text-gray-500 break-words">
-                        {r.label ?? (r.is_primary ? 'Main link' : '')}
-                        {r.platform !== OTHER_PLATFORM ? ` · ${platformName(r.platform)}` : ''}
+                {shown.visible.map((it) => {
+                  const open = openId === it.id;
+                  const clicks = sum(it.src, (r) => r.clicks);
+                  const visitors = sum(it.src, (r) => r.visitors);
+                  const signups = sum(it.src, (r) => r.signups);
+                  const paid = sum(it.src, (r) => r.paid_joins);
+                  const row = it.single;
+                  return (
+                    <div key={it.id} role="rowgroup" className="border-t border-gray-200">
+                      <div role="row" className={`${GRID} px-5 py-2`}>
+                        <div role="cell">
+                          <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : it.id)} className="flex min-h-[52px] w-full items-center gap-3 text-left text-gray-900">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0 transition-transform" style={{ transform: `rotate(${open ? 90 : 0}deg)` }}>
+                              <path d="M9 6l6 6-6 6" />
+                            </svg>
+                            {it.platform ? <PlatformIcon platform={it.platform} size="sm" /> : null}
+                            <span className="flex min-w-0 flex-col gap-0.5">
+                              <span className="break-words text-sm font-semibold">{it.name}</span>
+                              <span className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
+                                {it.slug ? <span className="font-mono">{it.slug}</span> : null}
+                                {it.kind ? <Pill tone={KIND_TONE[it.kind]}>{UI_LINK_KINDS.find((k) => k.id === it.kind)?.name}</Pill> : null}
+                                {it.meta ? <span>{it.meta}</span> : null}
+                              </span>
+                            </span>
+                          </button>
+                        </div>
+                        <div role="cell" className="flex flex-col gap-1 text-sm font-semibold text-gray-900">
+                          <span className="tabular-nums">{n(clicks)}</span>
+                          {row ? <span className="text-xs font-normal text-gray-500">{plural(visitors, 'visitor')}</span> : null}
+                          <div className="h-1 w-[72px] rounded-full bg-gray-100">
+                            <div className="h-1 rounded-full bg-itutor-green" style={{ width: `${Math.round((clicks / maxClicks) * 100)}%` }} />
+                          </div>
+                        </div>
+                        <div role="cell" className="text-sm font-semibold tabular-nums text-gray-900">{n(signups)}</div>
+                        <div role="cell" className="text-sm font-semibold tabular-nums text-emerald-800">{paidOn ? n(paid) : '—'}</div>
+                        <div role="cell" className="text-sm font-semibold tabular-nums text-gray-900">{paidOn ? n(sum(it.src, (r) => r.free_joins)) : '—'}</div>
+                        <div role="cell" className="text-sm text-gray-600">{paidOn ? pct(paid, signups) : '—'}</div>
+                        <div role="cell">
+                          {row ? (
+                            <button type="button" onClick={() => void copy(row.code)} className="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-50">
+                              {copied === row.code ? 'Copied' : 'Copy link'}
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
-                      <button type="button" className="text-xs font-semibold text-itutor-green" onClick={() => void copy(r.code)}>
-                        {copied === r.code ? 'Copied' : 'Copy link'}
+
+                      {open ? (
+                        <div role="row" className="flex flex-wrap items-start gap-x-10 gap-y-4 bg-gray-50 py-4 pl-[52px] pr-5 text-sm">
+                          {row ? (
+                            <>
+                              <Detail label="Type" value={linkKindName(row.kind)} />
+                              <Detail label="Visitors" value={n(row.visitors)} />
+                              <Detail label="Signups by role" value={`${row.signups_student} students · ${row.signups_parent} parents · ${row.signups_tutor} tutors`} />
+                              <Detail label="Paid joins" value={paidOn ? `${n(row.paid_joins_confirmed)} confirmed · ${n(row.paid_joins_pending)} pending · ${n(row.paid_joins_active)} still paying` : '—'} />
+                              <Detail label="Sends people to" value={destinationLabel(row.landing_path)} />
+                              <div className="ml-auto">
+                                <button
+                                  type="button"
+                                  disabled={busyCode === row.code}
+                                  onClick={() => void setActive(row, !row.active)}
+                                  className="min-h-[40px] rounded-lg bg-red-50 px-3 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-40"
+                                >
+                                  {row.active ? 'Deactivate link' : 'Reactivate link'}
+                                </button>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <Detail label="Links" value={String(it.src.length)} />
+                              <Detail label="Includes" value={it.src.map((r) => `/r/${r.code}`).join(', ')} />
+                              <Detail label="Paid joins" value={paidOn ? `${n(sum(it.src, (r) => r.paid_joins_confirmed))} confirmed · ${n(sum(it.src, (r) => r.paid_joins_active))} still paying` : '—'} />
+                            </>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+
+                {items.length === 0 ? (
+                  <div className="flex flex-col items-center gap-3 border-t border-gray-200 px-5 py-12 text-center">
+                    <p className="text-sm text-gray-600">No links match these filters yet.</p>
+                    {hasFilters ? (
+                      <button type="button" onClick={() => { setKind('all'); setQuery(''); }} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-800">
+                        Clear filters
                       </button>
-                    </td>
-                    <td className="py-2 pr-3">
-                      <Pill tone={r.kind === 'school_lead' ? 'blue' : 'gray'}>{linkKindName(r.kind)}</Pill>
-                    </td>
-                    <td className="py-2 pr-3 text-gray-700">
-                      <div className="break-words">{r.owner_name ?? '—'}</div>
-                      {r.campaign ? <div className="text-xs text-gray-500 break-words">{r.campaign}</div> : null}
-                    </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
-                      {n(r.clicks)}
-                      <span className="block text-xs text-gray-500">{n(r.visitors)} visitors</span>
-                    </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
-                      <span className="font-semibold">{n(r.signups)}</span>
-                      <span className="block text-xs text-gray-500">{r.signups_student} · {r.signups_parent} · {r.signups_tutor}</span>
-                    </td>
-                    {paid ? (
-                      <td className="py-2 pr-3 text-right tabular-nums">
-                        <span className="font-semibold">{n(r.paid_joins)}</span>
-                        <span className="block text-xs text-gray-500">{n(r.paid_joins_confirmed)} confirmed · {n(r.paid_joins_active)} paying</span>
-                      </td>
-                    ) : null}
-                    {paid ? <td className="py-2 pr-3 text-right tabular-nums">{n(r.free_joins)}</td> : null}
-                    {paid ? <td className="py-2 pr-3 text-right tabular-nums">{pct(paidConversion(r))}</td> : null}
-                    <td className="py-2 pr-3">
-                      {r.active ? <Pill tone="green">Active</Pill> : <Pill>Inactive</Pill>}
-                      <button
-                        type="button"
-                        disabled={busyCode === r.code}
-                        onClick={() => void setActive(r, !r.active)}
-                        className="ml-2 text-xs font-semibold text-gray-600 underline disabled:opacity-40"
-                      >
-                        {r.active ? 'Deactivate' : 'Reactivate'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {tableRows.length === 0 ? (
-                  <tr><td colSpan={paid ? 9 : 6} className="py-6 text-center text-gray-500">No links match.</td></tr>
+                    ) : (
+                      <Link href="/admin/link-tracking/new" className="rounded-lg bg-itutor-green px-3 py-1.5 text-sm font-semibold text-white">
+                        New link
+                      </Link>
+                    )}
+                  </div>
                 ) : null}
-              </tbody>
-            </table>
-          </div>
-          <ShowMoreFooter {...linkRows} noun="links" />
+              </div>
+            </div>
+            <div className="px-5 pb-4">
+              <ShowMoreFooter {...shown} noun={group === 'links' ? 'links' : group === 'owners' ? 'owners' : 'platforms'} />
+            </div>
+          </section>
         </>
       )}
-    </Card>
+    </div>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div role="cell" className="max-w-md">
+      <div className="text-xs text-gray-500">{label}</div>
+      <div className="mt-0.5 break-words font-semibold text-gray-900">{value}</div>
+    </div>
   );
 }
