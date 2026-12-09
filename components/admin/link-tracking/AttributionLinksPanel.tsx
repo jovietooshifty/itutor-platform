@@ -75,7 +75,7 @@ function ownerTotals(rows: LinkReportRow[]): OwnerTotal[] {
   return [...by.values()].sort((a, b) => b.paid - a.paid || b.signups - a.signups || a.owner.localeCompare(b.owner));
 }
 
-function CreateLinkForm({ onCreated }: { onCreated: () => void }) {
+function CreateLinkForm({ onCreated, origin }: { onCreated: () => void; origin: string }) {
   const [kind, setKind] = useState<LinkKind>('school_lead');
   const [platform, setPlatform] = useState<string>(OTHER_PLATFORM);
   const [label, setLabel] = useState('');
@@ -86,9 +86,26 @@ function CreateLinkForm({ onCreated }: { onCreated: () => void }) {
   const [destination, setDestination] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [created, setCreated] = useState<string | null>(null);
+  const [copiedNew, setCopiedNew] = useState(false);
+
+  const copyCreated = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedNew(true);
+    } catch {
+      window.prompt('Copy this link', url);
+    }
+  };
 
   const needsOwner = OWNED_LINK_KINDS.includes(kind);
-  const platforms = kind === 'social' ? LINK_PLATFORMS.map((p) => p.id as string) : [OTHER_PLATFORM, ...LINK_PLATFORMS.map((p) => p.id as string)];
+  // School leads are not tied to a platform: they are always "General".
+  const platforms =
+    kind === 'social'
+      ? LINK_PLATFORMS.map((p) => p.id as string)
+      : kind === 'school_lead'
+        ? [OTHER_PLATFORM]
+        : [OTHER_PLATFORM, ...LINK_PLATFORMS.map((p) => p.id as string)];
 
   // Suggest an ending from the owner or name until the user types their own.
   useEffect(() => {
@@ -114,7 +131,7 @@ function CreateLinkForm({ onCreated }: { onCreated: () => void }) {
         platform,
         label: label.trim(),
         owner_name: owner.trim() || null,
-        campaign: campaign.trim() || null,
+        campaign: kind === 'school_lead' ? null : campaign.trim() || null,
         code,
         landing_path: destination || null,
       }),
@@ -125,7 +142,9 @@ function CreateLinkForm({ onCreated }: { onCreated: () => void }) {
       setMessage({ tone: 'error', text: json?.error ?? 'Could not create the link' });
       return;
     }
-    setMessage({ tone: 'ok', text: `Created /r/${code}.` });
+    setMessage(null);
+    setCreated(code);
+    setCopiedNew(false);
     setLabel('');
     setOwner('');
     setCodeEdited(false);
@@ -158,16 +177,22 @@ function CreateLinkForm({ onCreated }: { onCreated: () => void }) {
         </label>
         <label className={lbl}>
           Platform
-          <select className={input} value={platform} onChange={(e) => setPlatform(e.target.value)}>
-            {platforms.map((p) => (
-              <option key={p} value={p}>{p === OTHER_PLATFORM ? 'Other / offline' : platformName(p)}</option>
-            ))}
-          </select>
+          {kind === 'school_lead' ? (
+            <div className={`${input} bg-gray-50 text-gray-600`}>General</div>
+          ) : (
+            <select className={input} value={platform} onChange={(e) => setPlatform(e.target.value)}>
+              {platforms.map((p) => (
+                <option key={p} value={p}>{p === OTHER_PLATFORM ? 'Other / offline' : platformName(p)}</option>
+              ))}
+            </select>
+          )}
         </label>
-        <label className={lbl}>
-          Campaign (optional)
-          <input className={input} value={campaign} onChange={(e) => setCampaign(e.target.value)} maxLength={120} placeholder="e.g. Back to school 2027" />
-        </label>
+        {kind !== 'school_lead' ? (
+          <label className={lbl}>
+            Campaign (optional)
+            <input className={input} value={campaign} onChange={(e) => setCampaign(e.target.value)} maxLength={120} placeholder="e.g. Back to school 2027" />
+          </label>
+        ) : null}
         <label className={lbl}>
           Sends people to
           <select className={input} value={destination} onChange={(e) => setDestination(e.target.value)}>
@@ -192,6 +217,26 @@ function CreateLinkForm({ onCreated }: { onCreated: () => void }) {
           ) : null}
         </label>
       </div>
+      {created ? (
+        <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3" role="status">
+          <p className="text-sm font-semibold text-emerald-900">Link created. Copy it now and send it to them.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="min-w-0 flex-1 break-all rounded-md bg-white px-3 py-2 font-mono text-sm text-gray-900">
+              {origin}/r/{created}
+            </span>
+            <button
+              type="button"
+              onClick={() => void copyCreated(`${origin}/r/${created}`)}
+              className="rounded-lg bg-itutor-green px-4 py-2 text-sm font-semibold text-white"
+            >
+              {copiedNew ? 'Copied' : 'Copy link'}
+            </button>
+            <button type="button" onClick={() => setCreated(null)} className="text-sm text-gray-600 underline">
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -304,7 +349,7 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
         </button>
       }
     >
-      {showCreate ? <div className="mb-4"><CreateLinkForm onCreated={() => void load(applied)} /></div> : null}
+      {showCreate ? <div className="mb-4"><CreateLinkForm origin={origin} onCreated={() => void load(applied)} /></div> : null}
 
       <div className="grid gap-3 rounded-lg bg-gray-50 p-3 sm:grid-cols-3 lg:grid-cols-6">
         <label className={lbl}>
