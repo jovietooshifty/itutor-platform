@@ -26,7 +26,9 @@ import { logAdminActionStrict } from '@/lib/services/adminAudit';
 // campaign_codes or campaign_link_stats absent = migration 267 not applied.
 import { isMissingSchema } from '@/lib/supabase/schemaErrors';
 import {
+  CAMPAIGN_LINK_KINDS,
   EMPTY_STATS,
+  GENERAL_LINK_KINDS,
   LINK_CODE_PATTERN,
   LINK_PLATFORMS,
   OTHER_PLATFORM,
@@ -294,7 +296,10 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   const kind: LinkKind = body?.kind === undefined ? 'social' : isLinkKind(body.kind) ? body.kind : ('' as LinkKind);
   if (!kind) return NextResponse.json({ error: 'Choose a link type.' }, { status: 400 });
-  const platform = body?.platform ?? (kind === 'social' ? undefined : OTHER_PLATFORM);
+  // School leads and individuals are "General": never tied to a platform.
+  const platform = GENERAL_LINK_KINDS.includes(kind)
+    ? OTHER_PLATFORM
+    : body?.platform ?? (kind === 'social' ? undefined : OTHER_PLATFORM);
   // Our own social accounts are one of the three; anything else may also be
   // "other" (a flyer, a creator's YouTube, a school's newsletter).
   if (!(isLinkPlatform(platform) || (kind !== 'social' && platform === OTHER_PLATFORM))) {
@@ -304,7 +309,7 @@ export async function POST(req: NextRequest) {
     );
   }
   const ownerName = readText(body?.owner_name, 120) || null;
-  const campaignName = readText(body?.campaign, 120) || null;
+  const campaignName = CAMPAIGN_LINK_KINDS.includes(kind) ? readText(body?.campaign, 120) || null : null;
   if (OWNED_LINK_KINDS.includes(kind) && !ownerName) {
     return NextResponse.json({ error: 'Name who this link belongs to.' }, { status: 400 });
   }
