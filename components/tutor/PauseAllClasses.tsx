@@ -36,7 +36,10 @@ type State = {
 function fmt(iso: string | null): string {
   if (!iso) return '—';
   try {
-    return new Date(iso).toLocaleDateString('en-TT', {
+    // A bare YYYY-MM-DD is a calendar day, not an instant: parsed as UTC
+    // midnight it renders as the previous evening in Trinidad.
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00Z` : iso;
+    return new Date(d).toLocaleDateString('en-TT', {
       day: 'numeric',
       month: 'long',
       timeZone: 'America/Port_of_Spain',
@@ -73,6 +76,13 @@ export default function PauseAllClasses() {
 
   if (!state || state.classes.length === 0) return null;
 
+  const dateError =
+    startDate && startDate < state.earliestStart
+      ? `The break can start on ${fmt(state.earliestStart)} at the earliest.`
+      : startDate && endDate && endDate <= startDate
+        ? 'The break must end after it starts.'
+        : null;
+
   const pausedRows = state.classes.filter((r) => r.paused);
 
   const submit = async () => {
@@ -97,16 +107,17 @@ export default function PauseAllClasses() {
       // 207 means some classes did not pause. Reported plainly — a tutor who
       // believes everything is on break will not chase the one that is not.
       const parts: string[] = [];
-      if (json.applied?.length) parts.push(`${json.applied.length} paused`);
+      const n = (c: number, one: string, many: string) => `${c} ${c === 1 ? one : many}`;
+      if (json.applied?.length) parts.push(`${n(json.applied.length, 'class', 'classes')} paused`);
       if (json.skipped?.length) parts.push(`${json.skipped.length} already on a break`);
       if (json.failed?.length) {
         parts.push(
           `${json.failed.length} could not be paused (${json.failed
-            .map((f: { name: string }) => f.name)
+            .map((f: { name: string; reason?: string }) => (f.reason ? `${f.name}: ${f.reason}` : f.name))
             .join(', ')})`
         );
       }
-      parts.push(`${json.familiesNotified ?? 0} families told`);
+      parts.push(`${n(json.familiesNotified ?? 0, 'family', 'families')} notified`);
       setResult(parts.join(' · '));
       setOpen(false);
       await load();
@@ -176,25 +187,25 @@ export default function PauseAllClasses() {
             {fmt(state.earliestStart)}.
           </p>
 
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="block text-xs font-medium text-muted-foreground">
+          <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+            <label className="block min-w-0 text-xs font-medium text-muted-foreground">
               Break starts
               <input
                 type="date"
                 value={startDate}
                 min={state.earliestStart}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-ink"
+                className="mt-1 block w-full min-w-0 max-w-full appearance-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-ink"
               />
             </label>
-            <label className="block text-xs font-medium text-muted-foreground">
+            <label className="block min-w-0 text-xs font-medium text-muted-foreground">
               Break ends
               <input
                 type="date"
                 value={endDate}
-                min={state.earliestStart}
+                min={startDate && startDate >= state.earliestStart ? startDate : state.earliestStart}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-ink"
+                className="mt-1 block w-full min-w-0 max-w-full appearance-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-ink"
               />
             </label>
           </div>
@@ -204,12 +215,12 @@ export default function PauseAllClasses() {
             not have to do anything. Classes already on a break are left alone.
           </p>
 
-          {error && <p className="text-xs text-rose-600">{error}</p>}
+          {(dateError || error) && <p className="text-xs text-rose-600">{dateError ?? error}</p>}
 
           <div className="flex flex-wrap gap-2 pt-1">
             <button
               onClick={submit}
-              disabled={busy || !startDate || !endDate}
+              disabled={busy || !startDate || !endDate || !!dateError}
               className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
             >
               {busy && <Loader2 className="size-4 animate-spin" />}

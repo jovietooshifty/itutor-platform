@@ -336,3 +336,16 @@
     animation: reveal-fade 200ms ease both;
   }
 }
+
+
+/* Dec 8 mobile review ---------------------------------------------------- */
+html, body { overscroll-behavior-y: none; }
+html[data-kbd="open"] .kbd-hide { display: none !important; }
+.kbd-lift { transform: translateY(calc(var(--kbd-offset, 0px) * -1)); }
+/* iOS zooms the page when a field under 16px is focused, then leaves it
+   panned sideways. Keep fields at 16px on phones. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea { font-size: 16px !important; }
+}

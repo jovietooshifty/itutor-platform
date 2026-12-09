@@ -48,6 +48,7 @@ import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import PaymentsGrid from '@/components/tutor/classes/PaymentsGrid';
 import { DbSubject, LEVEL_OPTIONS, Tab, Subscriber, GroupMember, StreamPost, GroupSession, URL_LINE_RE, GroupDetail, classCapacity, SettingsHead, Toggle, Banner, EmptyState, SideCard, InfoRow, SettCard, SetField, InfoPop, MenuBtn, MomCard, StatCard, ChartCard, formatRelative } from '@/components/tutor/classHub/shared';
+import ScrollRow from '@/components/ui/ScrollRow';
 import { StreamTab, ComposerKind, COMPOSER_THEME, COMPOSER_MAX_MB, ClassPostComposer, StreamCard } from '@/components/tutor/classHub/stream';
 import { NO_CLASS_LINK_MESSAGE, SessionRow, SessionsTab } from '@/components/tutor/classHub/sessions';
 import { SUB_STATUS_CFG, fmtShortDate, RosterTab, PendingRequestRow, PardonButton, SecuredSpotsSummary, SecuredPayoutInfo, RosterRow } from '@/components/tutor/classHub/roster';
@@ -455,7 +456,7 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange }: 
 
       // Fetch stream posts via API
       try {
-        const pRes = await fetch(`/api/groups/${groupId}/stream`);
+        const pRes = await fetch(`/api/groups/${groupId}/stream`, { cache: 'no-store' });
         if (pRes.ok) {
           const pJson = await pRes.json();
           if (superseded()) return;
@@ -678,7 +679,7 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange }: 
           </Link>
         )}
         {embedded ? (
-          <div role="tablist" aria-label="Class sections" className="flex gap-ds-2 overflow-x-auto pb-ds-1">
+          <ScrollRow role="tablist" label="Class sections">
             {tabs.map((t) => (
               <button
                 key={t.key}
@@ -693,7 +694,7 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange }: 
                 {t.label}
               </button>
             ))}
-          </div>
+          </ScrollRow>
         ) : (
         <div className="border-b border-border mt-6 flex items-center gap-6 overflow-x-auto">
           {tabs.map((t) => (

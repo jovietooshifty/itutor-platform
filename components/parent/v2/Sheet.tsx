@@ -48,19 +48,22 @@ export function Sheet({ open, onClose, title, label, children, footer }: SheetPr
 
   return (
     <DsPortal>
-      <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-ds-8">
+      <div
+        className="fixed inset-x-0 z-50 flex items-end justify-center overscroll-contain md:items-center md:p-ds-8"
+        style={{ top: 'var(--vv-t, 0px)', height: 'var(--vv-h, 100dvh)' }}
+      >
         <button
           type="button"
           aria-label="Close"
           onClick={onClose}
-          className="absolute inset-0 cursor-default border-0 bg-ink/40"
+          className="absolute inset-0 cursor-default touch-none border-0 bg-ink/40"
         />
         <div
           role="dialog"
           aria-modal="true"
           aria-label={label ?? (typeof title === 'string' ? title : undefined)}
           className={cn(
-            'relative flex max-h-[88dvh] w-full max-w-[430px] flex-col md:max-w-[480px]',
+            'relative flex max-h-[min(88dvh,calc(var(--vv-h,100dvh)-12px))] w-full max-w-[430px] flex-col md:max-w-[480px]',
             'rounded-t-ds-card md:rounded-ds-card bw-hair border-border bg-surface-card'
           )}
         >
@@ -78,7 +81,7 @@ export function Sheet({ open, onClose, title, label, children, footer }: SheetPr
               <X size={20} weight="bold" aria-hidden />
             </button>
           </div>
-          <div className="flex flex-col gap-ds-3 overflow-y-auto px-ds-card pb-ds-card">{children}</div>
+          <div className="flex flex-col gap-ds-3 overflow-y-auto overscroll-contain px-ds-card pb-ds-card">{children}</div>
           {footer ? (
             // Full-width actions, stacked on a phone and side by side from md.
             // The old lg:items-end shrank every button to its label and left

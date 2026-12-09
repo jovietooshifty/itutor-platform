@@ -289,21 +289,11 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
         <div className="flex min-w-0 flex-col gap-ds-4">
           {/* The class (m10 hero / d03 header card). */}
           <Card className="gap-ds-3">
-            <div className="flex items-start gap-ds-3">
-              <SubjectTile code={subjectCode(label)} color={subjectColor(label)} size={56} className="text-[16px] font-black" />
-              <div className="min-w-0 flex-1">
-                <div className="font-display text-[18px] font-extrabold leading-6">{c.name}</div>
-                <div className="text-[13px] leading-[18px] text-ink-muted">{metaLine}</div>
-                <div className="mt-ds-2">
-                  <Tag tone={tag.tone}>{tag.label}</Tag>
-                </div>
-              </div>
-            </div>
-
             {/* Phone (m10): two lines. Desktop (d03): three facts. */}
             <div className="flex flex-col gap-[2px] bw-t-hair border-line-soft pt-ds-3 lg:hidden">
               <span className="text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">Next session</span>
               <span className={cn('text-[15px] font-extrabold', !nextText && 'text-danger')}>{nextText ?? 'None scheduled'}</span>
+              {c.schedule ? <span className="text-[13px] font-bold text-ink">Meets {c.schedule}</span> : null}
               <span className="text-[13px] text-ink-muted">{enrolmentLine}</span>
             </div>
             <dl className="m-0 hidden grid-cols-3 gap-ds-3 bw-t-hair border-line-soft pt-ds-3 lg:grid">
@@ -312,11 +302,14 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
               <Fact label="Enrolment" value={enrolment} />
             </dl>
 
-            <div className="flex flex-wrap gap-ds-2">
+            <div className="flex flex-wrap justify-center gap-ds-2">
               <Button variant="primary" size="md" onClick={() => setShareOpen(true)}>
                 Add students
               </Button>
-              <Button variant="outline" size="md" onClick={() => hub('settings')}>
+              <Button variant="outline" size="md" onClick={() => {
+                try { window.sessionStorage.setItem('classHub.settingsSection', 'danger'); } catch { /* private mode */ }
+                hub('settings');
+              }}>
                 {data.class.enrolmentClosedUntil || c.state === 'paused' ? 'Manage break' : 'Pause'}
               </Button>
               {registerId && data.roster.length > 0 ? (

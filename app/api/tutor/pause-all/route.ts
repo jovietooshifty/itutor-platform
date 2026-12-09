@@ -126,6 +126,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (!(new Date(body.pauseEnd) > new Date(body.pauseStart))) {
+      return NextResponse.json({ error: 'The break must end after it starts.' }, { status: 400 });
+    }
+
     const admin = getServiceClient();
     const classes = await tutorClasses(admin, user.id);
     if (classes.length === 0) {

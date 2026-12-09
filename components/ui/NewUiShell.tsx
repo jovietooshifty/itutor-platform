@@ -123,7 +123,7 @@ export function NewUiShell({
   }, [title]);
 
   return (
-    <div className="ds-root min-h-screen bg-surface-page md:flex">
+    <div className="ds-root min-h-screen min-h-dvh bg-surface-page md:flex">
       {side ? (
         <SideNav
           items={items}
@@ -161,10 +161,10 @@ export function NewUiShell({
         </main>
 
         {nav || bottomBar ? (
-          <div className="sticky bottom-0 z-10">
+          <div className="kbd-lift sticky bottom-0 z-10">
             {bottomBar}
             {nav ? (
-              <BottomNav items={items} active={active} onSelect={onSelect} className="md:hidden" />
+              <BottomNav items={items} active={active} onSelect={onSelect} className="kbd-hide md:hidden" />
             ) : null}
           </div>
         ) : null}

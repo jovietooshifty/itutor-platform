@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import MobileViewportGuard from '@/components/MobileViewportGuard';
 import './globals.css';
 import { Inter, Space_Grotesk, Archivo } from 'next/font/google';
 import localFont from 'next/font/local';
@@ -92,6 +93,7 @@ export default function RootLayout({
     >
       <body>
         <SuppressHydrationWarnings />
+        <MobileViewportGuard />
         <AuthProvider>
           {children}
           <ImpersonationBanner />

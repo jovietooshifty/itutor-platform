@@ -520,7 +520,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
           )}
         </div>
       )}
-      <div ref={bottomRef} />
+      <div ref={bottomRef} className="scroll-mb-[96px]" />
     </>
   );
 

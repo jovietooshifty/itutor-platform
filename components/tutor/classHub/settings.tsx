@@ -35,6 +35,8 @@ import type { MeetingLinkMode } from '@/lib/types/groups';
 import { formatOffersSeat } from '@/lib/utils/seatCapacity';
 import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/InPersonSection';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
+import ClassCard, { classCardColor } from '@/components/marketplace/ClassCard';
+import ScrollRow from '@/components/ui/ScrollRow';
 import { Button, Tag } from '@/components/ui';
 import { Sheet } from '@/components/parent/v2/Sheet';
 import { ClassCover } from '@/components/parent/v2/ClassCover';
@@ -137,7 +139,15 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   useUnsavedGuard(dirty);
 
-  const [section, setSection] = useState<SettingsSectionId>('basics');
+  // "Pause" on the Manage class card lands on the Danger zone, where the pause
+  // control lives, instead of the first section. Read once, then cleared.
+  const [section, setSection] = useState<SettingsSectionId>(() => {
+    if (typeof window === 'undefined') return 'basics';
+    const want = window.sessionStorage.getItem('classHub.settingsSection');
+    if (!want) return 'basics';
+    window.sessionStorage.removeItem('classHub.settingsSection');
+    return (SETTINGS_SECTIONS.some((x) => x.id === want) ? want : 'basics') as SettingsSectionId;
+  });
   const tryChangeSection = (id: SettingsSectionId) => {
     if (dirty && !window.confirm('You have unsaved changes. Discard them and switch sections?')) return;
     // Back to the saved snapshot, exactly as the Discard button does. The live
@@ -436,7 +446,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
       <div className="grid gap-ds-4 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-ds-5">
         {/* Section nav. Phones: a scrolling pill row. Wide: a column of rows. */}
         <nav aria-label="Settings sections" className="min-w-0">
-          <div className="-mx-ds-1 flex gap-ds-2 overflow-x-auto px-ds-1 pb-ds-1 [scrollbar-width:none] lg:hidden">
+          <ScrollRow className="lg:hidden">
             {visibleSections.map((s) => {
               const Icon = s.icon;
               const active = section === s.id;
@@ -459,7 +469,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                 </button>
               );
             })}
-          </div>
+          </ScrollRow>
 
           <div className="hidden flex-col gap-[2px] lg:flex">
             {visibleSections.map((s) => {
@@ -1001,56 +1011,40 @@ export function ClassBannerUpload({ groupId, currentUrl, onUploaded }: { groupId
 
 /* ─── Marketplace preview card ───────────────────────── */
 export function ClassPreviewCard({ draft, enrolledCount }: { draft: any; enrolledCount: number }) {
-  const capacity = draft.capacity ?? 20;
-  const pct = capacity > 0 ? Math.round((enrolledCount / capacity) * 100) : 0;
-  const spotsLeft = capacity - enrolledCount;
-  const isLow = spotsLeft > 0 && spotsLeft <= 3;
-  const isFull = spotsLeft <= 0;
-
+  // The SAME card families get in Explore (components/marketplace/ClassCard),
+  // fed the draft. The hand-drawn copy that lived here showed a 0.0 rating and
+  // a subject line the marketplace never shows.
+  const { profile } = useProfile();
+  const capacity: number | null = draft.capacity ?? null;
+  const firstLine = typeof draft.scheduleDisplay === 'string' ? draft.scheduleDisplay.split(/\r?\n/)[0] : '';
+  const monthly = draft.billingModel === 'per-month' ? Number(draft.pricePerSession) || 0 : 0;
   return (
-    <div className="w-full max-w-xs overflow-hidden rounded-ds-card bw-hair border-border bg-surface-card">
-      {/* Banner: the tutor's upload, else the subject colour block used across the app. */}
-      <ClassCover image={draft.coverImage || null} subject={draft.subject || draft.title} className="h-24" />
-      {/* Body */}
-      <div className="flex flex-col gap-ds-3 p-ds-card">
-        <div className="flex items-start justify-between gap-ds-2">
-          <h3 className="m-0 min-w-0 font-display text-[16px] font-extrabold leading-tight text-ink [overflow-wrap:anywhere]">{draft.title || 'Untitled class'}</h3>
-          <Tag tone="warning" className="shrink-0 gap-[3px]">
-            <Star className="size-3 fill-current" /> 0.0
-          </Tag>
-        </div>
-        <div className="text-[13px] text-ink-muted">
-          {draft.subject || 'Subject'}{draft.level ? ` · ${formatLevel(draft.level)}` : ''}
-        </div>
-        {draft.description && <p className="m-0 line-clamp-2 text-[13px] leading-[18px] text-ink-muted">{draft.description}</p>}
-        <div className="flex flex-wrap gap-[6px]">
-          {draft.requireJoinRequests && <Tag tone="outline">Approval required</Tag>}
-          {draft.feedbackMode !== 'off' && (
-            <Tag tone="brand" className="gap-[3px]">
-              <Sparkles className="size-2.5" /> {draft.feedbackMode === 'paid_addon' ? 'Parent feedback' : 'Free parent feedback'}
-            </Tag>
-          )}
-          {isLow && <Tag tone="warning">Only {spotsLeft} spot{spotsLeft !== 1 ? 's' : ''} left</Tag>}
-          {isFull && <Tag tone="dark">Class full</Tag>}
-        </div>
-        {draft.scheduleDisplay && (
-          <div className="whitespace-pre-line text-[13px] text-ink-muted">{draft.scheduleDisplay}</div>
-        )}
-        <div className="flex flex-col gap-ds-1">
-          <div className="text-[13px] tabular-nums text-ink-muted">{enrolledCount}/{capacity} enrolled</div>
-          <div className="h-2 overflow-hidden rounded-ds-full bg-surface-sunken">
-            <div className={cn('h-full rounded-ds-full transition-all', pct > 80 ? 'bg-accent-orange' : 'bg-brand')} style={{ width: `${Math.min(100, pct)}%` }} />
-          </div>
-        </div>
-        <div className="flex items-center justify-between bw-t-hair border-line-soft pt-ds-2">
-          <div>
-            {draft.billingModel === 'per-month'
-              ? <><span className="font-display text-[16px] font-extrabold tabular-nums text-ink">{draft.pricePerSession ? `TT$${draft.pricePerSession}` : 'Free'}</span><span className="text-[13px] text-ink-muted">/mo</span></>
-              : <span className="font-display text-[16px] font-extrabold text-brand-edge">Free</span>}
-          </div>
-          <span className="text-[13px] font-extrabold text-brand-edge">View →</span>
-        </div>
-      </div>
+    <div className="pointer-events-none w-full max-w-xs select-none" aria-hidden>
+      <ClassCard
+        href="#"
+        l={{
+          id: 'preview',
+          title: draft.title || 'Untitled class',
+          tutor: profile?.display_name || profile?.full_name || 'You',
+          tutorAvatar: profile?.avatar_url ?? null,
+          subject: draft.subject || 'General',
+          level: draft.level ? formatLevel(draft.level) : '',
+          day: firstLine,
+          time: '',
+          hasCompactSchedule: false,
+          scheduleEntries: [],
+          monthlyPrice: monthly,
+          seats: { taken: enrolledCount, total: capacity },
+          sessionLength: null,
+          tutorRating: null,
+          tutorReviews: 0,
+          color: classCardColor(draft.subject || draft.title || ''),
+          description: draft.description || null,
+          coverImage: draft.coverImage || null,
+          requireJoinRequests: !!draft.requireJoinRequests,
+          classFormat: draft.classFormat,
+        }}
+      />
     </div>
   );
 }

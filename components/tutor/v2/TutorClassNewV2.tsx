@@ -77,11 +77,15 @@ function examFor(level: string): string | null {
   return null;
 }
 
-function suggestedName(level: string, subject: string): string {
+function suggestedName(level: string, subject: string, lastName = ''): string {
   if (!subject) return '';
   const exam = examFor(level);
   const form = level.startsWith('FORM_') ? shortLevelLabel(level) : '';
-  return [exam && !subject.startsWith(exam) ? exam : null, subject, form || null].filter(Boolean).join(' ');
+  // A subject label can carry its own exam ("CAPE Chemistry"); never stack a
+  // second one in front of it ("CSEC CAPE Chemistry").
+  const hasExam = /^(CSEC|CAPE|SEA)\b/.test(subject);
+  const base = [exam && !hasExam ? exam : null, subject, form || null].filter(Boolean).join(' ');
+  return lastName ? `${base} with ${lastName}` : base;
 }
 
 /** "CSEC Additional Mathematics" → "Additional Mathematics": the exam is shown on its own. */
@@ -135,8 +139,11 @@ export default function TutorClassNewV2() {
 
   // The name follows level + subject until the tutor types their own.
   useEffect(() => {
-    if (!titleTouched) setTitle(suggestedName(level, subject));
-  }, [level, subject, titleTouched]);
+    if (!titleTouched) {
+      const last = (profile?.full_name || profile?.display_name || '').trim().split(/\s+/).slice(1).pop() ?? '';
+      setTitle(suggestedName(level, subject, last));
+    }
+  }, [level, subject, titleTouched, profile?.full_name, profile?.display_name]);
 
   const today = trinidadToday();
   const maxEndDate = maxClassEndDate(today);
@@ -347,7 +354,7 @@ export default function TutorClassNewV2() {
           </Card>
 
           <Card className="gap-ds-4">
-            <div className={cn('grid gap-ds-3', isGroup && 'sm:grid-cols-2')}>
+            <div className={cn('grid min-w-0 gap-ds-3', isGroup && 'sm:grid-cols-2')}>
               <Field label="Price per month">
                 <div className="relative">
                   <span className="pointer-events-none absolute left-ds-3 top-1/2 -translate-y-1/2 text-[16px] font-bold text-ink-muted">TT$</span>
@@ -356,7 +363,13 @@ export default function TutorClassNewV2() {
                     inputMode="numeric"
                     min={0}
                     value={price}
-                    onChange={(e) => setPrice(Math.max(0, Number(e.target.value)))}
+                    onChange={(e) => {
+                      // Strip leading zeros ("0160" -> "160") in the field itself;
+                      // the numeric state alone leaves the typed text untouched.
+                      const v = e.target.value.replace(/^0+(?=\d)/, '');
+                      if (v !== e.target.value) e.target.value = v;
+                      setPrice(Math.max(0, Number(v)));
+                    }}
                     className={cn(inputCls, 'pl-[52px] tabular-nums')}
                   />
                 </div>
@@ -379,7 +392,7 @@ export default function TutorClassNewV2() {
                   setEndDate(e.target.value);
                   setEndDateTouched(e.target.value !== '');
                 }}
-                className={inputCls}
+                className={cn(inputCls, 'block min-w-0 max-w-full appearance-none')}
               />
               {suggestion ? (
                 <Hint>

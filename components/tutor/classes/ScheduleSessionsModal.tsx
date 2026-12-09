@@ -261,17 +261,17 @@ const OLD_SKIN = {
 } as const;
 const NEW_SKIN: Record<keyof typeof OLD_SKIN, string> = {
   overlay: "fixed inset-0 z-50 grid place-items-end sm:place-items-center bg-ink/50 sm:p-4",
-  panel: "w-full max-w-lg rounded-t-[16px] sm:rounded-ds-card bg-surface-page bw-hair border-ink max-h-[92vh] flex flex-col font-body",
+  panel: "w-full min-w-0 max-w-lg overflow-hidden rounded-t-[16px] sm:rounded-ds-card bg-surface-page bw-hair border-ink max-h-[92vh] max-h-[92dvh] flex flex-col font-body",
   head: "px-ds-4 py-ds-3 bw-b-hair border-line-soft flex items-center justify-between gap-3 shrink-0",
   title: "font-display text-[20px] font-extrabold leading-tight text-ink",
   titleStep: "font-body text-[14px] font-bold text-ink-muted",
   sub: "text-[14px] text-ink-muted mt-0.5",
   close: "size-11 shrink-0 grid place-items-center rounded-full text-ink hover:bg-surface-sunken disabled:opacity-50",
-  scroll: "p-ds-4 space-y-5 overflow-y-auto",
+  scroll: "p-ds-4 space-y-5 overflow-y-auto overflow-x-hidden min-w-0",
   labelIcon: "text-[15px] font-extrabold text-ink inline-flex items-center gap-1.5",
   label: "text-[15px] font-extrabold text-ink",
-  input: "mt-1.5 w-full min-w-0 h-[48px] px-3 rounded-ds-btn bw-hair border-border-strong bg-surface-card text-[16px] text-ink focus:outline-none focus:border-brand-edge focus:shadow-[0_0_0_1px_#0f6e3f]",
-  select: "w-full h-[48px] pl-9 pr-3 rounded-ds-btn bw-hair border-border-strong bg-surface-card text-[16px] text-ink focus:outline-none focus:border-brand-edge focus:shadow-[0_0_0_1px_#0f6e3f] appearance-none",
+  input: "mt-1.5 block w-full min-w-0 max-w-full appearance-none h-[48px] px-3 rounded-ds-btn bw-hair border-border-strong bg-surface-card text-[16px] text-ink focus:outline-none focus:border-brand-edge focus:shadow-[0_0_0_1px_#0f6e3f]",
+  select: "block w-full min-w-0 h-[48px] pl-9 pr-3 rounded-ds-btn bw-hair border-border-strong bg-surface-card text-[16px] text-ink focus:outline-none focus:border-brand-edge focus:shadow-[0_0_0_1px_#0f6e3f] appearance-none",
   hint: "mt-1 text-[13px] text-ink-muted",
   chip: "min-h-[40px] px-3 rounded-ds-btn bw-bold text-[14px] font-extrabold",
   chipWide: "min-h-[44px] px-3 rounded-ds-btn bw-bold text-[14px] font-extrabold capitalize",
@@ -611,8 +611,8 @@ export default function ScheduleSessionsModal({
           {step === 1 ? (
             <div className={K.scroll}>
               {/* Date + time */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
+                <div className="min-w-0">
                   <label className={K.label}>
                     {isRecurring ? 'First session' : 'Date'}
                   </label>
@@ -625,7 +625,7 @@ export default function ScheduleSessionsModal({
                     className={K.input}
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className={K.label}>Start time</label>
                   <div className="mt-1 relative">
                     <Clock className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />

@@ -631,7 +631,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
         />
         </>
       )}
-      <div ref={bottomRef} />
+      <div ref={bottomRef} className="scroll-mb-[96px]" />
     </>
   );
 

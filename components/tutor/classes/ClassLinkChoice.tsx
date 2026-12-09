@@ -610,8 +610,8 @@ export function ClassLinkPanel({
   const generatedSummary: React.ReactNode =
     mode !== 'generated' ? null : generatedLive ? (
       <>
-        Every Join button opens <span className="font-medium text-ink break-all">{displayLink(generatedLive)}</span>
-        {expiresAt ? <> · expires {formatLinkDate(expiresAt)}. After that, generate a new one.</> : '.'}
+        Here is your {provider} link for this month:{' '}
+        <span className="font-medium text-ink break-all">{displayLink(generatedLive)}</span>
       </>
     ) : generatedExpired ? (
       <span className="text-amber-800 font-semibold">
@@ -756,7 +756,7 @@ export function ClassLinkPanel({
             {mode === 'custom'
               ? <LinkIcon className="size-3.5 shrink-0 text-brand-deep" />
               : <Video className="size-3.5 shrink-0 text-brand-deep" />}
-            <span className="min-w-0 flex-1">
+            <span className="min-w-[min(100%,14rem)] flex-1">
               {mode === 'custom' ? (
                 <>Students join with your own link · <span className="font-medium text-ink break-all">{displayLink(url)}</span></>
               ) : (

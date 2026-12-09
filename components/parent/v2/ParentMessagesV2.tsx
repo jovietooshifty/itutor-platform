@@ -428,7 +428,7 @@ export default function ParentMessagesV2() {
             />
           </>
         )}
-        <div ref={bottomRef} />
+        <div ref={bottomRef} className="scroll-mb-[96px]" />
       </div>
 
       {wide ? (
