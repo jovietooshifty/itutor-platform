@@ -228,3 +228,40 @@ export function describeTouch(
   if (touch.ref) return { text: `ref: ${touch.ref}`, tracked: false };
   return null;
 }
+
+// ---------------------------------------------------------------------------
+// The four groups the admin screens use (Dec 2026 redesign)
+// ---------------------------------------------------------------------------
+
+/** What the admin sees: five stored types collapse into four plain groups. */
+export type UiLinkKind = 'channel' | 'campaign' | 'person' | 'school';
+
+export const UI_LINK_KINDS: Array<{ id: UiLinkKind; name: string; plural: string; help: string }> = [
+  { id: 'channel', name: 'Our channel', plural: 'Our channels', help: 'Our own Instagram, TikTok or Facebook' },
+  { id: 'campaign', name: 'Campaign', plural: 'Campaigns', help: 'An ad, flyer or other campaign' },
+  { id: 'person', name: 'Person', plural: 'People', help: 'A content creator or an individual' },
+  { id: 'school', name: 'School', plural: 'Schools', help: 'Joins count toward the lead’s payout' },
+];
+
+export function uiLinkKind(kind: LinkKind): UiLinkKind {
+  switch (kind) {
+    case 'social':
+      return 'channel';
+    case 'campaign':
+      return 'campaign';
+    case 'school_lead':
+      return 'school';
+    default:
+      return 'person'; // creator, individual, and retired ugc
+  }
+}
+
+export function uiKindName(kind: LinkKind): string {
+  return UI_LINK_KINDS.find((k) => k.id === uiLinkKind(kind))?.name ?? 'Link';
+}
+
+/** The platform a row is grouped under. General kinds have none. */
+export function platformGroupName(row: Pick<LinkReportRow, 'kind' | 'platform'>): string {
+  if (GENERAL_LINK_KINDS.includes(row.kind)) return 'General';
+  return row.platform === OTHER_PLATFORM ? 'Other / offline' : platformName(row.platform);
+}
