@@ -22,6 +22,8 @@ import {
   LINK_PLATFORMS,
   OTHER_PLATFORM,
   OWNED_LINK_KINDS,
+  GENERAL_LINK_KINDS,
+  CAMPAIGN_LINK_KINDS,
   linkKindName,
   paidConversion,
   platformName,
@@ -99,11 +101,14 @@ function CreateLinkForm({ onCreated, origin }: { onCreated: () => void; origin: 
   };
 
   const needsOwner = OWNED_LINK_KINDS.includes(kind);
-  // School leads are not tied to a platform: they are always "General".
+  // Each type only asks for what applies to it: school leads and individuals
+  // are "General" (no platform), and only campaign / creator links take a campaign.
+  const isGeneral = GENERAL_LINK_KINDS.includes(kind);
+  const takesCampaign = CAMPAIGN_LINK_KINDS.includes(kind);
   const platforms =
     kind === 'social'
       ? LINK_PLATFORMS.map((p) => p.id as string)
-      : kind === 'school_lead'
+      : isGeneral
         ? [OTHER_PLATFORM]
         : [OTHER_PLATFORM, ...LINK_PLATFORMS.map((p) => p.id as string)];
 
@@ -131,7 +136,7 @@ function CreateLinkForm({ onCreated, origin }: { onCreated: () => void; origin: 
         platform,
         label: label.trim(),
         owner_name: owner.trim() || null,
-        campaign: kind === 'school_lead' ? null : campaign.trim() || null,
+        campaign: takesCampaign ? campaign.trim() || null : null,
         code,
         landing_path: destination || null,
       }),
@@ -177,7 +182,7 @@ function CreateLinkForm({ onCreated, origin }: { onCreated: () => void; origin: 
         </label>
         <label className={lbl}>
           Platform
-          {kind === 'school_lead' ? (
+          {isGeneral ? (
             <div className={`${input} bg-gray-50 text-gray-600`}>General</div>
           ) : (
             <select className={input} value={platform} onChange={(e) => setPlatform(e.target.value)}>
@@ -187,7 +192,7 @@ function CreateLinkForm({ onCreated, origin }: { onCreated: () => void; origin: 
             </select>
           )}
         </label>
-        {kind !== 'school_lead' ? (
+        {takesCampaign ? (
           <label className={lbl}>
             Campaign (optional)
             <input className={input} value={campaign} onChange={(e) => setCampaign(e.target.value)} maxLength={120} placeholder="e.g. Back to school 2027" />

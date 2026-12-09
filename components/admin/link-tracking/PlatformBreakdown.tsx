@@ -16,7 +16,7 @@
 import { useMemo, useState } from 'react';
 import { Segmented } from '@/components/admin/demand/DemandUi';
 import PlatformIcon from '@/components/admin/link-tracking/PlatformIcon';
-import { LINK_PLATFORMS, OTHER_PLATFORM, platformName, type LinkReportRow } from '@/lib/analytics/campaignLinks';
+import { GENERAL_LINK_KINDS, LINK_PLATFORMS, OTHER_PLATFORM, platformName, type LinkReportRow } from '@/lib/analytics/campaignLinks';
 
 type Scope = 'own' | 'all';
 
@@ -40,8 +40,8 @@ const rate = (num: number, den: number) => {
 
 function totalsFor(rows: LinkReportRow[], scope: Scope): PlatformTotal[] {
   const ids: string[] = [...LINK_PLATFORMS.map((p) => p.id as string)];
-  // School leads are "General", not a platform, so they never appear here.
-  const scoped = rows.filter((r) => r.kind !== 'school_lead' && (scope === 'all' || r.kind === 'social'));
+  // School leads and individuals are "General", not a platform, so they never appear here.
+  const scoped = rows.filter((r) => !GENERAL_LINK_KINDS.includes(r.kind) && (scope === 'all' || r.kind === 'social'));
   if (scoped.some((r) => r.platform === OTHER_PLATFORM)) ids.push(OTHER_PLATFORM);
   return ids.map((platform) => {
     const mine = scoped.filter((r) => r.platform === platform);
@@ -102,7 +102,7 @@ export default function PlatformBreakdown({
           <p className="text-xs text-gray-500">
             {scope === 'own'
               ? 'Our own Instagram, TikTok and Facebook links, side by side.'
-              : 'Every link posted on each platform: our accounts plus creators and campaigns. School leads are general, not by platform.'}{' '}
+              : 'Every link posted on each platform: our accounts plus creators and campaigns. School leads and individuals are general, not by platform.'}{' '}
             Click a platform to show only its links below.
           </p>
         </div>

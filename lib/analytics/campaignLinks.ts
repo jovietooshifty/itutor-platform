@@ -115,6 +115,16 @@ export const LINK_KINDS = [
 /** Kinds that belong to a named person or school, so the owner is required. */
 export const OWNED_LINK_KINDS: readonly LinkKind[] = ['creator', 'ugc', 'school_lead', 'individual'];
 
+/**
+ * Kinds that are not tied to a platform: a school lead or individual shares
+ * one link however they like, so the platform is always "General" (stored as
+ * OTHER_PLATFORM) and they are left out of the by-platform comparison.
+ */
+export const GENERAL_LINK_KINDS: readonly LinkKind[] = ['school_lead', 'individual'];
+
+/** Kinds that can be tagged with a campaign. Social, school-lead and individual links cannot. */
+export const CAMPAIGN_LINK_KINDS: readonly LinkKind[] = ['campaign', 'creator', 'ugc'];
+
 export type LinkKind = (typeof LINK_KINDS)[number]['id'];
 
 export function isLinkKind(value: unknown): value is LinkKind {
