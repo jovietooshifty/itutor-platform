@@ -879,7 +879,7 @@ export default function ScheduleSessionsModal({
           <div className={K.panel2}>
             <div className="flex items-start gap-3">
               <div className={K.warnIcon}>
-                <AlertTriangle className="size-5 text-amber-600" />
+                <AlertTriangle className="size-5 text-ink" />
               </div>
               <div>
                 <div className={K.title2}>Time conflict detected</div>
@@ -896,7 +896,7 @@ export default function ScheduleSessionsModal({
                 </li>
               ))}
               {conflicts.length > CONFLICTS_SHOWN && (
-                <li className="text-amber-800">and {conflicts.length - CONFLICTS_SHOWN} more</li>
+                <li className="text-ink-muted">and {conflicts.length - CONFLICTS_SHOWN} more</li>
               )}
             </ul>
             <div className="flex justify-end gap-2 pt-1">

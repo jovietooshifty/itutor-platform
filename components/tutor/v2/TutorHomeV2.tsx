@@ -316,7 +316,7 @@ function ClassLine({ c }: { c: ClassRowData }) {
           </span>
         ) : draft ? (
           <Tag tone="outline">Draft</Tag>
-        ) : null}
+        ) : (<Tag tone="outline">Free</Tag>)}
       </Card>
     </Link>
   );

@@ -246,7 +246,7 @@ function ClassTile({ c }: { c: ClassItem }) {
   const isOneOnOne = c.seats === 1;
   const [shareOpen, setShareOpen] = useState(false);
   const shareUrl = `${shareBase()}/student/explore/${c.id}`;
-  const shareMessage = `Hi! I'm teaching ${c.name} on iTutor.${c.schedule ? ` We meet ${c.schedule.replace(' · ', ' at ')}.` : ''} You can see the details and join here: ${shareUrl}`;
+  const shareMessage = `Hi! I'm teaching ${c.name} on iTutor.${c.schedule ? ` We meet ${c.schedule.split(/\r?\n/).map((l) => l.replace(' · ', ' at ')).join('; ')}.` : ''} You can see the details and join here: ${shareUrl}`;
 
   return (
     <article className="flex flex-col overflow-hidden rounded-ds-card bw-hair border-border bg-surface-card">

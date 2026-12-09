@@ -174,7 +174,7 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
   const share = useMemo(() => {
     if (!data) return null;
     const url = `${shareBase()}/student/explore/${classId}`;
-    const when = data.class.schedule ? ` We meet ${data.class.schedule.replace(' · ', ' at ')}.` : '';
+    const when = data.class.schedule ? ` We meet ${data.class.schedule.split(/\r?\n/).map((l) => l.replace(' · ', ' at ')).join('; ')}.` : '';
     const message = `Hi! I'm teaching ${data.class.name} on iTutor.${when} You can see the details and join here: ${url}`;
     return { url, message };
   }, [data, classId]);

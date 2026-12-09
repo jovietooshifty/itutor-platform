@@ -132,15 +132,15 @@ export default function PauseAllClasses() {
     <div className="space-y-3">
       {/* Persistent, not a toast. */}
       {state.anyPaused && (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+        <div className="flex items-start gap-2.5 rounded-2xl border border-border bg-accent-yellow/20 px-4 py-3">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-ink" />
           <div className="min-w-0 text-sm">
-            <div className="font-semibold text-amber-900">
+            <div className="font-semibold text-ink">
               {state.pausedCount === 1
                 ? '1 class is on a break'
                 : `${state.pausedCount} classes are on a break`}
             </div>
-            <ul className="mt-1 space-y-0.5 text-xs text-amber-800">
+            <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
               {pausedRows.map((r) => (
                 <li key={r.id}>
                   <strong>{r.name}</strong> — {r.active ? 'on break' : 'break scheduled'} until{' '}
@@ -148,7 +148,7 @@ export default function PauseAllClasses() {
                 </li>
               ))}
             </ul>
-            <p className="mt-1.5 text-xs text-amber-800">
+            <p className="mt-1.5 text-xs text-ink-muted">
               Billing restarts on its own when each break ends. Change a break from that
               class&rsquo;s settings, under Danger zone.
             </p>
