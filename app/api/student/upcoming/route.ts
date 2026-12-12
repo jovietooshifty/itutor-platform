@@ -69,6 +69,8 @@ export async function GET() {
       name: string;
       subject: string | null;
       coverImage: string | null;
+      level: string | null;
+      capacity: number | null;
       tutorName: string | null;
       tutorAvatarUrl: string | null;
       next: { start: string; end: string | null } | null;
@@ -78,7 +80,7 @@ export async function GET() {
       const [{ data: groups }, { data: gs }] = await Promise.all([
         admin
           .from('groups')
-          .select('id, name, subject, cover_image, tutor_id')
+          .select('id, name, subject, cover_image, tutor_id, form_level, max_students')
           .in('id', groupIds)
           .is('archived_at', null),
         admin.from('group_sessions').select('id, group_id').in('group_id', groupIds),
@@ -89,6 +91,8 @@ export async function GET() {
         subject: string | null;
         cover_image: string | null;
         tutor_id: string | null;
+        form_level: string | null;
+        max_students: number | null;
       }>;
       const tutorIds = Array.from(new Set(groupRows.map((g) => g.tutor_id).filter(Boolean))) as string[];
       const { data: tutors } = tutorIds.length
@@ -149,6 +153,8 @@ export async function GET() {
           name: g.name || g.subject || 'Group class',
           subject: g.subject,
           coverImage: g.cover_image,
+          level: g.form_level ?? null,
+          capacity: g.max_students ?? null,
           tutorName: t?.display_name || t?.full_name || null,
           tutorAvatarUrl: t?.avatar_url || null,
           next: nextByGroup.get(g.id) ?? null,

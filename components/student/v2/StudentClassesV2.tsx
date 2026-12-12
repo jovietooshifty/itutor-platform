@@ -43,6 +43,7 @@ import { useProfile } from '@/lib/hooks/useProfile';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
 import { ClassCover } from '@/components/parent/v2/ClassCover';
 import { initials } from '@/lib/utils/initials';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 
 const TZ = 'America/Port_of_Spain';
 const AST_OFFSET_MS = 4 * 3_600_000;
@@ -54,6 +55,8 @@ type ClassCardData = {
   subject: string | null;
   tutorName: string | null;
   coverImage?: string | null;
+  level?: string | null;
+  capacity?: number | null;
   next: { start: string; end: string | null } | null;
 };
 type UpcomingRow = {
@@ -130,6 +133,7 @@ function ClassCard({ c }: { c: ClassCardData }) {
       <span className="flex items-center gap-ds-card p-[15px]">
       <span className="flex min-w-0 flex-1 flex-col gap-ds-1h">
         <span className="text-[17px] font-extrabold leading-[20px] text-ink">{c.name}</span>
+        <span className="text-[13px] font-bold text-ink-muted">{classTypeLine({ level: c.level, capacity: c.capacity })}</span>
         <span className="flex flex-wrap gap-ds-1h">
           {c.next ? (
             <>

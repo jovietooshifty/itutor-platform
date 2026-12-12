@@ -42,6 +42,7 @@ import { liveClassLink } from '@/lib/utils/meetingLink';
 import { markClassJoin } from '@/lib/attendance/markClassJoin';
 import ClassPausePanel from '@/components/tutor/ClassPausePanel';
 import { GoogleLogo, WhatsappLogo } from '@phosphor-icons/react';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 
 type RosterRow = {
   id: string;

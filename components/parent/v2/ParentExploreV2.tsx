@@ -36,6 +36,7 @@ import { scheduleCardParts, type ScheduleEntry } from '@/lib/utils/scheduleForma
 import { fmtTTD } from '@/lib/utils/formatCurrency';
 import { initials } from '@/lib/utils/initials';
 import { PAUSED_LISTING_LINE } from '@/lib/classes/classBreak';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
 import '@/components/ui/ds-tokens.css';
 
 export type ExploreTab = 'lessons' | 'tutors';
@@ -62,7 +63,7 @@ export interface ExploreLesson {
   classRating?: number | null;
   classReviews?: number;
   /** Students in the class; the card shows it as a band, never the number. */
-  seats?: { taken: number };
+  seats?: { taken: number; total?: number | null };
   /** Weekly pattern: drives the day pill and the time on the card. */
   scheduleEntries?: ScheduleEntry[];
   /** True when `day` is the compact line built from scheduleEntries. */
