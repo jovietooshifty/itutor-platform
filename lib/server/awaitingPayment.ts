@@ -36,7 +36,7 @@ export async function listAwaitingPayment(
   const groupIds = [...new Set(rows.map((r) => r.group_id))];
   const { data: groups } = await admin
     .from('groups')
-    .select('id, name, pricing_model, price_monthly')
+    .select('id, name, pricing_model, price_monthly, price_per_course')
     .in('id', groupIds)
     .is('archived_at', null);
   const paid = new Map(

@@ -39,6 +39,8 @@ export type CheckoutSummary = {
   creditsApplied?: number;
   /** A credit month: one month, never renews. */
   oneMonth?: boolean;
+  /** A crash course: one payment for the whole course, never renews. endDate is when it ends. */
+  oneTime?: boolean;
   processingFee: number;
   total: number;
   currency: string;
@@ -147,17 +149,21 @@ export function CheckoutV2Body({
       ? 'whole class'
       : 'first month'
     : s.isSubscription
-      ? s.oneMonth
-        ? 'one month'
-        : 'class'
+      ? s.oneTime
+        ? 'whole course'
+        : s.oneMonth
+          ? 'one month'
+          : 'class'
       : `${s.durationMinutes}-min lesson`;
 
   const billing = s.isSecureSpot
     ? `One-time · ${s.shortClass ? 'whole class' : 'first month'}`
     : s.isSubscription
-      ? s.oneMonth
-        ? `One month · ${money(s.total)}`
-        : `Monthly · ${money(s.total)}`
+      ? s.oneTime
+        ? `${money(s.amount)} total · Pay once`
+        : s.oneMonth
+          ? `One month · ${money(s.total)}`
+          : `Monthly · ${money(s.total)}`
       : `One lesson · ${s.durationMinutes} min`;
 
   // The subscription renews on the monthly anniversary of paying (Stripe's
@@ -165,6 +171,7 @@ export function CheckoutV2Body({
   const nextPayment = (() => {
     if (s.isSecureSpot) return s.shortClass ? 'None · this covers the whole class' : 'None until you choose to continue';
     if (!s.isSubscription) return null;
+    if (s.oneTime) return s.endDate ? `None, ever · course ends ${dateOnly(s.endDate)}` : 'None, ever';
     if (s.oneMonth) return 'None · one month only';
     if (classEndsSoon && s.endDate) return `None · class ends ${dateOnly(s.endDate)}`;
     const d = new Date();
@@ -176,9 +183,11 @@ export function CheckoutV2Body({
   const cancel = s.isSecureSpot
     ? 'Refunded if the tutor cancels first'
     : s.isSubscription
-      ? s.oneMonth
-        ? 'Nothing to cancel'
-        : 'Any time, from Billing'
+      ? s.oneTime
+        ? 'Refunded in full if the tutor cancels the course or removes you before it ends'
+        : s.oneMonth
+          ? 'Nothing to cancel'
+          : 'Any time, from Billing'
       : cancelBy
         ? cancelBy.getTime() > Date.now()
           ? `Free until ${day(cancelBy)} · ${time(cancelBy)}`
@@ -187,6 +196,8 @@ export function CheckoutV2Body({
 
   const terms = s.isSecureSpot
     ? `A one-time payment, not a subscription. iTutor holds it until the ${s.shortClass ? 'class' : 'first month'} has been taught, and refunds it automatically if the tutor cancels before it starts.`
+    : s.isSubscription && s.oneTime
+      ? `A one-time payment, not a subscription. ${money(s.total)} is charged once for the whole course${s.endDate ? `, which runs until ${dateOnly(s.endDate)}` : ''}. There is no recurring charge, ever.`
     : s.isSubscription
       ? s.oneMonth || classEndsSoon
         ? `${money(s.total)} is charged once. Nothing is charged after that.`

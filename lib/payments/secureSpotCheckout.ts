@@ -85,7 +85,7 @@ export async function createSecureSpotCheckout(params: {
 
   const { data: group, error: groupError } = await admin
     .from('groups')
-    .select('id, name, tutor_id, price_monthly, max_students, secure_spot_enabled, end_date, archived_at')
+    .select('id, name, tutor_id, pricing_model, price_monthly, max_students, secure_spot_enabled, end_date, archived_at')
     .eq('id', groupId)
     .maybeSingle();
 
@@ -103,6 +103,15 @@ export async function createSecureSpotCheckout(params: {
   {
     const paused = await classBreakRefusal(admin, groupId);
     if (paused) return { ok: false, status: paused.status, body: paused.body };
+  }
+  // A crash course is paid once on joining (courseFeeCheckout); secure spot
+  // would charge its non-existent monthly price — i.e. nothing.
+  if ((group as any).pricing_model === 'ONE_TIME') {
+    return {
+      ok: false,
+      status: 400,
+      body: { error: 'This is a crash course: join it directly.', reason: 'crash_course' },
+    };
   }
   if (!(group as any).secure_spot_enabled) {
     return {

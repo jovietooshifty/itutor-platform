@@ -40,6 +40,18 @@ export async function POST(_req: NextRequest, { params }: Params) {
       return NextResponse.json({ error: 'Enrollment is not active' }, { status: 400 });
     }
 
+    // A crash course (migration 285) has no recurring charge to cancel: it was
+    // paid once and ends with the course.
+    if ((enrollment as any).billing_provider === 'one_time') {
+      return NextResponse.json(
+        {
+          error: 'This course was a one-time payment, so there is nothing to cancel. You keep access until the course ends.',
+          billing_provider: 'one_time',
+        },
+        { status: 409 }
+      );
+    }
+
     if (enrollment.cancel_at_period_end) {
       return NextResponse.json({ error: 'Cancellation is already scheduled' }, { status: 409 });
     }

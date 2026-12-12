@@ -32,6 +32,7 @@ import { useProfile } from '@/lib/hooks/useProfile';
 import { useUnreadMessages } from '@/lib/messaging/useUnreadMessages';
 import { supabase } from '@/lib/supabase/client';
 import { NotificationsPopover, prefersNotificationsPopover } from '@/components/ui/NotificationsPopover';
+import { CreditsGiftButton } from '@/components/ui/CreditsGiftButton';
 
 // Loaded on first open only.
 const ParentNotificationsV2 = dynamic(() => import('./ParentNotificationsV2'), { ssr: false });
@@ -164,6 +165,7 @@ export default function ParentV2Shell({
       // 2026-11-30), with a dot while any message is unread.
       chatUnread={unreadMessages > 0}
       headerActions={['chat', 'bell']}
+      headerExtra={<CreditsGiftButton href="/parent/rewards" enabled={Boolean(profile?.id)} />}
       onHeaderAction={(action) => {
         if (action === 'chat') {
           router.push('/parent/messages');

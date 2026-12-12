@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
 import { refundSecuredSpotsForClass } from '@/lib/services/secureSpotService';
+import { refundCourseFeesForClass } from '@/lib/payments/courseFeeRefund';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,6 +66,9 @@ export async function DELETE(req: NextRequest, { params }: Params) {
       // happening. Refund before returning success, so the tutor is never told
       // the class is gone while the money is still held.
       await refundSecuredSpotsForClass(admin as any, classId, 'class_deleted');
+      // And a crash course cancelled before it ends: full refunds
+      // (lib/payments/courseFeeRefund.ts). A no-op for any other class.
+      await refundCourseFeesForClass(admin as any, classId);
 
       await auditAdminOverride(actor, 'class.archive', { force });
 
@@ -94,6 +98,9 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     const status = result.status ?? 'ok';
 
     if (status === 'ok') {
+      // The RPC archives; a crash course's paid places are refunded here, as
+      // on the force path. A no-op for any other class.
+      await refundCourseFeesForClass(getServiceClient() as any, classId);
       return NextResponse.json({ ok: true });
     }
     if (status === 'class_not_found') {

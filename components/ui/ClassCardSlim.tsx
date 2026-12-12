@@ -23,6 +23,8 @@ export interface ClassCardSlimProps {
   title: ReactNode;
   /** Monthly price in TT$; 0 / null = Free. */
   price?: number | null;
+  /** Crash course: `price` is the one-time course fee, shown "total · Pay once". */
+  course?: boolean;
   /** Next session start (ISO). Wins over `schedule`. */
   nextStart?: string | null;
   /** Fallback when only a pattern is known ("Wed · 4:00 PM"); first line only. */
@@ -46,7 +48,7 @@ function parts(iso: string): { day: string; time: string; today: boolean } {
   };
 }
 
-export function ClassCardSlim({ href, title, price, nextStart, schedule, noUpcoming, statusText, className }: ClassCardSlimProps) {
+export function ClassCardSlim({ href, title, price, course, nextStart, schedule, noUpcoming, statusText, className }: ClassCardSlimProps) {
   const free = !price || price <= 0;
   const next = nextStart ? parts(nextStart) : null;
   const firstLine = schedule ? schedule.split(/\r?\n/)[0] : '';
@@ -68,7 +70,7 @@ export function ClassCardSlim({ href, title, price, nextStart, schedule, noUpcom
         ) : (
           <>
             {money(price as number)}
-            <span className="font-body text-[12px] font-bold text-ink-muted">/mo</span>
+            <span className="font-body text-[12px] font-bold text-ink-muted">{course ? ' total · Pay once' : '/mo'}</span>
           </>
         )}
       </span>

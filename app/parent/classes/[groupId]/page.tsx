@@ -21,7 +21,7 @@ import Link from 'next/link';
 import { Check, Clock, Loader2, Users, X } from 'lucide-react';
 import ParentShell from '@/components/parent/ParentShell';
 import ChildPickerCheck from '@/components/parent/ChildPickerCheck';
-import { Detail, preorderFor, type GroupData } from '@/components/classes/ClassDetailView';
+import { Detail, isCrashCourse, preorderFor, type GroupData } from '@/components/classes/ClassDetailView';
 import { fetchClassDetail } from '@/lib/classes/fetchClassDetail';
 import { hasAnyPrice } from '@/lib/payments/groupPricing';
 import CheckoutCreditsChoice, { type CreditChoice } from '@/components/credits/CheckoutCreditsChoice';
@@ -220,7 +220,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
       // routing it to the plain join would give the child a roster row where the
       // student path gives them a held place. The direct route still refuses
       // anything priced, so a mistake here cannot hand out a paid seat.
-      const credits = isPaid && !isPreorder && !childFree ? creditChoice : 'none';
+      const credits = isPaid && !isPreorder && !childFree && !isCrashCourse(group) ? creditChoice : 'none';
       const endpoint = isPreorder
         ? '/api/parent/enroll-child/secure-spot'
         : credits === 'one_month'
@@ -361,7 +361,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
               {/* The chosen child's price: a coupon from the link, their
                   scholarship, or the class promotion. */}
               {isPaid && !isPreorder && readyChildId ? <CouponPriceNote quote={childQuote} /> : null}
-              {isPaid && !isPreorder && !childFree ? (
+              {isPaid && !isPreorder && !childFree && !isCrashCourse(group) ? (
                 <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} variant="ds" />
               ) : null}
               {/* Securing a spot: the terms again at the point of choosing,
@@ -448,7 +448,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
                 {/* The dialog's own h2 already asks it. */}
                 <ChildPickerCheck groupId={group.id} onReady={setReadyChildId} showHeading={false}/>
 
-                {isPaid && !isPreorder ? (
+                {isPaid && !isPreorder && !isCrashCourse(group) ? (
                   <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} />
                 ) : null}
 

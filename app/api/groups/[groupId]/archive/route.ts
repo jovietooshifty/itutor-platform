@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
 import { refundSecuredSpotsForClass } from '@/lib/services/secureSpotService';
+import { refundCourseFeesForClass } from '@/lib/payments/courseFeeRefund';
 
 type Params = { params: Promise<{ groupId: string }> };
 
@@ -34,8 +35,12 @@ export async function POST(_req: NextRequest, { params }: Params) {
       .select('id', { count: 'exact', head: true })
       .eq('group_id', groupId)
       .eq('enrollment_type', 'SUBSCRIPTION')
+      // A paid crash-course place (billing_provider 'one_time') does NOT block
+      // the archive: archiving a crash course is how a tutor cancels it, and
+      // those students are refunded in full below. An open checkout still
+      // blocks, so nobody can pay for a course that is being cancelled.
       .or(
-        `status.in.(ACTIVE,GRACE,SUSPENDED),` +
+        `and(status.in.(ACTIVE,GRACE,SUSPENDED),or(billing_provider.is.null,billing_provider.neq.one_time)),` +
         `and(status.eq.PENDING_PAYMENT,pending_payment_expires_at.gt.${now})`
       );
 
@@ -56,6 +61,27 @@ export async function POST(_req: NextRequest, { params }: Params) {
     // Refund anyone holding a secured spot: the class they paid to reserve is
     // no longer running.
     await refundSecuredSpotsForClass(service as any, groupId, 'class_archived');
+
+    // A crash course cancelled before its end date: every paid place is
+    // refunded in full and its held payout reversed (after the end date the
+    // places are simply completed). lib/payments/courseFeeRefund.ts.
+    const courseRefunds = await refundCourseFeesForClass(service as any, groupId);
+    if (courseRefunds.refunded || courseRefunds.failed || courseRefunds.completed) {
+      const { data: courseMembers } = await service
+        .from('group_enrollments')
+        .select('student_id')
+        .eq('group_id', groupId)
+        .eq('billing_provider', 'one_time')
+        .in('status', ['CANCELLED', 'COMPLETED']);
+      const ids = ((courseMembers ?? []) as Array<{ student_id: string }>).map((m) => m.student_id);
+      if (ids.length) {
+        await service
+          .from('group_members')
+          .update({ status: 'removed' })
+          .eq('group_id', groupId)
+          .in('user_id', ids);
+      }
+    }
 
     await service.from('group_activity_log').insert({
       group_id: groupId,

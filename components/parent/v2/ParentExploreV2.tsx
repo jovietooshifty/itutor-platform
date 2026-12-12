@@ -50,6 +50,8 @@ export interface ExploreLesson {
   /** "CSEC", "Form 4"…; shown before the subject unless already in it. */
   level?: string;
   monthlyPrice: number;
+  /** A crash course's one-time fee; when set the card reads "TT$X total · Pay once". */
+  coursePrice?: number | null;
   /** Compact recurring line ("Mon & Tue · 6:00 PM"), or '' when there is none. */
   day: string;
   time: string;
@@ -356,7 +358,9 @@ export function LessonCard({
   const time = parts.time ?? (lesson.hasCompactSchedule ? null : lesson.day.trim() || null);
   const size = classSizeBand(lesson.seats?.taken);
   const rated = lesson.classRating != null && (lesson.classReviews ?? 0) > 0;
-  const free = !(lesson.monthlyPrice > 0);
+  // A crash course is paid once: its fee is the price, with no "/mo".
+  const courseFee = (lesson.coursePrice ?? 0) > 0 ? Number(lesson.coursePrice) : 0;
+  const free = !(lesson.monthlyPrice > 0) && !courseFee;
   const tutor = lesson.tutor?.trim();
   // "Chemistry · Form 4". The level is added only when the subject name does not
   // already carry it (stored names often start with the curriculum).
@@ -375,7 +379,7 @@ export function LessonCard({
     rated
       ? `rated ${lesson.classRating!.toFixed(1)} from ${lesson.classReviews} review${lesson.classReviews === 1 ? '' : 's'}`
       : 'new',
-    enrolled ? 'enrolled' : free ? 'free' : `${ttd(lesson.monthlyPrice)} a month`,
+    enrolled ? 'enrolled' : free ? 'free' : courseFee ? `${ttd(courseFee)} total, paid once` : `${ttd(lesson.monthlyPrice)} a month`,
     tutor || null,
     [parts.days, time].filter(Boolean).join(' ') || 'schedule to be announced',
     size.title.toLowerCase(),
@@ -465,8 +469,10 @@ export function LessonCard({
                 'Free'
               ) : (
                 <>
-                  {ttd(lesson.monthlyPrice)}
-                  <small className="ml-[2px] text-[13px] font-normal tracking-normal text-ink-muted">/mo</small>
+                  {ttd(courseFee || lesson.monthlyPrice)}
+                  <small className="ml-[2px] text-[13px] font-normal tracking-normal text-ink-muted">
+                    {courseFee ? ' total · Pay once' : '/mo'}
+                  </small>
                 </>
               )}
             </span>

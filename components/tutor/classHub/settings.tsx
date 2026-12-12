@@ -87,6 +87,10 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
   // hybrid) may go down to one seat; capacity 1 is what reads as 1:1.
   const minSeats = CLASS_SEAT_MINIMUM;
   const capacityFloor = Math.max(minSeats, enrolledCount);
+  // A crash course's price is editable until the first student pays. A live
+  // enrolment is the client's stand-in for "someone paid"; the server checks
+  // the actual payments (lib/classes/coursePricingGuard.ts).
+  const coursePriceLocked = group.isCrashCourse === true && enrolledCount > 0;
 
   // Local editable copy (decoupled from parent until saved)
   const [draft, setDraft] = useState(() => ({ ...group }));
@@ -323,9 +327,14 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
           // copy could only ever look like it did something.
           parent_feedback_mode: draft.feedbackMode,
           parent_feedback_price: draft.feedbackMode === 'paid_addon' ? (draft.parentFeedbackPrice ?? 0) : null,
-          price_monthly: draft.pricePerSession ?? 0,
-          pricing_model: 'MONTHLY',
-          member_service_fee: draft.memberServiceFee ?? 0,
+          // A crash course keeps its model and sends only its course price —
+          // and nothing at all once a student has paid (the price is locked
+          // and the server refuses a change). This used to send MONTHLY on
+          // every save, which would have turned a crash course into a monthly
+          // class the first time its tutor saved anything.
+          ...(draft.isCrashCourse
+            ? (coursePriceLocked ? {} : { pricing_model: 'ONE_TIME', price_per_course: draft.coursePrice ?? 0 })
+            : { price_monthly: draft.pricePerSession ?? 0, pricing_model: 'MONTHLY' }),
         }),
       });
       const settingsJson = await settingsRes.json().catch(() => ({}));
@@ -713,20 +722,53 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
           {section === 'billing' && (
             <>
               <SettingsHead title="Billing" desc="How members are charged for this class." />
-              <div className="flex flex-wrap items-center gap-ds-2 rounded-ds-card bw-hair border-brand bg-brand/10 px-ds-4 py-ds-3 text-[14px] text-ink">
-                <Tag tone="brand">Monthly</Tag>
-                <span className="min-w-0">Students are charged a flat fee each month.</span>
-              </div>
-              <div className="grid gap-ds-3 sm:grid-cols-2">
-                <SetField label="Monthly price (TTD)">
-                  <input type="number" value={draft.pricePerSession ?? 0} onChange={(e) => d('pricePerSession', Number(e.target.value))}
-                    className={cn(DS_INPUT, 'tabular-nums')} />
-                </SetField>
-                <SetField label="Per-member service fee (TTD)" infoTitle="Service fee" infoBlurb="A small flat fee added to each member's bill — useful to cover materials, platform costs, or admin overhead.">
-                  <input type="number" value={draft.memberServiceFee} onChange={(e) => d('memberServiceFee', Number(e.target.value))}
-                    className={cn(DS_INPUT, 'tabular-nums')} />
-                </SetField>
-              </div>
+              {draft.isCrashCourse ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-ds-2 rounded-ds-card bw-hair border-brand bg-brand/10 px-ds-4 py-ds-3 text-[14px] text-ink">
+                    <Tag tone="brand">Crash course</Tag>
+                    <span className="min-w-0">
+                      One price for the whole course. Students pay once when they join and are never charged again.
+                    </span>
+                  </div>
+                  <div className="grid gap-ds-3 sm:grid-cols-2">
+                    <SetField
+                      label="Price for the whole course (TTD)"
+                      hint={
+                        coursePriceLocked
+                          ? 'Locked: a student has already paid this price.'
+                          : 'You can change this until the first student pays.'
+                      }
+                    >
+                      <input
+                        type="number"
+                        min={1}
+                        value={draft.coursePrice ?? 0}
+                        disabled={coursePriceLocked}
+                        onChange={(e) => d('coursePrice', Math.max(0, Number(e.target.value)))}
+                        className={cn(DS_INPUT, 'tabular-nums', coursePriceLocked && 'opacity-60')}
+                      />
+                    </SetField>
+                    {draft.courseEndDate ? (
+                      <SetField label="Course ends on" hint="Students keep access until then. You are paid after it ends.">
+                        <div className={cn(DS_INPUT, 'tabular-nums opacity-80')}>{draft.courseEndDate}</div>
+                      </SetField>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-ds-2 rounded-ds-card bw-hair border-brand bg-brand/10 px-ds-4 py-ds-3 text-[14px] text-ink">
+                    <Tag tone="brand">Monthly</Tag>
+                    <span className="min-w-0">Students are charged a flat fee each month.</span>
+                  </div>
+                  <div className="grid gap-ds-3 sm:grid-cols-2">
+                    <SetField label="Monthly price (TTD)">
+                      <input type="number" value={draft.pricePerSession ?? 0} onChange={(e) => d('pricePerSession', Number(e.target.value))}
+                        className={cn(DS_INPUT, 'tabular-nums')} />
+                    </SetField>
+                  </div>
+                </>
+              )}
             </>
           )}
 
@@ -1048,6 +1090,7 @@ export function ClassPreviewCard({ draft, enrolledCount }: { draft: any; enrolle
           hasCompactSchedule: false,
           scheduleEntries: Array.isArray(draft.scheduleData) ? draft.scheduleData : [],
           monthlyPrice: monthly,
+          coursePrice: draft.isCrashCourse ? Number(draft.coursePrice) || null : null,
           seats: { taken: enrolledCount },
           coverImage: draft.coverImage || null,
           classRating: null,

@@ -14,7 +14,12 @@
 //   checkCapacity         step 8
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isEnrollableStatus, isPaidGroup } from '@/lib/payments/groupPricing';
+import {
+  courseHasEnded,
+  isCourseGroup,
+  isEnrollableStatus,
+  isMonthlyPaidGroup,
+} from '@/lib/payments/groupPricing';
 import { classBreakRefusal } from '@/lib/server/classBreak';
 import { canTakeSeat, seatConfigFromRow } from '@/lib/services/seatOccupancy';
 import { formatOffersSeat, type SeatType } from '@/lib/utils/seatCapacity';
@@ -52,8 +57,17 @@ export async function loadCheckoutContext(params: {
   studentId: string;
   seatType?: SeatType | null;
   requireStripe?: boolean;
+  /**
+   * What is being bought. 'subscription' (the default) is a monthly class —
+   * the subscription checkout and the credit month. 'course' is a crash
+   * course's one-time fee (lib/payments/courseFeeCheckout.ts). Each refuses
+   * the other's classes, so a monthly checkout can never open on a crash
+   * course and vice versa.
+   */
+  product?: 'subscription' | 'course';
 }): Promise<{ ok: true; ctx: CheckoutContext } | CheckoutRefusal> {
   const { admin, groupId, studentId, seatType } = params;
+  const product = params.product ?? 'subscription';
   const requireStripe = params.requireStripe !== false;
 
   // Step 2: Group must exist and be PUBLISHED
@@ -62,7 +76,7 @@ export async function loadCheckoutContext(params: {
   // every environment, and a missing column 42703s the WHOLE select — which here
   // would mean nobody can enrol in anything.
   const GROUP_BASE = `
-      id, tutor_id, name, status, pricing_model, price_monthly,
+      id, tutor_id, name, status, pricing_model, price_monthly, price_per_course,
       max_students, grace_period_days, require_join_requests,
       visibility, archived_at,
       end_date, stripe_price_id, stripe_price_amount_ttd
@@ -102,9 +116,25 @@ export async function loadCheckoutContext(params: {
   const paused = await classBreakRefusal(admin, groupId);
   if (paused) return { ok: false as const, status: paused.status, body: paused.body };
 
-  // Step 3: Must be a MONTHLY group with a price
-  if (!isPaidGroup(group)) {
-    return { ok: false as const, status: 400, body: { error: 'This group does not have a monthly subscription' } };
+  // Step 3: Must be priced for what is being bought — a MONTHLY class with a
+  // price for a subscription, a ONE_TIME class with a price for a course fee.
+  if (product === 'course') {
+    if (!isCourseGroup(group)) {
+      return { ok: false as const, status: 400, body: { error: 'This class is not a crash course' } };
+    }
+    // A course that has ended cannot be joined: there is nothing left to
+    // teach, and the fee would be paid out to the tutor straight away.
+    if (courseHasEnded(group.end_date)) {
+      return { ok: false as const, status: 409, body: { error: 'This course has already ended.', reason: 'course_ended' } };
+    }
+  } else if (!isMonthlyPaidGroup(group)) {
+    return {
+      ok: false as const,
+      status: 400,
+      body: isCourseGroup(group)
+        ? { error: 'This is a crash course: it is paid once, not monthly.', reason: 'crash_course' }
+        : { error: 'This group does not have a monthly subscription' },
+    };
   }
 
   // Tutor cannot subscribe to their own group

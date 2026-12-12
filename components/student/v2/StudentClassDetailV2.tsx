@@ -35,12 +35,15 @@ import {
   Globe,
   GraduationCap,
   MapPin,
+  GoogleLogo,
+  WhatsappLogo,
 } from '@phosphor-icons/react';
 import { Button, Tag } from '@/components/ui';
+import { classCommunityLine } from '@/lib/classes/classCommunity';
 import { cn } from '@/lib/utils';
 import { ClassRatingsSection } from '@/components/ratings/v2/ClassRating';
 import { ClassCover } from '@/components/parent/v2/ClassCover';
-import { preorderFor, type GroupData, type ParentGate, type SessionRow } from '@/components/classes/ClassDetailView';
+import { isCrashCourse, preorderFor, type GroupData, type ParentGate, type SessionRow } from '@/components/classes/ClassDetailView';
 import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
 import { classCta, type ClassCta } from '@/lib/classes/classCta';
 import type { PriceQuote } from '@/lib/promotions/couponLink';
@@ -164,7 +167,9 @@ function PriceBlock({ cta, perLabel, offer = null }: { cta: ClassCta; perLabel: 
       <p className="m-0 font-display text-[20px] font-black leading-[22px] tabular-nums text-ink">
         {shown > 0 ? money(shown) : 'Free'}
         {shown > 0 ? (
-          <span className="font-body text-[13px] font-bold text-ink-muted">{` /${perLabel}`}</span>
+          <span className="font-body text-[13px] font-bold text-ink-muted">
+            {perLabel === 'course' ? ' total · Pay once' : ` /${perLabel}`}
+          </span>
         ) : null}
         {offer !== null ? (
           <s className="ml-ds-1 font-body text-[13px] font-bold text-ink-muted">{money(cta.price)}</s>
@@ -200,7 +205,7 @@ export function useStudentClassCta(group: GroupData, parentGate: ParentGate | nu
 export function StudentClassJoinBar({ group, parentGate, onJoin, quote }: StudentClassDetailV2Props) {
   const router = useRouter();
   const cta = useStudentClassCta(group, parentGate);
-  const perLabel = group.price_monthly ? 'mo' : 'session';
+  const perLabel = isCrashCourse(group) ? 'course' : group.price_monthly ? 'mo' : 'session';
   const offer = offerPriceFor(group, cta, quote);
   return (
     <div className="flex items-center justify-between gap-ds-3 bw-t-hair border-border bg-surface-card px-ds-4 pb-[14px] pt-[13px] lg:hidden">
@@ -227,7 +232,8 @@ export function StudentClassDetailV2({ group, parentGate, onJoin, quote }: Stude
 
   const subject = group.subject || group.name;
   const tutorName = group.tutor?.display_name || group.tutor?.full_name || 'Tutor';
-  const perLabel = group.price_monthly ? 'mo' : 'session';
+  const course = isCrashCourse(group);
+  const perLabel = course ? 'course' : group.price_monthly ? 'mo' : 'session';
 
   const series = liveSeries(group.sessions);
   const days = new Set<number>(series.flatMap((s) => s.recurrence_days ?? []));
@@ -253,9 +259,10 @@ export function StudentClassDetailV2({ group, parentGate, onJoin, quote }: Stude
         }
       : {
           icon: <Globe size={18} weight="bold" aria-hidden />,
-          title: group.google_classroom_link ? 'Google Classroom' : 'Online class',
+          title: 'Online class',
           sub: 'You get the link after joining',
         };
+  const community = classCommunityLine(group);
 
   const tutorMeta =
     group.average_rating && group.average_rating > 0
@@ -290,7 +297,11 @@ export function StudentClassDetailV2({ group, parentGate, onJoin, quote }: Stude
       <BasicsRow
         icon={<CreditCard size={18} weight="bold" aria-hidden />}
         title={
-          offer !== null
+          course
+            ? cta.price > 0
+              ? `${money(cta.price)} total · Pay once`
+              : 'Free'
+            : offer !== null
             ? offer > 0
               ? `${money(offer)} a ${perLabel === 'mo' ? 'month' : 'session'}`
               : 'Free with your coupon'
@@ -299,7 +310,9 @@ export function StudentClassDetailV2({ group, parentGate, onJoin, quote }: Stude
               : 'Free'
         }
         sub={
-          offer !== null
+          course
+            ? `One payment for the whole course${group.end_date ? `, which runs until ${new Date(`${group.end_date}T12:00:00-04:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Port_of_Spain' })}` : ''}. Never charged again.`
+            : offer !== null
             ? `Normally ${money(cta.price)} a ${perLabel === 'mo' ? 'month' : 'session'}`
             : cta.price > 0 && group.price_monthly
             ? preorder && !group.enrolled
@@ -312,6 +325,15 @@ export function StudentClassDetailV2({ group, parentGate, onJoin, quote }: Stude
         <BasicsRow icon={<GraduationCap size={18} weight="bold" aria-hidden />} title={level} />
       ) : null}
       <BasicsRow icon={where.icon} title={where.title} sub={where.sub} />
+      {/* The class's WhatsApp group / Google Classroom — a selling point, so
+          it shows before joining; the links arrive after (21 Nov 2026 sprint). */}
+      {community ? (
+        <BasicsRow
+          icon={group.has_whatsapp_group ? <WhatsappLogo size={18} weight="bold" aria-hidden /> : <GoogleLogo size={18} weight="bold" aria-hidden />}
+          title={community}
+          sub={group.enrolled ? 'Open them from your class page' : 'Your tutor shares the links once you join'}
+        />
+      ) : null}
     </div>
   );
 

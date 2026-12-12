@@ -51,7 +51,7 @@ export type TutorV2Data = {
 
 export type TutorV2Review = { id: string; stars: number; comment: string | null; who: string; when: string };
 
-type ClassItem = { id: string; name: string; subject: string | null; price: number | null; schedule: string | null };
+type ClassItem = { id: string; name: string; subject: string | null; price: number | null; schedule: string | null; /** Crash course: price is the one-time course fee. */ course?: boolean };
 
 export function StudentTutorProfileV2({
   tutor,
@@ -89,7 +89,8 @@ export function StudentTutorProfileV2({
             id: g.id,
             name: g.name,
             subject: g.subject ?? null,
-            price: g.price_monthly ?? null,
+            price: g.pricing_model === 'ONE_TIME' ? (g.price_per_course ?? null) : (g.price_monthly ?? null),
+            course: g.pricing_model === 'ONE_TIME',
             schedule: scheduleLine({ sessions: g.sessions ?? [], schedule_display: g.schedule_display ?? null }),
           }))
         );
@@ -207,7 +208,7 @@ export function StudentTutorProfileV2({
             <section className="flex flex-col gap-ds-2">
               <h2 className="m-0 font-display text-[20px] font-extrabold leading-[23px] tracking-[-0.2px] text-ink">Classes by {first}</h2>
               {classes.map((c) => (
-                <ClassCardSlim key={c.id} href={classHref ? classHref(c.id) : `/student/explore/${c.id}`} title={c.name} price={c.price} schedule={c.schedule} />
+                <ClassCardSlim key={c.id} href={classHref ? classHref(c.id) : `/student/explore/${c.id}`} title={c.name} price={c.price} course={c.course} schedule={c.schedule} />
               ))}
             </section>
           ) : null}

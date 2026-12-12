@@ -71,7 +71,7 @@ type Tutor = {
 type Subject = { id: string; label: string; rate: number | null };
 type VerifiedSubject = { id: string; label: string; exam: string; grade: string | null };
 type Review = { id: string; stars: number; comment: string | null; who: string; when: string };
-type ClassItem = { id: string; name: string; subject: string | null; price: number | null; schedule: string | null };
+type ClassItem = { id: string; name: string; subject: string | null; price: number | null; schedule: string | null; /** Crash course: price is the one-time course fee. */ course?: boolean };
 
 // Same formatter as Explore, so one price reads the same on both (break-ui #9).
 const ttd = (n: number) => fmtTTD(n);
@@ -255,7 +255,8 @@ export default function ParentTutorProfileV2() {
             id: g.id,
             name: g.name,
             subject: g.subject,
-            price: g.price_monthly ?? null,
+            price: g.pricing_model === 'ONE_TIME' ? (g.price_per_course ?? null) : (g.price_monthly ?? null),
+            course: g.pricing_model === 'ONE_TIME',
             schedule: scheduleLine({ sessions: g.sessions ?? [], schedule_display: g.schedule_display ?? null }),
           }))
         );
@@ -362,7 +363,7 @@ export default function ParentTutorProfileV2() {
           />
         ) : (
           classes.map((c) => (
-            <ClassCardSlim key={c.id} href={`/parent/classes/${c.id}`} title={c.name} price={c.price} schedule={c.schedule} />
+            <ClassCardSlim key={c.id} href={`/parent/classes/${c.id}`} title={c.name} price={c.price} course={c.course} schedule={c.schedule} />
           ))
         )}
       </section>

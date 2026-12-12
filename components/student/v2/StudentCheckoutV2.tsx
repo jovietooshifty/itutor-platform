@@ -60,7 +60,7 @@ export function StudentCheckoutFrame({
 
 export function studentCheckoutTitle(s: CheckoutV2Props['summary']): string {
   if (s.isSecureSpot) return 'Secure your spot';
-  if (s.isSubscription) return s.oneMonth ? 'Join for one month' : 'Join the class';
+  if (s.isSubscription) return s.oneTime ? 'Join the course' : s.oneMonth ? 'Join for one month' : 'Join the class';
   return 'Book your lesson';
 }
 

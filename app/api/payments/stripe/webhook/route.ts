@@ -525,7 +525,16 @@ async function handleIntentSucceeded(
   // the same handleSubscriptionPayment as an ordinary cycle, so a subsidised
   // month activates by exactly the path a paid one does.
   // -----------------------------------------------------------
-  if (intent.metadata?.kind === 'group_subscription' || intent.metadata?.kind === 'credit_month') {
+  //
+  // 'course_fee' PaymentIntents are a crash course's one-time fee
+  // (lib/payments/courseFeeCheckout.ts). Same activation path; the period runs
+  // to the course's end date and it never renews.
+  // -----------------------------------------------------------
+  if (
+    intent.metadata?.kind === 'group_subscription' ||
+    intent.metadata?.kind === 'credit_month' ||
+    intent.metadata?.kind === 'course_fee'
+  ) {
     const subscriptionPaymentId = intent.metadata?.payment_id;
     if (!subscriptionPaymentId) {
       console.error(`[stripe/webhook] ${intent.metadata?.kind} intent missing payment_id`);
@@ -575,7 +584,12 @@ async function handleIntentSucceeded(
 
     // A credit month gets its receipt here: it has no invoice, so the
     // invoice.paid path that emails subscription receipts never runs for it.
-    if (result.ok && !result.idempotent && intent.metadata?.kind === 'credit_month') {
+    // A crash course likewise: one payment, no invoice.
+    if (
+      result.ok &&
+      !result.idempotent &&
+      (intent.metadata?.kind === 'credit_month' || intent.metadata?.kind === 'course_fee')
+    ) {
       await sendSubscriptionEmails(admin, subscriptionPaymentId);
     }
 
