@@ -24,6 +24,13 @@
  * Join opens 10 minutes before the start (C1 "Join opens at 6:20 PM"). Joining
  * more than 5 minutes after the start asks first (C3): it marks them late.
  *
+ * PARENT VIEW. Rendered for a parent (parentView set) it is this same screen,
+ * read-only, about one of their children: no Join (the class-link routes already
+ * refuse anyone who is not the tutor or an enrolled student, so hiding the button
+ * is not the only thing standing between a parent and the room), no leaving, no
+ * rating, no asking the tutor for the student's feedback. The child's attendance
+ * comes from the parent API rather than the student's own RLS-scoped rows.
+ *
  * PROVISIONAL (no frame): the hero shows the class banner above the card when
  * the tutor has one; the ⋯ menu (message tutor, WhatsApp/Classroom, rate,
  * leave); the Past list and blocked-state cards (suspended / removed / lapsed,
@@ -48,6 +55,7 @@ import {
   MapPin,
   PushPin,
   SignOut,
+  Users,
   Star,
   VideoCamera,
   WhatsappLogo,
@@ -155,9 +163,27 @@ const URL_LINE = /^https?:\/\/\S+$/;
 
 // ---------------------------------------------------------------------------
 
-export default function StudentEnrolledClassV2({ groupId }: { groupId: string }) {
+/** Present when a parent is looking at their child's class. Everything is read-only. */
+export type ParentClassView = {
+  childId: string;
+  childName: string;
+  /** The seat the child holds, when recorded. */
+  seat: 'online' | 'physical' | null;
+  /** The child's settled sessions: occurrence id -> outcome. */
+  attendance: Record<string, 'attended' | 'late' | 'missed'>;
+  /** Where the back link goes. */
+  backHref: string;
+  /** Present when the parent has another child who could be enrolled. */
+  onEnrolAnother?: () => void;
+};
+
+export default function StudentEnrolledClassV2({ groupId, parentView }: { groupId: string; parentView?: ParentClassView }) {
   const router = useRouter();
   const { profile, loading: profileLoading } = useProfile();
+  const isParent = !!parentView;
+  const parentSeat = parentView?.seat ?? null;
+  const parentChildId = parentView?.childId ?? null;
+  const parentAttendance = parentView?.attendance;
   const [group, setGroup] = useState<Group | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>('loading');
   const [memberState, setMemberState] = useState<MemberState>('active');
@@ -212,7 +238,7 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
     void loadMyRating();
   };
 
-  const classLink = useClassLink(groupId, initialLink, !!group && memberState === 'active');
+  const classLink = useClassLink(groupId, initialLink, !!group && memberState === 'active' && !isParent);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
@@ -233,13 +259,15 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
       const g = payload?.group ?? payload?.data?.group;
       if (!g) return setStatus('missing');
 
-      // Membership, exactly as the old page reads it (see its comments).
-      const m = g.current_user_membership;
+      // Membership, exactly as the old page reads it (see its comments). A
+      // parent is never a member; they are here because the parent API already
+      // established that a child of theirs holds a seat, so the class is active.
+      const m = isParent ? { status: 'active', suspended_until: null, action_reason: null } : g.current_user_membership;
       const s: string = m?.status ?? 'removed';
       setRawStatus(m?.status ?? null);
       const susp = m?.suspended_until ? new Date(m.suspended_until).getTime() : null;
       const suspActive = susp !== null && susp > Date.now();
-      const lapse = g.viewer_membership?.lapsed_secure_spot ?? null;
+      const lapse = isParent ? null : g.viewer_membership?.lapsed_secure_spot ?? null;
       const lapsed = !!lapse && (s === 'removed' || !m);
       setLapsedUntil(lapsed ? lapse.release_date ?? null : null);
       setMonthly(typeof g.price_monthly === 'number' ? g.price_monthly : Number(g.price_monthly) || null);
@@ -254,7 +282,7 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
       );
       setReason(m?.action_reason ?? null);
       setSuspendedUntil(suspActive ? susp : null);
-      setInitialLink(g.meeting_link ?? null);
+      setInitialLink(isParent ? null : g.meeting_link ?? null);
 
       const t = Array.isArray(g.tutor) ? g.tutor[0] : g.tutor;
       const cover = [g.cover_image, g.header_image].find((x: unknown) => typeof x === 'string' && x && !isDefaultThumbnail(x)) ?? null;
@@ -270,13 +298,13 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
         classroom: g.google_classroom_link ?? null,
         classFormat: g.class_format === 'physical' || g.class_format === 'hybrid' ? g.class_format : 'online',
         venue: g.venue ?? null,
-        seat: g.viewer_membership?.seat_type ?? null,
+        seat: isParent ? parentSeat : g.viewer_membership?.seat_type ?? null,
       });
       setStatus('ready');
     } catch {
       setStatus('missing');
     }
-  }, [groupId]);
+  }, [groupId, isParent, parentSeat]);
 
   const loadSessions = useCallback(async (userId: string) => {
     try {
@@ -301,7 +329,7 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
       );
       list.sort((a, b) => a.start - b.start);
       const pastIds = list.filter((o) => o.end < Date.now() && !o.cancelled).map((o) => o.id);
-      if (pastIds.length) {
+      if (pastIds.length && !isParent) {
         const { data } = await supabase
           .from('session_attendance_log')
           .select('occurrence_id, status')
@@ -317,7 +345,16 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
     } catch {
       setOccs([]);
     }
-  }, [groupId]);
+  }, [groupId, isParent]);
+
+  // A parent's attendance is the child's, from the parent API, not read here.
+  const occsView = useMemo(
+    () =>
+      isParent && occs
+        ? occs.map((o) => ({ ...o, attendance: parentAttendance?.[o.id] ?? null }))
+        : occs,
+    [isParent, occs, parentAttendance]
+  );
 
   useEffect(() => {
     if (profileLoading) return;
@@ -325,7 +362,7 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
       router.push('/login');
       return;
     }
-    if (profile.role !== 'student') {
+    if (profile.role !== (isParent ? 'parent' : 'student')) {
       router.replace(nonStudentRedirect(profile));
       return;
     }
@@ -342,13 +379,13 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
               id: m.id,
               name: p?.display_name || p?.full_name || 'Student',
               joined: m.joined_at ?? null,
-              self: m.user_id === profile.id,
+              self: m.user_id === (isParent ? parentChildId : profile.id),
             };
           })
         );
       })
       .catch(() => setMembers([]));
-  }, [profile, profileLoading, groupId, router, loadGroup, loadSessions]);
+  }, [profile, profileLoading, groupId, router, loadGroup, loadSessions, isParent, parentChildId]);
 
   if (status === 'loading' || profileLoading) {
     return (
@@ -377,9 +414,9 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
   return (
     <div className="flex flex-col gap-ds-4">
       <div className="flex items-center justify-between gap-ds-3">
-        <Link href="/student/classes" className="ds-link inline-flex min-h-[44px] items-center gap-ds-2 text-[16px] font-extrabold text-ink">
+        <Link href={parentView ? parentView.backHref : '/student/classes'} className="ds-link inline-flex min-h-[44px] items-center gap-ds-2 text-[16px] font-extrabold text-ink">
           <ArrowLeft size={20} weight="bold" aria-hidden />
-          My Classes
+          {parentView ? 'Classes' : 'My Classes'}
         </Link>
         <span className="flex items-center gap-ds-1">
         {/* Phones: the rating lives behind this star (the card is lg only). */}
@@ -405,18 +442,25 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
         </span>
       </div>
 
+      {parentView ? (
+        <p className="m-0 rounded-ds-sm bg-surface-sunken px-ds-3 py-ds-2 text-[14px] font-bold text-ink-muted">
+          You&apos;re viewing {parentView.childName.split(' ')[0]}&apos;s class. Only {parentView.childName.split(' ')[0]} can join sessions.
+        </p>
+      ) : null}
+
       <div className="flex flex-col gap-ds-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-ds-6">
         <div className="flex min-w-0 flex-col gap-ds-4">
           {group.cover ? <ClassCover image={group.cover} subject={group.subject || group.name} className="aspect-[4/1] rounded-ds-card" /> : null}
           <Hero
             group={group}
-            occs={occs}
+            occs={occsView}
             now={now}
             blocked={blocked}
             inPerson={inPerson}
             members={members}
             fallbackLink={classLink.link}
             onToast={setToast}
+            parentChildName={parentView?.childName ?? null}
           />
           {!blocked && (myRating.state === 'open' || myRating.state === 'rated') ? (
             <RatingCard groupId={groupId} group={group} existing={myRating.existing} onDone={onRated} />
@@ -454,24 +498,37 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
                 </button>
               ))}
             </div>
-            {tab === 'sessions' ? <SessionsPanel occs={occs} now={now} inPerson={inPerson} venue={group.venue} /> : null}
+            {tab === 'sessions' ? <SessionsPanel occs={occsView} now={now} inPerson={inPerson} venue={group.venue} parent={isParent} /> : null}
             {tab === 'stream' ? <StreamPanel groupId={groupId} group={group} now={now} /> : null}
-            {tab === 'members' ? <MembersPanel members={members} /> : null}
+            {tab === 'members' ? <MembersPanel members={members} selfLabel={isParent ? '(your child)' : '(you)'} /> : null}
           </div>
         ) : null}
       </div>
 
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={group.name}>
         <div className="flex flex-col">
-          <MenuRow href="/student/messages" icon={<ChatCircle size={20} weight="bold" aria-hidden />} label={`Message ${group.tutorName.split(' ')[0]}`} />
+          <MenuRow href={isParent ? '/parent/messages' : '/student/messages'} icon={<ChatCircle size={20} weight="bold" aria-hidden />} label={`Message ${group.tutorName.split(' ')[0]}`} />
           {!blocked && group.whatsapp ? (
             <MenuRow href={group.whatsapp} external icon={<WhatsappLogo size={20} weight="bold" aria-hidden />} label="Class WhatsApp group" />
           ) : null}
           {!blocked && group.classroom ? (
             <MenuRow href={group.classroom} external icon={<GoogleLogo size={20} weight="bold" aria-hidden />} label="Google Classroom" />
           ) : null}
-          <MenuRow href="/student/ratings" icon={<Star size={20} weight="bold" aria-hidden />} label="Rate this class" />
-          {memberState === 'active' || memberState === 'suspended' ? (
+          {parentView?.onEnrolAnother ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                parentView.onEnrolAnother?.();
+              }}
+              className="ds-press flex min-h-[56px] w-full items-center gap-ds-3 bw-t-hair border-line-soft border-x-0 border-b-0 bg-transparent px-0 text-left font-body text-[16px] font-extrabold text-ink cursor-pointer"
+            >
+              <Users size={20} weight="bold" aria-hidden />
+              Enrol another child
+            </button>
+          ) : null}
+          {isParent ? null : <MenuRow href="/student/ratings" icon={<Star size={20} weight="bold" aria-hidden />} label="Rate this class" />}
+          {!isParent && (memberState === 'active' || memberState === 'suspended') ? (
             <button
               type="button"
               onClick={() => {
@@ -504,7 +561,7 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
         ) : null}
       </Sheet>
 
-      <LeaveSheet open={leaveOpen} onClose={() => setLeaveOpen(false)} groupId={groupId} group={group} />
+      {isParent ? null : <LeaveSheet open={leaveOpen} onClose={() => setLeaveOpen(false)} groupId={groupId} group={group} />}
 
       {toast ? (
         <DsPortal>
@@ -537,6 +594,7 @@ function Hero({
   members,
   fallbackLink,
   onToast,
+  parentChildName,
 }: {
   group: Group;
   occs: Occ[] | null;
@@ -546,6 +604,8 @@ function Hero({
   members: Member[] | null;
   fallbackLink: string | null;
   onToast: (t: { title: string; body: string }) => void;
+  /** Set for a parent: the child's name. Nothing here lets a parent join. */
+  parentChildName: string | null;
 }) {
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -648,6 +708,11 @@ function Hero({
       {label}
     </div>
   );
+  // A parent sees the same state as the student, with the Join replaced by a
+  // statement of who joins. The label is built per call so each state keeps its
+  // own wording where a student's would differ.
+  const parentFirst = parentChildName ? parentChildName.split(' ')[0] : null;
+  const parentLocked = parentFirst ? locked(`${parentFirst} joins from their own account`) : null;
   const darkBtn = (label: string, onClick: () => void, icon: React.ReactNode, disabled = false) => (
     <Button variant="dark" size="lg" block="always" className="text-[16px]" disabled={disabled} onClick={onClick}>
       {icon}
@@ -711,7 +776,7 @@ function Hero({
               <span>Started {time(live.start)} · {live.minutes} min</span>
             </>
           ))}
-          {inPerson ? inPersonAction : darkBtn(joining ? 'Opening…' : 'Join now', tapJoin, <VideoCamera size={20} weight="bold" aria-hidden />, joining)}
+          {inPerson ? inPersonAction : parentLocked ?? darkBtn(joining ? 'Opening…' : 'Join now', tapJoin, <VideoCamera size={20} weight="bold" aria-hidden />, joining)}
         </>
       ) : mode === 'soon' && live ? (
         <>
@@ -721,7 +786,7 @@ function Hero({
               <span>Starts in {until(live.start, now)} · {fmt(live.start, { weekday: 'short' })} {time(live.start)}</span>
             </>
           ))}
-          {inPerson ? inPersonAction : darkBtn(joining ? 'Opening…' : 'Join class', tapJoin, <VideoCamera size={20} weight="bold" aria-hidden />, joining)}
+          {inPerson ? inPersonAction : parentLocked ?? darkBtn(joining ? 'Opening…' : 'Join class', tapJoin, <VideoCamera size={20} weight="bold" aria-hidden />, joining)}
         </>
       ) : mode === 'ended' && recent ? (
         <>
@@ -731,7 +796,7 @@ function Hero({
               <span>Class ended {time(recent.end)}</span>
             </>
           ))}
-          {darkBtn(asking ? 'Asking…' : 'Ask for feedback', () => void askFeedback(), <ChatCircle size={20} weight="bold" aria-hidden />, asking)}
+          {parentFirst ? null : darkBtn(asking ? 'Asking…' : 'Ask for feedback', () => void askFeedback(), <ChatCircle size={20} weight="bold" aria-hidden />, asking)}
         </>
       ) : mode === 'didntrun' && recent ? (
         <>
@@ -751,7 +816,7 @@ function Hero({
               <span>Starts in {until(next.start, now)} · {fmt(next.start, { weekday: 'short' })} {time(next.start)}</span>
             </>
           ))}
-          {inPerson ? inPersonAction : locked(`Join opens at ${time(next.start - JOIN_EARLY_MS)}`)}
+          {inPerson ? inPersonAction : parentLocked ?? locked(`Join opens at ${time(next.start - JOIN_EARLY_MS)}`)}
         </>
       ) : mode === 'later' && next ? (
         <>
@@ -777,7 +842,7 @@ function Hero({
               {fmt(next.start, { weekday: 'short' })} {time(next.start)}
             </span>
           </div>
-          {inPerson ? inPersonAction : locked(`Join opens ${fmt(next.start, { weekday: 'short' })} ${time(next.start - JOIN_EARLY_MS)}`)}
+          {inPerson ? inPersonAction : parentLocked ?? locked(`Join opens ${fmt(next.start, { weekday: 'short' })} ${time(next.start - JOIN_EARLY_MS)}`)}
         </>
       ) : (
         <p className={cn('m-0 rounded-ds-sm px-ds-3 py-ds-3 text-[15px] font-bold', wash, fg)}>
@@ -847,7 +912,7 @@ function OccRow({ o, tone, tag, first }: { o: Occ; tone: 'next' | 'plain' | 'mut
   );
 }
 
-function SessionsPanel({ occs, now, inPerson, venue }: { occs: Occ[] | null; now: number; inPerson: boolean; venue: Venue }) {
+function SessionsPanel({ occs, now, inPerson, venue, parent = false }: { occs: Occ[] | null; now: number; inPerson: boolean; venue: Venue; parent?: boolean }) {
   const [showAllPast, setShowAllPast] = useState(false);
   if (occs === null) return <div className="h-[220px] animate-pulse rounded-ds-card bg-surface-sunken" />;
 
@@ -875,7 +940,7 @@ function SessionsPanel({ occs, now, inPerson, venue }: { occs: Occ[] | null; now
             {venue.address_line ? <span className="mt-ds-1 block text-ink">{venue.address_line}</span> : null}
             {venue.access_instructions ? <span className="mt-ds-1 block">{venue.access_instructions}</span> : null}
             {venue.arrival_notes ? <span className="mt-ds-1 block">{venue.arrival_notes}</span> : null}
-            {venue.address_hidden ? <span className="mt-ds-1 block italic">The exact address is shared once you have joined.</span> : null}
+            {venue.address_hidden ? <span className="mt-ds-1 block italic">The exact address is shared once {parent ? "your child has" : "you have"} joined.</span> : null}
           </span>
         </section>
       ) : null}
@@ -929,7 +994,7 @@ function SessionsPanel({ occs, now, inPerson, venue }: { occs: Occ[] | null; now
                 </div>
               ))}
             </div>
-            <p className="m-0 text-[13px] text-ink-muted">Logged when you tap Join.</p>
+            <p className="m-0 text-[13px] text-ink-muted">{parent ? "Logged when they tap Join." : "Logged when you tap Join."}</p>
           </section>
 
           <section className="flex flex-col gap-ds-1">
@@ -1088,7 +1153,7 @@ function StreamPanel({ groupId, group, now }: { groupId: string; group: Group; n
 // ---------------------------------------------------------------------------
 // Members (2:1434)
 
-function MembersPanel({ members }: { members: Member[] | null }) {
+function MembersPanel({ members, selfLabel = '(you)' }: { members: Member[] | null; selfLabel?: string }) {
   if (members === null) return <div className="h-[200px] animate-pulse rounded-ds-card bg-surface-sunken" />;
   if (members.length === 0) {
     return <section className="rounded-ds-card bw-hair border-border bg-surface-card p-ds-card text-[15px] text-ink-muted">No other members yet.</section>;
@@ -1108,7 +1173,7 @@ function MembersPanel({ members }: { members: Member[] | null }) {
           </span>
           <span className="min-w-0 flex-1 truncate text-[16px] font-extrabold text-ink">
             {m.name}
-            {m.self ? <span className="ml-ds-1 text-[13px] font-extrabold text-brand-edge">(you)</span> : null}
+            {m.self ? <span className="ml-ds-1 text-[13px] font-extrabold text-brand-edge">{selfLabel}</span> : null}
           </span>
           {m.joined ? (
             <span className="shrink-0 text-[13px] text-ink-muted">{fmt(new Date(m.joined).getTime(), { month: 'short', year: 'numeric' })}</span>

@@ -13,6 +13,7 @@ import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { isPaidGroup } from '@/lib/payments/groupPricing';
 import { guardPricingChange } from '@/lib/classes/coursePricingGuard';
+import { isParentOfEnrolledChild } from '@/lib/server/parentClassAccess';
 import { canSeeClassLink, readClassLinkState } from '@/lib/classes/classLinkState';
 import { normalizeClassLinkUrl, liveClassLink } from '@/lib/utils/meetingLink';
 import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
@@ -625,12 +626,22 @@ export async function GET(req: NextRequest, { params }: Params) {
 
     const venueRaw = (group as any).venue ?? null;
     const venue = Array.isArray(venueRaw) ? (venueRaw[0] ?? null) : venueRaw;
-    const maySeeAddress =
+    let maySeeAddress =
       (group as any).venue_visibility === 'public' ||
       viewerMembership.enrolled ||
       viewerMembership.secured ||
       // The tutor's own class. They wrote the address.
       (!!user && user.id === (group as any).tutor_id);
+    // A parent whose child holds a seat sees what the child sees: the child has
+    // to be taken to the door, and the parent is who takes them. Asked only when
+    // there is an address still hidden, so the common request costs nothing.
+    if (!maySeeAddress && user && venue?.address_line) {
+      try {
+        maySeeAddress = await isParentOfEnrolledChild(service as any, user.id, groupId);
+      } catch (parentErr: any) {
+        console.warn('[GET /api/groups] parent address check failed:', parentErr?.message);
+      }
+    }
 
     const venueForViewer = venue
       ? {

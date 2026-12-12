@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor } from '@/lib/auth/groupAccess';
+import { isParentOfEnrolledChild } from '@/lib/server/parentClassAccess';
 
 type Params = { params: Promise<{ groupId: string }> };
 
@@ -17,6 +18,12 @@ async function ensureGroupAccess(groupId: string, userId: string, email?: string
       .eq('user_id', userId)
       .maybeSingle();
     if (!membership || !['approved', 'active', 'invited'].includes(membership.status)) {
+      // A parent may READ the stream of a class their child is in — it is the
+      // child's class page, shown to the person who pays for it. This function
+      // serves only the GET below, so it grants no posting or replying.
+      if (await isParentOfEnrolledChild(service, userId, groupId)) {
+        return { service, isTutor: false };
+      }
       return { error: 'Forbidden', status: 403 as const };
     }
   }

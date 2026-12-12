@@ -31,6 +31,11 @@ import { DetailScreen, DetailSkeleton, EmptyCard } from '@/components/parent/v2/
 import { Sheet } from '@/components/parent/v2/Sheet';
 import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
 import { ParentClassDetailV2, type ChildEnrolment } from '@/components/parent/v2/ParentClassDetailV2';
+import ParentV2Shell from '@/components/parent/v2/ParentV2Shell';
+import { parentInitials } from '@/components/parent/v2/initials';
+import StudentEnrolledClassV2 from '@/components/student/v2/StudentEnrolledClassV2';
+import { useProfile } from '@/lib/hooks/useProfile';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui';
 import { useCouponCode, usePriceQuote } from '@/lib/promotions/couponLink';
 import { CouponPriceNote } from '@/components/promotions/CouponPriceNote';
@@ -146,10 +151,39 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
       .catch(() => {});
     return () => { cancelled = true; };
   }, [groupId, done]);
+
+  // WHICH VIEW. When a child of this parent holds a seat, the parent sees the
+  // student's own class page (read-only, about that child) instead of the
+  // browse view; with no child in the class they keep the browse view, which is
+  // where a child is enrolled. The API decides, because the rule (a live paid
+  // enrolment, or a member of a free class) is server data the browser cannot
+  // read for someone else's child. Re-read after an enrolment so the page
+  // flips to the class view the moment the first child is in.
+  const { profile: parentProfile } = useProfile();
+  const [inClass, setInClass] = useState<{
+    children: Array<{ id: string; name: string; seatType: 'online' | 'physical' | null }>;
+    attendance: Record<string, Record<string, 'attended' | 'late' | 'missed'>>;
+  } | null>(null);
+  const [viewChildId, setViewChildId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!v2) return;
+    let cancelled = false;
+    fetch(`/api/parent/classes/${groupId}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { children: [], attendance: {} }))
+      .then((j) => {
+        if (!cancelled) setInClass({ children: Array.isArray(j?.children) ? j.children : [], attendance: j?.attendance ?? {} });
+      })
+      .catch(() => {
+        if (!cancelled) setInClass({ children: [], attendance: {} });
+      });
+    return () => { cancelled = true; };
+  }, [v2, groupId, done]);
+  const enrolledKids = inClass?.children ?? [];
+
   // Held until the children are known too: rendering before then drew the
   // browse view ("Choose a child and pay") for a class a child is already
   // in, and then swapped it for the enrolled view.
-  if (v2 && (loading || (group && childCount === null))) {
+  if (v2 && (inClass === null || (enrolledKids.length === 0 && (loading || (group && childCount === null))))) {
     return (
       <DetailScreen backLabel="Back" fallbackHref="/parent/classes">
         <DetailSkeleton rows={3} />
@@ -290,26 +324,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
 
   if (v2) {
     const kids = childCount ?? 0;
-    return (
-      <DetailScreen backLabel="Back" fallbackHref="/parent/classes" width="wide">
-        {error ? (
-          <p role="alert" className="rounded-ds-card bg-danger-soft px-ds-card py-ds-2 font-body text-[14px] font-extrabold text-danger">
-            {error}
-          </p>
-        ) : null}
-        <ParentClassDetailV2
-          group={group}
-          enrolments={childEnrolments}
-          hasChildren={childCount === null || kids > 0}
-          canAddChild={childCount === null ? false : childEnrolments.length < kids}
-          isPaid={isPaid}
-          isPreorder={isPreorder}
-          onJoin={() => {
-            setError(null);
-            setReadyChildId(null);
-            setPickerOpen(true);
-          }}
-        />
+    const pickerSheet = (
         <Sheet
           open={pickerOpen}
           onClose={() => {
@@ -375,6 +390,83 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
             </>
           )}
         </Sheet>
+    );
+
+    if (enrolledKids.length > 0) {
+      const active = enrolledKids.find((k) => k.id === viewChildId) ?? enrolledKids[0];
+      return (
+        <ParentV2Shell initials={parentInitials(parentProfile)} nav={false} width="wide">
+          <div className="flex flex-col gap-ds-4">
+            {error ? (
+              <p role="alert" className="rounded-ds-card bg-danger-soft px-ds-card py-ds-2 font-body text-[14px] font-extrabold text-danger">
+                {error}
+              </p>
+            ) : null}
+            {/* Only when more than one of their children is in this class. */}
+            {enrolledKids.length > 1 ? (
+              <div className="flex flex-wrap items-center gap-ds-2" role="group" aria-label="Child">
+                {enrolledKids.map((k) => (
+                  <button
+                    key={k.id}
+                    type="button"
+                    aria-pressed={k.id === active.id}
+                    onClick={() => setViewChildId(k.id)}
+                    className={cn(
+                      'h-11 rounded-ds-sm bw-bold px-ds-3 font-body text-[15px] font-extrabold cursor-pointer',
+                      k.id === active.id ? 'border-ink bg-ink text-on-ink' : 'ds-press border-border-strong bg-surface-card text-ink'
+                    )}
+                  >
+                    {k.name.split(' ')[0]}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <StudentEnrolledClassV2
+              key={active.id}
+              groupId={groupId}
+              parentView={{
+                childId: active.id,
+                childName: active.name,
+                seat: active.seatType,
+                attendance: inClass?.attendance?.[active.id] ?? {},
+                backHref: '/parent/my-classes',
+                onEnrolAnother:
+                  childCount !== null && childCount > Math.max(childEnrolments.length, enrolledKids.length)
+                    ? () => {
+                        setError(null);
+                        setReadyChildId(null);
+                        setPickerOpen(true);
+                      }
+                    : undefined,
+              }}
+            />
+          </div>
+          {pickerSheet}
+        </ParentV2Shell>
+      );
+    }
+
+    return (
+      <DetailScreen backLabel="Back" fallbackHref="/parent/classes" width="wide">
+        {error ? (
+          <p role="alert" className="rounded-ds-card bg-danger-soft px-ds-card py-ds-2 font-body text-[14px] font-extrabold text-danger">
+            {error}
+          </p>
+        ) : null}
+        <ParentClassDetailV2
+          group={group}
+          enrolments={childEnrolments}
+          hasChildren={childCount === null || kids > 0}
+          canAddChild={childCount === null ? false : childEnrolments.length < kids}
+          isPaid={isPaid}
+          isPreorder={isPreorder}
+          onJoin={() => {
+            setError(null);
+            setReadyChildId(null);
+            setPickerOpen(true);
+          }}
+        />
+        {pickerSheet}
       </DetailScreen>
     );
   }
