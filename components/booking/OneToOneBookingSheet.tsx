@@ -37,6 +37,7 @@ import { ArrowLeft, CalendarCheck } from '@phosphor-icons/react';
 import { Button, Segmented, SummaryRow } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import ChildPickerCheck from '@/components/parent/ChildPickerCheck';
+import ScheduleConflictNotice, { ScheduleConflictCard } from './ScheduleConflictNotice';
 import { Sheet } from '@/components/parent/v2/Sheet';
 import { calculateGrossAmountForProvider } from '@/lib/payments/grossUp';
 import {
@@ -142,6 +143,8 @@ export function OneToOneBookingSheet({
   const [part, setPart] = useState<Part>('morning');
   const [startHour, setStartHour] = useState<number | null>(null);
   const [childId, setChildId] = useState<string | null>(null);
+  // The parent's clash warning for the chosen child and slot (from ChildPickerCheck).
+  const [clashNote, setClashNote] = useState<string | null>(null);
   const [childNames, setChildNames] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -444,6 +447,7 @@ export function OneToOneBookingSheet({
             start={slot?.start ?? null}
             end={slot?.end ?? null}
             onReady={setChildId}
+            onClash={setClashNote}
             showHeading={false}
           />
         </div>
@@ -586,6 +590,12 @@ export function OneToOneBookingSheet({
 
       {step === 'review' && subject && slot ? (
         <>
+          {/* A clash is a heads-up, not a stop: the booking still goes through. */}
+          {mode === 'parent' ? (
+            clashNote ? <ScheduleConflictCard message={clashNote} /> : null
+          ) : (
+            <ScheduleConflictNotice start={slot.start} end={slot.end} />
+          )}
           <div className="flex flex-col rounded-ds-card bw-hair border-border bg-surface-card px-ds-card py-ds-2">
             <SummaryRow label="Tutor" value={tutorName} />
             <SummaryRow label="Subject" value={subject.label} />

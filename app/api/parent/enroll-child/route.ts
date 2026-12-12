@@ -9,7 +9,6 @@ import { ParentAccessError, requireParentContext, requireParentChild } from '@/l
 import { trackForUser } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { syncProfileNow } from '@/lib/customerio/sync';
-import { findGroupEnrollmentConflict, conflictMessage } from '@/lib/services/scheduleConflict';
 import { hasAnyPrice, isPaidGroup } from '@/lib/payments/groupPricing';
 import { holdsPlace } from '@/lib/services/groupMembership';
 import { nextSessionLabel } from '@/lib/server/classJoinRequests';
@@ -77,9 +76,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'This child is already in this class.', status: existing.status }, { status: 409 });
     }
 
-    // Child schedule conflict (the group's upcoming occurrences vs the child's schedule).
-    const conflict = await findGroupEnrollmentConflict(admin, childId, groupId);
-    if (conflict) return NextResponse.json({ error: conflictMessage(conflict) }, { status: 409 });
+    // A schedule clash is a warning, not a refusal: the screen shows it before
+    // the person confirms (/api/schedule-conflict, /api/parent/booking/check), and
+    // the choice stays theirs.
 
     // Mirror the student self-join route (app/api/groups/[groupId]/members):
     // status is 'pending' when the class gates joins, else 'approved'. Only the

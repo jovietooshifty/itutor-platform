@@ -163,8 +163,19 @@ async function childGroupIds(admin: ServiceClient, studentId: string): Promise<s
   return [...ids];
 }
 
-// Human-readable 409 message for a blocked booking/enrolment.
-export function conflictMessage(c: ScheduleConflict): string {
-  const when = new Date(c.start).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  return `That time clashes with ${c.label} already on this student's schedule (${when}). Pick a different slot.`;
+// Human-readable heads-up for a schedule clash. A clash WARNS; it never blocks
+// a booking or an enrolment, so this reads as information, not a refusal.
+// `self` is the student looking at their own screen ("your schedule"); the
+// default is a parent reading about their child.
+export function conflictMessage(c: ScheduleConflict, opts?: { self?: boolean }): string {
+  const when = new Date(c.start).toLocaleString('en-TT', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'America/Port_of_Spain',
+  });
+  const whose = opts?.self ? 'your schedule' : "this student's schedule";
+  return `This overlaps with ${c.label} already on ${whose} (${when}). You can still go ahead.`;
 }

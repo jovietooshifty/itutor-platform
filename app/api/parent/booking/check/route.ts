@@ -211,8 +211,8 @@ export async function POST(request: NextRequest) {
       schedule: {
         checked: true,
         clear: false,
-        // §5's wording.
-        message: 'This student has a class which would conflict with this schedule',
+        // A heads-up, not a stop: the parent can still go ahead.
+        message: "This overlaps with something already on this student's schedule",
         detail: conflictMessage(conflict),
       },
       alternatives,

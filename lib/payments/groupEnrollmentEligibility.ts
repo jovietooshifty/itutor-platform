@@ -14,7 +14,6 @@
 //   checkCapacity         step 8
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { findGroupEnrollmentConflict, conflictMessage } from '@/lib/services/scheduleConflict';
 import { isEnrollableStatus, isPaidGroup } from '@/lib/payments/groupPricing';
 import { classBreakRefusal } from '@/lib/server/classBreak';
 import { canTakeSeat, seatConfigFromRow } from '@/lib/services/seatOccupancy';
@@ -199,17 +198,10 @@ export async function loadCheckoutContext(params: {
     } };
   }
 
-  // Step 6b: Child schedule conflict — the student's own upcoming schedule
-  // (1:1 + group) vs this class's occurrences. Block before creating a checkout.
-  // Skipped for a student continuing from a credit month: they are an ACTIVE
-  // member, so findGroupEnrollmentConflict would find this very class in their
-  // schedule and report it clashing with itself.
-  if (!continuingFromCreditMonth) {
-    const conflict = await findGroupEnrollmentConflict(admin, studentId, groupId);
-    if (conflict) {
-      return { ok: false as const, status: 409, body: { error: conflictMessage(conflict) } };
-    }
-  }
+  // Step 6b (was: block on a child schedule clash). A clash is a warning, not a
+  // refusal: the screen shows it before the person confirms
+  // (/api/schedule-conflict, /api/parent/booking/check) and the choice stays
+  // theirs, so nothing here stops a checkout.
 
   // Step 7: Duplicate pending checkout — reuse existing non-expired PENDING_PAYMENT enrollment
   const { data: pendingEnrollment } = await admin

@@ -29,7 +29,6 @@ import { isPhysicalClassesEnabled, PHYSICAL_CLASSES_DISABLED_MESSAGE } from '@/l
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { canTakeSeat, seatConfigFromRow } from '@/lib/services/seatOccupancy';
 import { formatOffersSeat, type SeatType } from '@/lib/utils/seatCapacity';
-import { findGroupEnrollmentConflict, conflictMessage } from '@/lib/services/scheduleConflict';
 import { resolveClassJoinGate } from '@/lib/server/classJoinRequests';
 import { classBreakRefusal } from '@/lib/server/classBreak';
 import { track } from '@/lib/analytics/track';
@@ -156,10 +155,9 @@ export async function POST(req: NextRequest, { params }: Params) {
       );
     }
 
-    const conflict = await findGroupEnrollmentConflict(admin, user.id, groupId);
-    if (conflict) {
-      return NextResponse.json({ error: conflictMessage(conflict) }, { status: 409 });
-    }
+    // A schedule clash is a warning, not a refusal: the screen shows it before
+    // the person confirms (/api/schedule-conflict, /api/parent/booking/check), and
+    // the choice stays theirs.
 
     // The seat's own price when the tutor set one, otherwise the class price.
     const seatPrice =

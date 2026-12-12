@@ -8,7 +8,6 @@ import { calculateCommissionForTutor } from '@/lib/utils/commissionCalculator';
 import { getStripeClient, ttdToCents } from '@/lib/payments/stripeClient';
 import { calculateGrossAmountForProvider } from '@/lib/payments/grossUp';
 import { resolvePayer } from '@/lib/payments/resolvePayer';
-import { findChildScheduleConflict, conflictMessage } from '@/lib/services/scheduleConflict';
 
 /**
  * Direct 1:1 booking, shared by the student route (/api/bookings/direct-book)
@@ -69,10 +68,9 @@ export async function runDirectBook(body: DirectBookBody, ctx: DirectBookContext
 
     const admin = getServiceClient();
 
-    // Child-side schedule conflict: block if the student already has an
-    // overlapping session/class on their own schedule.
-    const conflict = await findChildScheduleConflict(admin, user.id, requestedStartAt, requestedEndAt);
-    if (conflict) return NextResponse.json({ error: conflictMessage(conflict) }, { status: 409 });
+    // A schedule clash is a warning, not a refusal: the screen shows it before
+    // the person confirms (/api/schedule-conflict, /api/parent/booking/check), and
+    // the choice stays theirs.
 
     // 1. Check for duplicate (this student already booked this exact slot)
     const { data: existing } = await admin

@@ -33,6 +33,7 @@ import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import CheckoutCreditsChoice, { type CreditChoice } from '@/components/credits/CheckoutCreditsChoice';
 import { invalidateCredits, useCredits } from '@/lib/credits/useCredits';
 import { usePriceQuote } from '@/lib/promotions/couponLink';
+import ScheduleConflictNotice from '@/components/booking/ScheduleConflictNotice';
 import { CouponPriceNote, quoteChargeSentence } from '@/components/promotions/CouponPriceNote';
 
 export interface StudentJoinSheetProps {
@@ -381,6 +382,9 @@ function JoinSheetBody({
       }
     >
       <ClassRowCard group={group} />
+
+      {/* A clash with something already on their schedule: a heads-up, never a stop. */}
+      <ScheduleConflictNotice groupId={group.id} />
 
       {/* Coupon / scholarship / promotion price, and why a link's coupon did not apply. */}
       {!isFull && price > 0 ? <CouponPriceNote quote={quote} /> : null}

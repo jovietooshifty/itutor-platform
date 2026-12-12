@@ -53,6 +53,7 @@ export default function ChildPickerCheck({
   onReady,
   showHeading = true,
   variant = 'legacy',
+  onClash,
 }: {
   groupId?: string | null;
   start?: string | null;
@@ -63,6 +64,8 @@ export default function ChildPickerCheck({
   showHeading?: boolean;
   /** 'ds' = the new design system (parent new UI). Same logic, same checks. */
   variant?: 'legacy' | 'ds';
+  /** The clash warning for the chosen child and time, or null when there is none. */
+  onClash?: (message: string | null) => void;
 }) {
   const [children, setChildren] = useState<Child[]>([]);
   const [childId, setChildId] = useState<string | null>(null);
@@ -117,14 +120,23 @@ export default function ChildPickerCheck({
     if (childId) void runCheck(childId);
   }, [childId, runCheck]);
 
-  // A clash blocks; a level mismatch only needs acknowledging. That asymmetry is
-  // §5's, not an accident: one is a fact about the child's diary, the other is a
-  // judgement the parent is entitled to make.
+  // A clash only WARNS: the parent sees it and can still go ahead (it is also
+  // handed up through onClash so a later step can repeat it). A level mismatch
+  // needs acknowledging first; being in the class already does block, because
+  // there is nothing left to book.
   const alreadyIn = result?.alreadyIn ?? null;
   const clashes = result?.schedule.checked === true && result.schedule.clear === false;
   const needsLevelAck = Boolean(result?.levelMismatch) && !levelAccepted;
   const canProceed =
-    Boolean(childId) && !checking && !alreadyIn && !clashes && !needsLevelAck;
+    Boolean(childId) && !checking && !alreadyIn && !needsLevelAck;
+
+  const clashText =
+    clashes && result?.schedule.checked === true
+      ? result.schedule.detail ?? result.schedule.message
+      : null;
+  useEffect(() => {
+    onClash?.(clashText);
+  }, [clashText, onClash]);
 
   useEffect(() => {
     onReady?.(canProceed ? childId : null);
@@ -221,7 +233,7 @@ export default function ChildPickerCheck({
             </Row>
           ) : (
             <>
-              <Row tone="neutral" icon={<Info className="size-4" />}>
+              <Row tone="warn" icon={<Info className="size-4" />}>
                 <strong>{result.schedule.message}</strong>
                 {result.schedule.detail && (
                   <span className="mt-0.5 block text-muted-foreground">{result.schedule.detail}</span>
@@ -309,14 +321,16 @@ function Row({
   icon,
   children,
 }: {
-  tone: 'ok' | 'neutral';
+  tone: 'ok' | 'neutral' | 'warn';
   icon: React.ReactNode;
   children: React.ReactNode;
 }) {
   const cls =
     tone === 'ok'
       ? 'border-brand/30 bg-brand/10 text-ink'
-      : 'border-border bg-muted/40 text-ink';
+      : tone === 'warn'
+        ? 'border-amber-300 bg-amber-50 text-ink'
+        : 'border-border bg-muted/40 text-ink';
   return (
     <div className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-sm ${cls}`}>
       <span className={tone === 'ok' ? 'mt-0.5 text-brand' : 'mt-0.5 text-muted-foreground'}>{icon}</span>
@@ -515,7 +529,6 @@ function DsPicker({
       {!childId && kids.length > 1 ? (
         <p className="m-0 font-body text-[13px] text-ink-muted">Choose a child to continue.</p>
       ) : null}
-      {clashes ? <p className="m-0 font-body text-[13px] text-ink-muted">Pick a different time to continue.</p> : null}
       {alreadyIn && kids.length > 1 ? (
         <p className="m-0 font-body text-[13px] text-ink-muted">Choose another child to continue.</p>
       ) : null}
