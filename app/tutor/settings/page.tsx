@@ -13,6 +13,7 @@ import CountrySelect from '@/components/CountrySelect';
 import TutorShell from '@/components/tutor/TutorShell';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import TutorSettingsV2 from '@/components/tutor/v2/TutorSettingsV2';
+import PayoutCurrencyCard from '@/components/tutor/PayoutCurrencyCard';
 
 type Section = 'profile' | 'teaching' | 'notifications' | 'security' | 'payouts';
 
@@ -439,7 +440,7 @@ function SettingsContent() {
             </>
           )}
 
-          {section === 'payouts' && <PayoutAccountForm />}
+          {section === 'payouts' && (<><PayoutAccountForm /><PayoutCurrencyCard /></>)}
         </div>
       </div>
 

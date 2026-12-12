@@ -22,6 +22,7 @@ import { DownloadSimple } from '@phosphor-icons/react';
 import { Button, Segmented, Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
+import { useTutorPayoutCurrency } from '@/lib/hooks/useTutorPayoutCurrency';
 import TutorV2Shell from './TutorV2Shell';
 
 type Period = 'day' | 'week' | 'month';
@@ -72,6 +73,8 @@ export default function TutorInsightsV2() {
 function InsightsBody() {
   const router = useRouter();
   const { profile, loading } = useProfile();
+  // Collected is what families paid (TT$). USD-paid tutors get a ≈ US$ hint at today's CBTT rate.
+  const { approxUsdLabel } = useTutorPayoutCurrency();
   const [period, setPeriod] = useState<Period>('week');
   const [data, setData] = useState<Insights | null>(null);
   const [error, setError] = useState(false);
@@ -174,7 +177,11 @@ function InsightsBody() {
           value={data ? String(lessonsTotal) : null}
           hint={data ? `${data.lessons.group} group, ${data.lessons.oneToOne} one-on-one` : ' '}
         />
-        <Stat label="Collected" value={data ? money(data.collected) : null} hint="Before fees" />
+        <Stat
+          label="Collected"
+          value={data ? money(data.collected) : null}
+          hint={data && approxUsdLabel(data.collected) ? `Before fees · ${approxUsdLabel(data.collected)} at today's CBTT rate` : 'Before fees'}
+        />
         <Stat label="Renewals" value={data ? String(data.renewals) : null} hint="Paid again for a class" />
       </div>
 
@@ -231,7 +238,8 @@ function InsightsBody() {
                     <div className="flex flex-wrap items-baseline justify-between gap-x-ds-3">
                       <span className="min-w-0 break-words text-[15px] font-extrabold text-ink">{r.label}</span>
                       <span className="text-[14px] font-bold tabular-nums text-ink-muted">
-                        {money(r.amount)} · {r.share}%
+                        {money(r.amount)}
+                        {approxUsdLabel(r.amount) ? ` (${approxUsdLabel(r.amount)})` : ''} · {r.share}%
                       </span>
                     </div>
                     <div className="h-[8px] w-full overflow-hidden rounded-ds-full bg-surface-sunken">

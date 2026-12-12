@@ -290,6 +290,7 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
           { href: '/admin/lesson-payments', label: 'Lesson Payments', icon: icons.banknote },
           { href: '/admin/tutor-commissions', label: 'Tutor Commissions', icon: icons.banknote },
           { href: '/admin/payouts', label: 'Payouts', icon: icons.banknote },
+          { href: '/admin/fx-rates', label: 'Exchange Rates', icon: icons.banknote },
           { href: '/admin/payout-cases', label: 'Payout Cases', icon: icons.banknote },
           { href: '/admin/refunds', label: 'Refunds', icon: icons.refund },
         ]},
