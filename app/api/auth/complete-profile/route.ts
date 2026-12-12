@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
+import { applySignupLinkCode } from '@/lib/analytics/signupCode';
 import { isParentAccountsEnabled, PARENT_ACCOUNTS_DISABLED_MESSAGE } from '@/lib/featureFlags/parentAccounts';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,10 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { role } = body;
     const service = getServiceClient();
+
+    // Google signups finish here: their optional link code (Marketing spec Q4).
+    // Only fills a first touch with no link in it; never throws.
+    if (body.referral_code) await applySignupLinkCode(service, user.id, body.referral_code);
 
     if (role === 'student') {
       const { form_level, school, institution_id } = body;

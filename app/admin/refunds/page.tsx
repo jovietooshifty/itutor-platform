@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 
 interface RefundablePayment {
   id: string;
@@ -59,7 +58,6 @@ export default function AdminRefundsPage() {
         .eq('id', user.id)
         .single();
       if (profile?.role !== 'admin') { router.push('/login'); return; }
-      if (isEmailManagementOnlyAdmin(profile.email)) { router.replace('/admin/emails'); return; }
       setAuthLoading(false);
       await load();
     })();

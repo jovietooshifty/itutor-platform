@@ -2,16 +2,13 @@
 // ADMIN AUTHENTICATION MIDDLEWARE
 // =====================================================
 // Checks if user has admin/reviewer privileges
-// Admin role: profiles.is_reviewer = true OR profiles.role = 'admin'
+// Admin role: profiles.is_reviewer = true OR profiles.role = 'admin'.
+// The 'marketing' role passes only requireAdmin('marketing').
 
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import {
-  type AdminAccessScope,
-  canAccessAdminScope,
-  isEmailManagementOnlyAdmin,
-} from '@/lib/auth/adminAccess';
+import { type AdminAccessScope, canAccessAdminScope } from '@/lib/auth/adminAccess';
 
 export async function requireAdmin(scope: AdminAccessScope = 'full') {
   const cookieStore = cookies();
@@ -66,30 +63,12 @@ export async function requireAdmin(scope: AdminAccessScope = 'full') {
     };
   }
 
-  if (scope === 'email-management' && isEmailManagementOnlyAdmin(profile.email)) {
-    return {
-      error: null,
-      user,
-      profile,
-    };
-  }
-
-  // Check admin privileges: is_reviewer = true OR role = 'admin'
-  if (!profile.is_reviewer && profile.role !== 'admin') {
-    console.error('User lacks admin privileges:', profile);
+  // Admins and reviewers pass every scope; the marketing role passes only the
+  // 'marketing' scope. See lib/auth/adminAccess.ts.
+  if (!canAccessAdminScope(profile, scope)) {
+    console.error('User lacks admin privileges for scope', scope, profile.id);
     return {
       error: NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 }),
-      user,
-      profile,
-    };
-  }
-
-  if (!canAccessAdminScope(profile.email, scope)) {
-    return {
-      error: NextResponse.json(
-        { error: 'Forbidden: this account is restricted to Email Management only' },
-        { status: 403 }
-      ),
       user,
       profile,
     };

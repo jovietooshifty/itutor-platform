@@ -178,7 +178,7 @@ export default function QuestionDetailPage() {
   const canPost = user_membership?.status === 'active';
 
   return (
-    <DashboardLayout role={profile.role} userName={profile.full_name || 'User'}>
+    <DashboardLayout role={profile.role === 'marketing' ? 'admin' : profile.role} userName={profile.full_name || 'User'}>
       <div className="max-w-4xl mx-auto">
         {/* Breadcrumbs */}
         <div className="flex items-center gap-2 text-sm text-gray-600 mb-6">

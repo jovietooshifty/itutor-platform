@@ -11,7 +11,6 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 import { REPORT_REASONS } from '@/lib/messaging/safety';
 
 type Person = { id: string; name: string; role: string | null; totalReports?: number };
@@ -60,7 +59,6 @@ export default function AdminMessageReportsPage() {
       if (!user) { router.push('/login'); return; }
       const { data: profile } = await supabase.from('profiles').select('role, email').eq('id', user.id).single();
       if (profile?.role !== 'admin') { router.push('/login'); return; }
-      if (isEmailManagementOnlyAdmin(profile.email)) { router.replace('/admin/emails'); return; }
       setAuthLoading(false);
     })();
   }, [router]);

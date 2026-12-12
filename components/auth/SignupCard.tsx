@@ -64,7 +64,7 @@ export default function SignupCard({
     username, setUsername, usernameError, usernameChecking, usernameAvailable,
     email, setEmail, country, setCountry,
     password, setPassword, passwordValid, showPw, setShowPw,
-    agree, setAgree, marketingConsent, setMarketingConsent, detailsValid,
+    agree, setAgree, marketingConsent, setMarketingConsent, referralCode, setReferralCode, detailsValid,
     role, setRole, parentAccountsEnabled,
     code, setCode, resendIn, resendLoading, verifyError, verifying,
     affiliation, setAffiliation, studentInstitution, setStudentInstitution, year, setYear,
@@ -176,6 +176,13 @@ export default function SignupCard({
                             {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                           </button>
                         </div>
+                      </Field>
+
+                      <Field label="Invite or referral code (optional)">
+                        <input type="text" value={referralCode} onChange={(e) => setReferralCode(e.target.value)}
+                          placeholder="If someone gave you one" autoComplete="off" autoCapitalize="none" maxLength={80}
+                          className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none transition focus:border-itutor-green focus:ring-2 focus:ring-green-100"
+                          disabled={loading} />
                       </Field>
 
                       <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-sm text-gray-500">

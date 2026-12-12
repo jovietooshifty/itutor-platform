@@ -67,6 +67,10 @@
     {
       "path": "/api/cron/verification-cleanup?apply=1",
       "schedule": "45 2 * * *"
+    },
+    {
+      "path": "/api/cron/confirm-paid-joins",
+      "schedule": "15 5 * * *"
     }
   ]
 }

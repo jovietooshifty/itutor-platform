@@ -160,6 +160,8 @@ export function useSignupFlow({
   // Ticked by default: the copy beside it says so, and the server treats an
   // absent field as consent, so the two agree.
   const [marketingConsent, setMarketingConsent] = useState(true);
+  // Optional link code from a school lead or creator (Marketing spec Q4).
+  const [referralCode, setReferralCode] = useState('');
   const [usernameError, setUsernameError] = useState('');
   const [usernameChecking, setUsernameChecking] = useState(false);
   const [usernameAvailable, setUsernameAvailable] = useState(false);
@@ -436,6 +438,7 @@ export function useSignupFlow({
           role,
           verificationCode: joined,
           marketingConsent,
+          referralCode: referralCode.trim() || undefined,
           ...(name.length >= 2 ? { name } : {}),
         }),
       });
@@ -541,7 +544,7 @@ export function useSignupFlow({
     email, setEmail, emailValid,
     country, setCountry,
     password, setPassword, passwordValid, showPw, setShowPw,
-    agree, setAgree, marketingConsent, setMarketingConsent,
+    agree, setAgree, marketingConsent, setMarketingConsent, referralCode, setReferralCode,
     detailsValid,
     role, setRole, parentAccountsEnabled,
     code, setCode, resendIn, resendLoading, verifyError, verifying,

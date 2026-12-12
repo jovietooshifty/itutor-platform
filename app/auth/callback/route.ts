@@ -5,7 +5,7 @@ import { bootstrapProfileIfMissing } from '@/lib/server/bootstrapProfileIfMissin
 import { getServiceClient } from '@/lib/supabase/server';
 import {
   getAdminHomePath,
-  isEmailManagementOnlyAdmin,
+  isMarketingRole,
 } from '@/lib/auth/adminAccess';
 import { isSameOriginPath } from '@/lib/utils/safeRedirect';
 import { adoptFinderRunFromCookie } from '@/lib/finder/adoptFromCookie';
@@ -159,7 +159,7 @@ export async function GET(request: NextRequest) {
         }
         if (role === 'tutor') return NextResponse.redirect(new URL(finalDest('/tutor/dashboard'), request.url));
         if (role === 'parent') return NextResponse.redirect(new URL(finalDest('/parent/dashboard'), request.url));
-        if (role === 'admin') return NextResponse.redirect(new URL(finalDest(getAdminHomePath(userEmail!)), request.url));
+        if (role === 'admin' || isMarketingRole(role)) return NextResponse.redirect(new URL(finalDest(getAdminHomePath(role)), request.url));
       }
     }
 
@@ -217,7 +217,7 @@ export async function GET(request: NextRequest) {
           }
           if (r === 'tutor') return NextResponse.redirect(new URL(finalDest('/tutor/dashboard'), request.url));
           if (r === 'parent') return NextResponse.redirect(new URL(finalDest('/parent/dashboard'), request.url));
-          if (r === 'admin') return NextResponse.redirect(new URL(finalDest(getAdminHomePath(userEmail)), request.url));
+          if (r === 'admin' || isMarketingRole(r)) return NextResponse.redirect(new URL(finalDest(getAdminHomePath(r)), request.url));
         }
         console.log('➡️ No linked account found — redirecting to role selection');
         return NextResponse.redirect(new URL(completeRolePath(), request.url));
@@ -243,11 +243,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(new URL(completeRolePath(), request.url));
     }
 
-    if (isEmailManagementOnlyAdmin(userEmail)) {
-      console.log('➡️ Redirecting email-only account to admin emails');
-      return NextResponse.redirect(new URL('/admin/emails', request.url));
-    }
-
     // Check if profile is complete based on role
     if (role === 'student') {
       if (!profile.form_level) {
@@ -263,8 +258,8 @@ export async function GET(request: NextRequest) {
     } else if (role === 'tutor') {
       console.log('➡️ Redirecting to tutor dashboard');
       return NextResponse.redirect(new URL(finalDest('/tutor/dashboard'), request.url));
-    } else if (role === 'admin') {
-      const adminPath = getAdminHomePath(userEmail);
+    } else if (role === 'admin' || isMarketingRole(role)) {
+      const adminPath = getAdminHomePath(role);
       console.log('➡️ Redirecting to admin area:', adminPath);
       return NextResponse.redirect(new URL(finalDest(adminPath), request.url));
     }

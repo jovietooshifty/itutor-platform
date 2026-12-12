@@ -12,6 +12,9 @@ import {
 } from '@/lib/analytics/attribution';
 
 const PROTECTED_ADMIN_PATHS = ['/admin'];
+
+/** Request header carrying the pathname to server components. */
+const PATHNAME_HEADER = 'x-itutor-pathname';
 const PROTECTED_REVIEWER_PATHS = ['/reviewer'];
 
 /**
@@ -123,6 +126,16 @@ interface PendingCookie {
 
 function collectAttributionCookies(request: NextRequest): PendingCookie[] {
   const pending: PendingCookie[] = [];
+
+  // /r/[code] writes all three cookies itself, and its first-touch cookie
+  // carries the link's code. Writing them here too would race it with a second
+  // Set-Cookie of each: Instagram appends ?utm_source=ig to every bio-link tap,
+  // so this function would mint a first touch WITHOUT the code, and if the
+  // browser kept that one the signup would never be credited to the link. A
+  // second itutor_anon would likewise split one visitor into two.
+  const { pathname } = request.nextUrl;
+  if (pathname === '/r' || pathname.startsWith('/r/')) return pending;
+
   const attribution = readAttributionFromUrl(request.nextUrl);
 
   if (attribution) {
@@ -196,9 +209,16 @@ export async function middleware(request: NextRequest) {
 
   const attributionCookies = collectAttributionCookies(request);
 
+  // Pass the pathname to server components. app/admin/layout.tsx uses it to
+  // keep the marketing role on its allowed pages (layouts get no pathname of
+  // their own). Always overwritten here, so a client cannot supply it.
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set(PATHNAME_HEADER, pathname);
+  const next = () => NextResponse.next({ request: { headers: requestHeaders } });
+
   // Block unauthenticated access to admin/reviewer routes at the server level
   if (isProtectedPath(pathname)) {
-    const response = applyCookies(NextResponse.next(), attributionCookies);
+    const response = applyCookies(next(), attributionCookies);
 
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -232,7 +252,7 @@ export async function middleware(request: NextRequest) {
     isAnonymousFirstPath(pathname) ||
     !hasSessionCookie(request)
   ) {
-    return applyCookies(NextResponse.next(), attributionCookies);
+    return applyCookies(next(), attributionCookies);
   }
 
   // Feedback redirect check for authenticated pages. Time-boxed and fail-open:
@@ -250,7 +270,7 @@ export async function middleware(request: NextRequest) {
     });
 
     if (!res.ok) {
-      return applyCookies(NextResponse.next(), attributionCookies);
+      return applyCookies(next(), attributionCookies);
     }
 
     const data = (await res.json().catch(() => ({}))) as { redirectTo?: string | null };
@@ -268,7 +288,7 @@ export async function middleware(request: NextRequest) {
     clearTimeout(timer);
   }
 
-  return applyCookies(NextResponse.next(), attributionCookies);
+  return applyCookies(next(), attributionCookies);
 }
 
 export const config = {

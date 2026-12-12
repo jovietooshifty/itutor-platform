@@ -10,7 +10,7 @@
  */
 
 import { setRememberMePreference, createSupabaseClient } from '@/lib/supabase/client';
-import { getAdminHomePath, isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
+import { getAdminHomePath, isMarketingRole } from '@/lib/auth/adminAccess';
 import { safeRedirectPath } from '@/lib/utils/safeRedirect';
 
 export type PasswordLoginResult =
@@ -72,9 +72,9 @@ export async function passwordLogin({
     // `?redirect=` here was an open redirect for anyone who signed in.
     const redirectUrl = safeRedirectPath(redirect);
 
-    if (isEmailManagementOnlyAdmin(profileData.email)) return { ok: true, to: '/admin/emails' };
+    if (isMarketingRole(profileData.role)) return { ok: true, to: getAdminHomePath(profileData.role) };
     if (redirectUrl) return { ok: true, to: redirectUrl };
-    if (profileData.role === 'admin') return { ok: true, to: getAdminHomePath(profileData.email) };
+    if (profileData.role === 'admin') return { ok: true, to: getAdminHomePath(profileData.role) };
     if (profileData.is_reviewer) return { ok: true, to: '/reviewer/dashboard' };
 
     // The one-time Finder backfill. It sits BELOW the redirect and admin

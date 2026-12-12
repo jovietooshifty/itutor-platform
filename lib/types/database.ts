@@ -1,4 +1,4 @@
-export type UserRole = 'student' | 'parent' | 'tutor' | 'admin';
+export type UserRole = 'student' | 'parent' | 'tutor' | 'admin' | 'marketing';
 
 export interface Profile {
   id: string;

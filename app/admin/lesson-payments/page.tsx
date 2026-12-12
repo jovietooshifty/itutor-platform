@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react';
 import BatchAmount from '@/components/admin/BatchAmount';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
-import { isEmailManagementOnlyAdmin } from '@/lib/auth/adminAccess';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
 import DashboardLayout from '@/components/DashboardLayout';
 import {
@@ -430,7 +429,6 @@ export default function LessonPaymentsPage() {
         .eq('id', user.id)
         .single();
       if (profile?.role !== 'admin') { router.push('/login'); return; }
-      if (isEmailManagementOnlyAdmin(profile.email)) { router.replace('/admin/emails'); return; }
       setAuthLoading(false);
     })();
   }, []);

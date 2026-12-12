@@ -5,15 +5,20 @@
 //          ?export=csv          every code: code, value, status, redeemed by, redeemed at
 //          ?all=1               every code (for QR downloads and the print sheet)
 //   PATCH  {action}             pause | resume | end | void_unused
-//          {action:'edit', name?, note?, starts_at?, ends_at?, max_redemptions?, value_ttd?}
-//          value_ttd only for a promo, and only for FUTURE redemptions: each
-//          redemption copied the value it was granted.
+//          {action:'edit', name?, note?, starts_at?, ends_at?, max_redemptions?,
+//                          value_ttd?, budget_ttd?, max_per_account?}
+//          value_ttd and budget_ttd may change on a live campaign (spec Q10).
+//          A new value applies to FUTURE redemptions only: each redemption
+//          copied the value it was granted. A budget may not drop below what
+//          is already committed.
 //
-// Writes need role 'admin' and are audited.
+// Writes need role 'admin' or 'marketing'. Every write is audited BEFORE it is
+// made, and is refused if the audit row cannot be written: these codes create
+// money.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/supabase/server';
-import { logAdminAction } from '@/lib/services/adminAudit';
+import { logAdminActionStrict } from '@/lib/services/adminAudit';
 import { requireCreditAdmin } from '@/lib/credits/adminAccess';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +33,7 @@ const csvCell = (v: unknown) => {
 };
 
 export async function GET(req: NextRequest, { params }: Params) {
-  const { error } = await requireCreditAdmin();
+  const { error } = await requireCreditAdmin({ marketing: true });
   if (error) return error;
   const { campaignId } = await params;
   const admin = getServiceClient();
@@ -107,8 +112,16 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (q) codeQuery = codeQuery.ilike('code', `%${q}%`);
   const { data: codes, count } = await codeQuery;
 
-  const { data: stats } = await admin.rpc('credit_campaign_stats');
+  const [{ data: stats }, { data: budget }] = await Promise.all([
+    admin.rpc('credit_campaign_stats'),
+    admin.rpc('credit_campaign_budget'),
+  ]);
   const s = ((stats ?? []) as Array<Record<string, unknown>>).find((x) => x.campaign_id === campaignId) ?? {};
+  const committed = Number(
+    ((budget ?? []) as Array<{ campaign_id: string; committed_ttd: number }>).find((x) => x.campaign_id === campaignId)
+      ?.committed_ttd ?? 0
+  );
+  const budgetTtd = campaign.budget_ttd === null || campaign.budget_ttd === undefined ? null : Number(campaign.budget_ttd);
 
   return NextResponse.json({
     campaign: { ...campaign, value_ttd: Number(campaign.value_ttd) },
@@ -121,6 +134,9 @@ export async function GET(req: NextRequest, { params }: Params) {
       value_outstanding: Number(s.value_outstanding ?? 0),
       value_expired: Number(s.value_expired ?? 0),
       value_clawed_back: Number(s.value_clawed_back ?? 0),
+      budget_ttd: budgetTtd,
+      budget_committed_ttd: committed,
+      budget_left_ttd: budgetTtd === null ? null : Math.max(0, Math.round((budgetTtd - committed) * 100) / 100),
     },
     codes: (codes ?? []).map((c) => {
       const latest = (byCode.get(c.id) ?? [])[0];
@@ -147,7 +163,7 @@ export async function GET(req: NextRequest, { params }: Params) {
 }
 
 export async function PATCH(req: NextRequest, { params }: Params) {
-  const { error, admin: actor } = await requireCreditAdmin({ write: true });
+  const { error, admin: actor } = await requireCreditAdmin({ write: true, marketing: true });
   if (error) return error;
   const { campaignId } = await params;
   const service = getServiceClient();
@@ -159,23 +175,32 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const action = String(body.action ?? '');
   const now = new Date().toISOString();
   let details: Record<string, unknown> = { action };
+  // Each branch validates and describes its change, then leaves the write to
+  // run only after the audit row is in.
+  let apply: () => PromiseLike<{ error: { message: string } | null }>;
 
   if (action === 'pause' || action === 'resume' || action === 'end') {
     const status = action === 'pause' ? 'paused' : action === 'resume' ? 'active' : 'ended';
     if (campaign.status === 'ended' && action !== 'end') {
       return NextResponse.json({ error: 'An ended campaign cannot be restarted. Create a new one.' }, { status: 409 });
     }
-    await service.from('credit_campaigns').update({ status, updated_at: now }).eq('id', campaignId);
+    apply = () => service.from('credit_campaigns').update({ status, updated_at: now }).eq('id', campaignId);
     details = { action, from: campaign.status, to: status };
   } else if (action === 'void_unused') {
-    const { data: voided } = await service
+    const { count: unused } = await service
       .from('credit_codes')
-      .update({ status: 'void' })
+      .select('id', { count: 'exact', head: true })
       .eq('campaign_id', campaignId)
       .eq('use_count', 0)
-      .eq('status', 'active')
-      .select('id');
-    details = { action, voided: (voided ?? []).length };
+      .eq('status', 'active');
+    apply = () =>
+      service
+        .from('credit_codes')
+        .update({ status: 'void' })
+        .eq('campaign_id', campaignId)
+        .eq('use_count', 0)
+        .eq('status', 'active');
+    details = { action, unused_codes: unused ?? 0 };
   } else if (action === 'edit') {
     const update: Record<string, unknown> = { updated_at: now };
     const changed: Record<string, { from: unknown; to: unknown }> = {};
@@ -209,23 +234,57 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       set('max_redemptions', v);
     }
     if (body.value_ttd !== undefined) {
-      if (campaign.kind !== 'promo') {
-        return NextResponse.json({ error: 'A batch’s value is fixed; create a new batch instead.' }, { status: 400 });
-      }
       const v = Math.round(Number(body.value_ttd) * 100) / 100;
       if (!(v > 0) || v > 10_000) return NextResponse.json({ error: 'Enter a TT$ value' }, { status: 400 });
       set('value_ttd', v);
     }
-    await service.from('credit_campaigns').update(update).eq('id', campaignId);
+    if (body.budget_ttd !== undefined) {
+      const v = body.budget_ttd === null || body.budget_ttd === '' ? null : Math.round(Number(body.budget_ttd) * 100) / 100;
+      if (v !== null && !(v > 0 && v <= 10_000_000)) {
+        return NextResponse.json({ error: 'Enter a TT$ budget' }, { status: 400 });
+      }
+      if (v !== null) {
+        const { data: budget } = await service.rpc('credit_campaign_budget');
+        const committed = Number(
+          ((budget ?? []) as Array<{ campaign_id: string; committed_ttd: number }>).find((x) => x.campaign_id === campaignId)
+            ?.committed_ttd ?? 0
+        );
+        if (v < committed) {
+          return NextResponse.json(
+            { error: `TT$${committed.toFixed(2)} is already committed; the budget cannot be lower.` },
+            { status: 400 }
+          );
+        }
+      }
+      set('budget_ttd', v);
+    }
+    if (body.max_per_account !== undefined) {
+      const v = body.max_per_account === null || body.max_per_account === '' ? null : Number(body.max_per_account);
+      if (v !== null && !(Number.isInteger(v) && v >= 1)) {
+        return NextResponse.json({ error: 'The per-account limit must be a whole number' }, { status: 400 });
+      }
+      set('max_per_account', v);
+    }
+    apply = () => service.from('credit_campaigns').update(update).eq('id', campaignId);
     details = { action, changed };
   } else {
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
   }
 
-  await logAdminAction(
-    { id: actor.id, email: actor.email },
-    { action: `credits.campaign.${action}`, targetType: 'credit_campaign', targetId: campaignId, targetLabel: campaign.name, details }
-  );
+  try {
+    await logAdminActionStrict(
+      { id: actor.id, email: actor.email },
+      { action: `credits.campaign.${action}`, targetType: 'credit_campaign', targetId: campaignId, targetLabel: campaign.name, details }
+    );
+  } catch {
+    return NextResponse.json({ error: 'Could not write the audit log, so nothing was changed. Try again.' }, { status: 503 });
+  }
+
+  const { error: applyErr } = await apply();
+  if (applyErr) {
+    console.error('[credit-codes] PATCH failed after audit:', applyErr.message);
+    return NextResponse.json({ error: 'The change could not be saved.' }, { status: 500 });
+  }
 
   const { data: fresh } = await service.from('credit_campaigns').select('*').eq('id', campaignId).maybeSingle();
   return NextResponse.json({ ok: true, campaign: fresh, details });
