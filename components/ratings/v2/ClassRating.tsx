@@ -55,7 +55,7 @@ export function StarPicker({ value, onChange, label }: { value: number; onChange
           onClick={() => onChange(n)}
           className="ds-press flex size-11 items-center justify-center rounded-ds-sm border-0 bg-transparent p-0 cursor-pointer"
         >
-          <Star size={30} weight={n <= value ? 'fill' : 'regular'} className={n <= value ? 'text-accent-orange' : 'text-ink-faint'} aria-hidden />
+          <Star size={30} weight={n <= value ? 'fill' : 'regular'} className={n <= value ? 'text-accent-yellow' : 'text-ink-faint'} aria-hidden />
         </button>
       ))}
     </div>

@@ -633,16 +633,19 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange }: 
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-white/95 text-ink px-4 py-2 text-right">
                 <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">{group.billingModel === 'per-month' ? 'per month' : 'per session'}</div>
-                {group.activePromotion ? (
+                {(group.pricePerSession ?? 0) <= 0 ? (
+                  // A free class carries no discount, whatever promotion row exists.
+                  <div className="text-lg font-bold">Free</div>
+                ) : group.activePromotion ? (
                   <>
                     <div className="flex items-center gap-1.5 justify-end">
                       <span className="text-sm font-bold px-2.5 py-1 rounded-full bg-amber-400 text-amber-900">{group.activePromotion.discount}% off</span>
-                      <span className="text-lg font-bold text-brand-deep">TTD {Math.round((group.pricePerSession ?? 0) * (1 - group.activePromotion.discount / 100))}</span>
+                      <span className="text-lg font-bold text-brand-deep">{fmtTTD(Math.round((group.pricePerSession ?? 0) * (1 - group.activePromotion.discount / 100)))}</span>
                     </div>
-                    <div className="text-[11px] text-muted-foreground line-through">TTD {group.pricePerSession ?? 0}</div>
+                    <div className="text-[11px] text-muted-foreground line-through">{fmtTTD(group.pricePerSession ?? 0)}</div>
                   </>
                 ) : (
-                  <div className="text-lg font-bold">TTD {group.pricePerSession ?? 0}</div>
+                  <div className="text-lg font-bold">{fmtTTD(group.pricePerSession ?? 0)}</div>
                 )}
               </div>
               {!isOneOnOne && (

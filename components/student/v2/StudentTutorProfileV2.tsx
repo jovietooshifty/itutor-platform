@@ -158,7 +158,7 @@ export function StudentTutorProfileV2({
             {stats.map((s, i) => (
               <div key={i} className={cn('flex min-w-0 flex-1 flex-col items-center gap-[2px] px-[6px] py-ds-3', i === 1 && 'border-x border-line-soft')}>
                 <span className="inline-flex items-center gap-1 font-display text-[18px] font-extrabold tracking-[-0.18px] text-ink">
-                  {'star' in s && s.star ? <Star size={15} weight="fill" className="text-accent-orange" aria-hidden /> : null}
+                  {'star' in s && s.star ? <Star size={15} weight="fill" className="text-accent-yellow" aria-hidden /> : null}
                   {s.big}
                 </span>
                 <span className="font-body text-[13px] font-extrabold text-ink-muted">{s.small}</span>
@@ -225,7 +225,7 @@ export function StudentTutorProfileV2({
                     <span className="flex items-center gap-ds-2">
                       <span className="inline-flex" aria-label={`${r.stars} out of 5`}>
                         {Array.from({ length: 5 }, (_, i) => (
-                          <Star key={i} size={14} weight="fill" className={i < r.stars ? 'text-accent-orange' : 'text-border'} aria-hidden />
+                          <Star key={i} size={14} weight="fill" className={i < r.stars ? 'text-accent-yellow' : 'text-border'} aria-hidden />
                         ))}
                       </span>
                       <span className="font-body text-[14px] font-extrabold text-ink">{r.who}</span>

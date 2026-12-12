@@ -36,7 +36,7 @@ import {
   loadBitmap,
   renderBanner,
 } from '@/lib/utils/bannerCanvas';
-import { type ScheduleEntry } from '@/lib/utils/scheduleFormat';
+import { type ScheduleEntry, formatAstTimeRange } from '@/lib/utils/scheduleFormat';
 import { preorderReasonMessage, type PreorderIneligibility } from '@/lib/payments/secureSpot';
 import ClassPausePanel from '@/components/tutor/ClassPausePanel';
 import ScheduleSessionsModal, { type CreatedOccurrence } from '@/components/tutor/classes/ScheduleSessionsModal';
@@ -243,7 +243,7 @@ export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode,
               {valid ? d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }) : 'Scheduled'}
             </div>
             <div className="text-[12px] text-ink-muted tabular-nums">
-              {valid ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}{valid ? ' · ' : ''}{durLabel}
+              {valid ? formatAstTimeRange(d, durationMin) : durLabel}
             </div>
             <div className="mt-ds-1 flex flex-wrap items-center gap-ds-1">
               <Tag tone={statusTag.tone}>{statusTag.label}</Tag>

@@ -390,7 +390,7 @@ export default function StudentEnrolledClassV2({ groupId }: { groupId: string })
             aria-label={myRating.state === 'open' ? `Rate ${group.tutorName.split(' ')[0]}` : 'Your rating'}
             className="ds-press relative flex size-11 items-center justify-center rounded-ds-sm border-0 bg-transparent text-ink cursor-pointer lg:hidden"
           >
-            <Star size={24} weight={myRating.state === 'rated' ? 'fill' : 'bold'} className={myRating.state === 'rated' ? 'text-accent-orange' : undefined} aria-hidden />
+            <Star size={24} weight={myRating.state === 'rated' ? 'fill' : 'bold'} className={myRating.state === 'rated' ? 'text-accent-yellow' : undefined} aria-hidden />
             {myRating.state === 'open' ? <span className="absolute right-[8px] top-[8px] size-2.5 rounded-ds-full bg-accent-orange" aria-hidden /> : null}
           </button>
         ) : null}
