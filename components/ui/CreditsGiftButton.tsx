@@ -12,6 +12,11 @@
  * With a spendable balance it becomes a pill with the amount (the old pill's
  * look, so nothing changes for people who already have credits). With nothing
  * to spend it is a plain round icon with no badge, so it never shows "TT$0".
+ *
+ * Phones: below 390px the student bar (logo, search, inbox, bell, account) has
+ * no room for an amount, so the pill collapses to the same round icon there;
+ * the balance is the first thing on the Credits page it opens, and the amount
+ * stays in the accessible name.
  */
 
 import { useRouter } from 'next/navigation';
@@ -36,10 +41,10 @@ export function CreditsGiftButton({ href, enabled = true }: { href: string; enab
         onClick={go}
         aria-label={`Rewards: ${pillAmount(balance)} in credits`}
         title="Rewards and referrals"
-        className="ds-press mr-ds-1 inline-flex h-[34px] items-center gap-ds-1h rounded-ds-sm border-0 bg-ink px-ds-3 font-display text-[13px] font-extrabold tabular-nums text-accent-yellow cursor-pointer"
+        className="ds-press mr-ds-1 inline-flex h-[34px] shrink-0 items-center gap-ds-1h rounded-ds-sm border-0 bg-ink px-ds-3 font-display text-[13px] font-extrabold tabular-nums text-accent-yellow cursor-pointer max-[389px]:w-[34px] max-[389px]:justify-center max-[389px]:rounded-full max-[389px]:px-0"
       >
         <Gift size={16} weight="bold" aria-hidden />
-        {pillAmount(balance)}
+        <span className="max-[389px]:hidden">{pillAmount(balance)}</span>
       </button>
     );
   }
@@ -50,7 +55,7 @@ export function CreditsGiftButton({ href, enabled = true }: { href: string; enab
       onClick={go}
       aria-label="Rewards: refer friends to earn credits"
       title="Refer friends to earn credits"
-      className="ds-press mr-ds-1 inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border-0 bg-ink text-accent-yellow cursor-pointer"
+      className="ds-press mr-ds-1 inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border-0 bg-ink text-accent-yellow cursor-pointer"
     >
       <Gift size={18} weight="bold" aria-hidden />
     </button>
