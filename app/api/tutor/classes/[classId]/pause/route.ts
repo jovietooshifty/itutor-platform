@@ -20,7 +20,7 @@ import {
   resumeTutorPauseEarly,
   scheduleTutorPause,
 } from '@/lib/payments/tutorPause';
-import { fanOutPauseNotice } from '@/lib/server/tutorPauseNotify';
+import { announceBreakToRoster, fanOutPauseNotice } from '@/lib/server/tutorPauseNotify';
 import {
   cancelOccurrencesInBreak,
   loadClassBreak,
@@ -193,6 +193,14 @@ export async function POST(request: NextRequest, { params }: Params) {
       // Announced now, so families hear before enrolment reopens or the pause
       // begins. The cron re-runs this harmlessly for anything missed.
       const { notified } = await fanOutPauseNotice(admin, { groupId: classId, kind: 'paused' });
+      // fanOutPauseNotice reaches billable families only. Free-class members,
+      // secure spots and linked parents are told here.
+      const roster = await announceBreakToRoster(admin, {
+        groupId: classId,
+        kind: 'paused',
+        from: body.pauseStart,
+        until: body.pauseEnd,
+      });
 
       // Sessions inside the break are cancelled (soft), and every enrolled
       // student and linked parent is told. Sessions after it stay.
@@ -202,7 +210,7 @@ export async function POST(request: NextRequest, { params }: Params) {
         from: body.pauseStart,
         until: body.pauseEnd,
       });
-      await notifyBreakSessions(admin, { groupId: classId, kind: 'cancelled', occurrences: cancelled, until: body.pauseEnd }).catch(
+      await notifyBreakSessions(admin, { groupId: classId, kind: 'cancelled', occurrences: cancelled, until: body.pauseEnd, from: body.pauseStart }).catch(
         (e) => console.error('[pause] session notice failed:', e)
       );
 
@@ -211,6 +219,7 @@ export async function POST(request: NextRequest, { params }: Params) {
         action: 'pause',
         familiesAffected: result.affected,
         familiesNotified: notified,
+        othersNotified: roster.notified,
         sessionsCancelled: cancelled.length,
         enrolmentClosedUntil: body.pauseEnd,
       });
@@ -233,6 +242,13 @@ export async function POST(request: NextRequest, { params }: Params) {
         kind: 'extended',
         previousEnd,
       });
+      const roster = await announceBreakToRoster(admin, {
+        groupId: classId,
+        kind: 'extended',
+        from: breakBefore.from,
+        until: body.newPauseEnd,
+        previousEnd,
+      });
 
       // The extra stretch of the break loses its sessions too.
       const cancelled = await cancelOccurrencesInBreak(admin, {
@@ -241,7 +257,7 @@ export async function POST(request: NextRequest, { params }: Params) {
         from: previousEnd ?? breakBefore.from ?? new Date().toISOString(),
         until: body.newPauseEnd,
       });
-      await notifyBreakSessions(admin, { groupId: classId, kind: 'cancelled', occurrences: cancelled, until: body.newPauseEnd }).catch(
+      await notifyBreakSessions(admin, { groupId: classId, kind: 'cancelled', occurrences: cancelled, until: body.newPauseEnd, from: breakBefore.from }).catch(
         (e) => console.error('[pause] session notice failed:', e)
       );
 
@@ -250,6 +266,7 @@ export async function POST(request: NextRequest, { params }: Params) {
         action: 'extend',
         familiesAffected: result.affected,
         familiesNotified: notified,
+        othersNotified: roster.notified,
         sessionsCancelled: cancelled.length,
       });
     }
@@ -271,6 +288,13 @@ export async function POST(request: NextRequest, { params }: Params) {
         kind: 'resuming_early',
         previousEnd,
       });
+      const roster = await announceBreakToRoster(admin, {
+        groupId: classId,
+        kind: 'resuming_early',
+        from: breakBefore.from,
+        until: body.newResumeAt,
+        previousEnd,
+      });
 
       // Coming back sooner restores the sessions the break cancelled from the
       // new return date on (only those — never one cancelled for another reason).
@@ -287,6 +311,7 @@ export async function POST(request: NextRequest, { params }: Params) {
         action: 'resume-early',
         familiesAffected: result.affected,
         familiesNotified: notified,
+        othersNotified: roster.notified,
         resumesOn: body.newResumeAt,
       });
     }

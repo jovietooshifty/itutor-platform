@@ -132,6 +132,8 @@ export default function PauseAllClasses() {
       if (json.applied?.length) parts.push(`${n(json.applied.length, 'class', 'classes')} paused`);
       if (json.skipped?.length) parts.push(`${json.skipped.length} already on a break`);
       parts.push(`${n(json.familiesNotified ?? 0, 'family', 'families')} notified`);
+      if (json.othersNotified) parts.push(`${n(json.othersNotified, 'other student', 'other students')} told`);
+      if (json.sessionsCancelled) parts.push(`${n(json.sessionsCancelled, 'session', 'sessions')} cancelled`);
       setResult(parts.join(' · '));
       setOpen(false);
       await load();

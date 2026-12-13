@@ -18,7 +18,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendEmail, logEmailSend } from '@/lib/services/emailService';
 import { renderEmail, type EmailBlock } from '@/lib/email/design';
-import { notifyInApp } from '@/lib/server/bookingRequestNotify';
+import { notifyInApp, sendIfAllowed } from '@/lib/server/bookingRequestNotify';
+import { resolveBreakRoster } from '@/lib/server/breakAudience';
 import { shouldNotify } from '@/lib/server/notificationPreferences';
 import { LONG_PAUSE_WEEKS, isLongPause } from '@/lib/payments/tutorPause';
 
@@ -374,14 +375,16 @@ function compose(params: {
     };
   }
 
-  // §9.1 / §9.2 — the four facts, cause named first.
-  const subject = `${className} is on break`;
+  // §9.1 / §9.2 — the four facts, cause named first. Worded as upcoming until
+  // the break has begun: families were told "is on break" eight days early.
+  const started = pauseStart ? new Date(pauseStart).getTime() <= Date.now() : true;
+  const subject = started ? `${className} is on break` : `A break is scheduled for ${className}`;
   const email = renderEmail({
     family: 'schedule-change',
     subject,
-    heading: `${className} is on break`,
-    intro: `Hi ${params.firstName}, ${tutorFirst} has paused the class.`,
-    eyebrow: 'Class paused',
+    heading: started ? `${className} is on break` : `A break is coming up for ${className}`,
+    intro: `Hi ${params.firstName}, ${tutorFirst} has ${started ? 'paused the class' : 'scheduled a break'}.`,
+    eyebrow: started ? 'Class paused' : 'Break scheduled',
     blocks: [
       {
         kind: 'details',
@@ -406,8 +409,195 @@ function compose(params: {
   });
   return {
     subject,
-    inAppTitle: `${className} is on break until ${until}`,
+    inAppTitle: started ? `${className} is on break until ${until}` : `Break scheduled for ${className}: ${from} to ${until}`,
     inAppBody: `Your place is held. Next charge ${charge}.`,
+    html: email.html,
+    text: email.text,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Everyone else on the roster
+// ---------------------------------------------------------------------------
+
+/**
+ * Tells the rest of a class's roster about a break: free-class members,
+ * secure-spot and suspended places, and each one's linked parents. The paying
+ * households are fanOutPauseNotice's (their notice is about billing); see
+ * lib/server/breakAudience.ts for who counts. Called by the pause routes when
+ * a break is scheduled, extended or shortened. In-app always, email through
+ * the schedule-change preferences.
+ *
+ * Returns the number of students whose households were told.
+ */
+export async function announceBreakToRoster(
+  admin: SupabaseClient,
+  params: {
+    groupId: string;
+    kind: PauseNoticeKind;
+    /** The break's first day, when known. */
+    from: string | null;
+    /** When the class comes back (the new date, for 'extended' / 'resuming_early'). */
+    until: string | null;
+    /** Only for 'extended' and 'resuming_early'. */
+    previousEnd?: string | null;
+  }
+): Promise<{ notified: number }> {
+  const { data: group } = await admin
+    .from('groups')
+    .select('id, name, subject, tutor_id')
+    .eq('id', params.groupId)
+    .maybeSingle();
+  const g = group as { id: string; name: string | null; subject: string | null; tutor_id: string } | null;
+  if (!g) return { notified: 0 };
+
+  const className = g.name || g.subject || 'Your class';
+  const { data: tutor } = await admin
+    .from('profiles')
+    .select('full_name, display_name')
+    .eq('id', g.tutor_id)
+    .maybeSingle();
+  const t = tutor as { full_name: string | null; display_name: string | null } | null;
+  const tutorFirst = (t?.display_name || t?.full_name || 'Your tutor').split(' ')[0];
+
+  const { recipients } = await resolveBreakRoster(admin, params.groupId);
+  if (recipients.length === 0) return { notified: 0 };
+
+  const told = new Set<string>();
+  for (const r of recipients) {
+    try {
+      const msg = composeRoster({
+        kind: params.kind,
+        className,
+        tutorFirst,
+        from: params.from,
+        until: params.until,
+        previousEnd: params.previousEnd ?? null,
+        forParent: r.isParent,
+        firstName: (r.name ?? 'there').split(' ')[0],
+      });
+
+      await notifyInApp(admin, {
+        userId: r.id,
+        type: 'tutor_cancelled_session',
+        title: msg.inAppTitle,
+        message: msg.inAppBody,
+        link: r.isParent ? '/parent/classes' : '/student/classes',
+        metadata: { groupId: params.groupId, classBreak: params.kind },
+      });
+
+      if (r.email) {
+        await sendIfAllowed(admin, {
+          userId: r.id,
+          type: 'tutor_cancelled_session',
+          childId: r.isParent ? r.studentId : null,
+          to: r.email,
+          subject: msg.subject,
+          html: msg.html,
+          text: msg.text,
+          emailType: `class_break_notice_${params.kind}`,
+        });
+      }
+      told.add(r.studentId);
+    } catch (e) {
+      // One bad address must not stop the rest of the class being told.
+      console.error('[announceBreakToRoster] could not notify', r.id, e);
+    }
+  }
+
+  return { notified: told.size };
+}
+
+function composeRoster(params: {
+  kind: PauseNoticeKind;
+  className: string;
+  tutorFirst: string;
+  from: string | null;
+  until: string | null;
+  previousEnd: string | null;
+  forParent: boolean;
+  firstName: string;
+}): { subject: string; html: string; text: string; inAppTitle: string; inAppBody: string } {
+  const { className, tutorFirst } = params;
+  const from = fmtDate(params.from);
+  const until = fmtDate(params.until);
+  const started = params.from ? new Date(params.from).getTime() <= Date.now() : false;
+  const cta = { label: 'View class', href: appUrl(params.forParent ? '/parent/classes' : '/student/classes') };
+
+  if (params.kind === 'resuming_early') {
+    const subject = `${className} resumes on ${until}`;
+    const email = renderEmail({
+      family: 'schedule-change',
+      subject,
+      heading: `${className} is coming back early`,
+      intro: `Hi ${params.firstName}, this is earlier than previously advised.`,
+      eyebrow: 'Break shortened',
+      blocks: [
+        { kind: 'details', rows: [{ label: 'Resumes', value: until, strong: true }, { label: 'Your place', value: 'Held' }] },
+        { kind: 'paragraph', text: 'Sessions from that date are back on the schedule.' },
+      ],
+      cta,
+    });
+    return {
+      subject,
+      inAppTitle: `${className} resumes on ${until}`,
+      inAppBody: 'Earlier than previously advised. Your place is held.',
+      html: email.html,
+      text: email.text,
+    };
+  }
+
+  if (params.kind === 'extended') {
+    const subject = `${className} break has been extended`;
+    const email = renderEmail({
+      family: 'schedule-change',
+      subject,
+      heading: `The break on ${className} is longer`,
+      intro: `Hi ${params.firstName}, ${tutorFirst} has extended it.`,
+      eyebrow: 'Break extended',
+      blocks: [
+        { kind: 'compare', beforeLabel: 'Was due to resume', before: fmtDate(params.previousEnd), afterLabel: 'Now resumes', after: until },
+        { kind: 'details', rows: [{ label: 'Your place', value: 'Held', strong: true }] },
+      ],
+      cta,
+    });
+    return {
+      subject,
+      inAppTitle: `${className} break extended to ${until}`,
+      inAppBody: 'Your place is held.',
+      html: email.html,
+      text: email.text,
+    };
+  }
+
+  // Announced. Worded as upcoming unless it has already begun.
+  const subject = started ? `${className} is on break` : `A break is scheduled for ${className}`;
+  const email = renderEmail({
+    family: 'schedule-change',
+    subject,
+    heading: started ? `${className} is on break` : `A break is coming up for ${className}`,
+    intro: `Hi ${params.firstName}, ${tutorFirst} has ${started ? 'paused the class' : 'scheduled a break for the class'}.`,
+    eyebrow: started ? 'Class paused' : 'Break scheduled',
+    blocks: [
+      {
+        kind: 'details',
+        rows: [
+          { label: 'From', value: from },
+          { label: 'Class resumes', value: until, strong: true },
+          { label: 'Your place', value: 'Held' },
+        ],
+      },
+      {
+        kind: 'paragraph',
+        text: 'Sessions during the break are cancelled. Sessions after it go ahead as normal.',
+      },
+    ],
+    cta,
+  });
+  return {
+    subject,
+    inAppTitle: started ? `${className} is on break until ${until}` : `Break scheduled for ${className}: ${from} to ${until}`,
+    inAppBody: 'Your place is held. Sessions during the break are cancelled.',
     html: email.html,
     text: email.text,
   };

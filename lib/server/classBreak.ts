@@ -157,12 +157,14 @@ export async function restoreBreakOccurrences(
 export async function applyClassBreakToNewOccurrences(admin: SupabaseClient, groupId: string): Promise<void> {
   try {
     const b = await loadClassBreak(admin, groupId);
-    if (b.state === 'none' || !b.until) return;
+    // No recorded start (a legacy break): cancelling "from now" would take out
+    // sessions that run before the break begins. Leave them alone.
+    if (b.state === 'none' || !b.until || !b.from) return;
     const { data: g } = await admin.from('groups').select('tutor_id').eq('id', groupId).maybeSingle();
     await cancelOccurrencesInBreak(admin, {
       groupId,
       tutorId: (g as any)?.tutor_id ?? null,
-      from: b.from ?? new Date().toISOString(),
+      from: b.from,
       until: b.until,
     });
   } catch (e) {
@@ -214,7 +216,7 @@ function appUrl(path: string): string {
  */
 export async function notifyBreakSessions(
   admin: SupabaseClient,
-  params: { groupId: string; kind: 'cancelled' | 'restored'; occurrences: Occ[]; until: string | null }
+  params: { groupId: string; kind: 'cancelled' | 'restored'; occurrences: Occ[]; until: string | null; from?: string | null }
 ): Promise<{ recipients: number }> {
   if (params.occurrences.length === 0) return { recipients: 0 };
 
@@ -252,11 +254,13 @@ export async function notifyBreakSessions(
   const last = fmt(sorted[n - 1]?.scheduled_start_at ?? null);
   const range = n === 1 ? first : `${first} to ${last}`;
   const cancelled = params.kind === 'cancelled';
+  // A break announced ahead of time is not "on a break" yet.
+  const upcoming = Boolean(params.from) && new Date(params.from as string).getTime() > Date.now();
   const title = cancelled
     ? `${className}: ${n} session${n === 1 ? '' : 's'} cancelled for a class break`
     : `${className}: ${n} session${n === 1 ? '' : 's'} back on`;
   const message = cancelled
-    ? `${range}. The class is on a break${params.until ? ` until ${fmt(params.until)}` : ''}; sessions after that go ahead as normal.`
+    ? `${range}. ${upcoming ? `The class has a break from ${fmt(params.from as string)}` : 'The class is on a break'}${params.until ? ` until ${fmt(params.until)}` : ''}; sessions after that go ahead as normal.`
     : `The break ends sooner. Sessions from ${first} are back on the schedule.`;
 
   const told = new Set<string>();
@@ -279,7 +283,7 @@ export async function notifyBreakSessions(
     const email = renderEmail({
       family: 'schedule-change',
       subject,
-      heading: cancelled ? `${className} is on a break` : `${className} is back sooner`,
+      heading: cancelled ? (upcoming ? `A break is coming up for ${className}` : `${className} is on a break`) : `${className} is back sooner`,
       intro: `Hi ${String(p.display_name || p.full_name || 'there').split(' ')[0]},`,
       eyebrow: cancelled ? 'Sessions cancelled' : 'Sessions restored',
       blocks: [

@@ -12,6 +12,15 @@
  * - 'none'      no break, or it has ended
  * - 'scheduled' announced, not started yet (joins already closed)
  * - 'active'    inside the window
+ *
+ * A break whose START is not recorded (only the end is: a break announced
+ * before migration 281, or one on a class with no paying families, whose start
+ * only ever lived on their enrolment rows) reads as 'scheduled', never
+ * 'active'. Reading it as active made every such class look paused the moment
+ * the break was announced, days before it began (Dec 2026). Under-claiming is
+ * the safe side: joins stay closed either way, and a class is only ever shown
+ * as paused (and its sessions treated as cancelled) once a start is on record
+ * and has passed.
  */
 
 export type ClassBreakState = {
@@ -36,8 +45,8 @@ export function classBreakState(
   }
   const from = g?.paused_from ?? null;
   const fromMs = from ? new Date(from).getTime() : NaN;
-  const state = Number.isFinite(fromMs) && fromMs > t ? 'scheduled' : 'active';
-  return { state, from, until, closedToNewStudents: true };
+  const started = Number.isFinite(fromMs) && fromMs <= t;
+  return { state: started ? 'active' : 'scheduled', from, until, closedToNewStudents: true };
 }
 
 /** "12 Dec", in Trinidad time. */

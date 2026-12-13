@@ -100,14 +100,19 @@ export default function ClassPausePanel({ classId, onChanged }: { classId: strin
       }
 
       const told = json.familiesNotified ?? 0;
+      // Roster members who are not billable families (free-class members, secure spots).
+      const others: number = json.othersNotified ?? 0;
+      const othersLine = others > 0 ? ` ${others} other student${others === 1 ? '' : 's'} on the class told.` : '';
       const sessionsLine =
         typeof json.sessionsCancelled === 'number' && json.sessionsCancelled > 0
           ? ` ${json.sessionsCancelled} session${json.sessionsCancelled === 1 ? '' : 's'} in the break ${json.sessionsCancelled === 1 ? 'was' : 'were'} cancelled and students told.`
           : '';
       setNotice(
         ((json.familiesAffected ?? 0) === 0
-          ? 'Break saved. No enrolled families to tell.'
-          : `Break saved. ${told} of ${json.familiesAffected} ${json.familiesAffected === 1 ? 'family' : 'families'} told.`) + sessionsLine
+          ? others > 0
+            ? `Break saved.${othersLine}`
+            : 'Break saved. No enrolled families to tell.'
+          : `Break saved. ${told} of ${json.familiesAffected} ${json.familiesAffected === 1 ? 'family' : 'families'} told.${othersLine}`) + sessionsLine
       );
       setOpen(false);
       await load();
