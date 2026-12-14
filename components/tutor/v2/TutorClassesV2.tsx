@@ -534,7 +534,15 @@ function Stars({ value, fly }: { value: number | null; fly?: boolean }) {
         const fill = value == null ? 0 : Math.max(0, Math.min(1, value - i));
         const star = (
           <>
-            <svg viewBox="0 0 14 14" className="absolute inset-0 size-[14px] text-border" fill="currentColor">
+            <svg
+              viewBox="0 0 14 14"
+              className="absolute inset-0 size-[14px] text-[#c9cfc5]"
+              fill="currentColor"
+              // A rated star keeps its outline all the way round, so the empty
+              // part of a partly lit star sits inside it like the yellow does.
+              stroke={value == null ? undefined : '#0d2318'}
+              strokeWidth={value == null ? undefined : 0.6}
+            >
               <path d={STAR_PATH} />
             </svg>
             {fill > 0 ? (

@@ -483,7 +483,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
       <div className="grid gap-ds-4 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-ds-5">
         {/* Section nav. Phones: a scrolling pill row. Wide: a column of rows. */}
         <nav aria-label="Settings sections" className="min-w-0">
-          {/* ScrollRow pads its end, so the › button never covers the last pill. */}
+          {/* ScrollRow keeps its arrows beside the pills, so they never cover one. */}
           <ScrollRow className="lg:hidden">
             {visibleSections.map((s) => {
               const Icon = s.icon;
