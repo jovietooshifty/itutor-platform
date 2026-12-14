@@ -91,6 +91,16 @@ export default function MobileViewportGuard() {
         retries--;
         window.setTimeout(schedule, 350);
       }
+      // Something else (a sheet that closed out of order, a modal that
+      // unmounted mid-lock) can leave the page locked with nothing on screen.
+      // Once the retry above has settled, an unlocked guard with a locked page
+      // means the page is stuck: free it.
+      if (!open && !locked && retries === 0 && (html.style.overflow === 'hidden' || document.body.style.overflow === 'hidden')) {
+        html.style.overflow = '';
+        document.body.style.overflow = '';
+        html.style.overscrollBehavior = '';
+        return;
+      }
       if (open === locked) return;
       locked = open;
       html.style.overflow = open ? 'hidden' : '';
