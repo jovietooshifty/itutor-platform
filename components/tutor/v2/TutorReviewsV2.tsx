@@ -152,8 +152,9 @@ export default function TutorReviewsV2() {
         }))
       : null;
     const lowest = cats ? cats.reduce((lo, c) => (c.value < lo.value ? c : lo), cats[0]) : null;
-    // A "lowest" tag only means something when the three are not all equal.
-    const lowestKey = cats && lowest && cats.some((c) => c.value.toFixed(1) !== lowest.value.toFixed(1)) ? lowest.key : null;
+    // A "lowest" tag only means something when one category stands alone at the
+    // bottom: no tag when two or more tie (compared as shown, to one decimal).
+    const lowestKey = cats && lowest && cats.filter((c) => c.value.toFixed(1) === lowest.value.toFixed(1)).length === 1 && cats.length > 1 ? lowest.key : null;
 
     // Real monthly averages for the last six calendar months (AST).
     const key = (d: Date) => d.toLocaleDateString('en-CA', { year: 'numeric', month: '2-digit', timeZone: AST_TIME_ZONE });

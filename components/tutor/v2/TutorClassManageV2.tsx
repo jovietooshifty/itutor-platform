@@ -231,6 +231,14 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
     return (['stream', 'sessions', 'roster', 'payments', 'settings', 'analytics'] as ClassTab[]).includes(want as ClassTab) ? (want as ClassTab) : 'stream';
   });
   const tabsRef = useRef<HTMLDivElement>(null);
+  // Open Settings on a given section (e.g. 'channels' for the WhatsApp /
+  // Classroom links). Written to sessionStorage for a Settings panel that
+  // mounts after this, and sent as an event for one that is already open.
+  const hubSection = (section: string) => {
+    try { window.sessionStorage.setItem('classHub.settingsSection', section); } catch { /* private mode */ }
+    hub('settings');
+    window.dispatchEvent(new CustomEvent('classHub:settingsSection', { detail: section }));
+  };
   const hub = (t: ClassTab) => {
     if (!renderTabs) { router.push(`/tutor/classes/${classId}?tab=${t}`); return; }
     setTab(t);
@@ -541,10 +549,10 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
             sits under the class card instead (rendered just below). */}
         <aside className="hidden lg:flex lg:flex-col lg:gap-ds-4">
           <ShareCard message={share.message} url={share.url} />
-          <CommunityCard whatsapp={c.whatsappLink ?? null} classroom={c.classroomLink ?? null} onEdit={() => hub('settings')} />
+          <CommunityCard whatsapp={c.whatsappLink ?? null} classroom={c.classroomLink ?? null} onEdit={() => hubSection('channels')} />
         </aside>
         <div className="lg:hidden">
-          <CommunityCard whatsapp={c.whatsappLink ?? null} classroom={c.classroomLink ?? null} onEdit={() => hub('settings')} />
+          <CommunityCard whatsapp={c.whatsappLink ?? null} classroom={c.classroomLink ?? null} onEdit={() => hubSection('channels')} />
         </div>
       </div>
 

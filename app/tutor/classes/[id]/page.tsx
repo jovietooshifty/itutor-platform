@@ -12,6 +12,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import ScrollRow from '@/components/ui/ScrollRow';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { useUnsavedGuard } from '@/lib/hooks/useUnsavedGuard';
 import { UnsavedBar } from '@/components/UnsavedBar';
@@ -715,9 +716,7 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange, on
           </Link>
         )}
         {embedded ? (
-          // Wraps rather than scrolls: the scroll row's › button sat on top
-          // of the last tab and clipped it (owner, Dec 2026).
-          <div role="tablist" aria-label="Class sections" className="flex flex-wrap gap-ds-2">
+          <ScrollRow role="tablist" label="Class sections">
             {tabs.map((t) => (
               <button
                 key={t.key}
@@ -735,7 +734,7 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange, on
                 {t.label}
               </button>
             ))}
-          </div>
+          </ScrollRow>
         ) : (
         <div className="border-b border-border mt-6 flex items-center gap-6 overflow-x-auto">
           {tabs.map((t) => (

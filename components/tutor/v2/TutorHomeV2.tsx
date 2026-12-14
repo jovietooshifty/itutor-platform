@@ -296,7 +296,7 @@ function AttentionCard({
     <section className={cn('flex flex-col gap-ds-2', phoneEmpty && 'max-lg:hidden', desktopEmpty && 'lg:hidden', className)}>
       <h2 className="m-0 hidden font-display text-[18px] font-extrabold text-ink lg:block">Needs your attention</h2>
       <Card>
-        <div className="pb-ds-1 text-[16px] font-extrabold text-ink lg:hidden">{afterAlert ? 'Also needs you' : 'Needs your attention'}</div>
+        <div className="bw-b-hair border-line-soft pb-ds-2 text-[16px] font-extrabold text-ink lg:hidden">{afterAlert ? 'Also needs you' : 'Needs your attention'}</div>
         <ul className="m-0 flex list-none flex-col p-0">
           {/* Desktop shows every action; phones show what the alert card didn't. */}
           {all.map((a, i) => {

@@ -414,9 +414,15 @@ function ClassTile({ c, warning, rating }: { c: ClassItem; warning?: ActivityWar
           </div>
         ) : null}
 
-        <div className="flex items-start gap-ds-2">
-        <div className="min-w-0 flex-1">
-          <h3 className="m-0 truncate font-display text-[17px] font-extrabold leading-tight text-ink">{c.name}</h3>
+        <div>
+          {/* Only the name shares a row with the rating pill; every line below
+              runs the full width of the card instead of wrapping at the pill. */}
+          <div className="flex items-center gap-ds-2">
+            <h3 className="m-0 min-w-0 flex-1 truncate font-display text-[17px] font-extrabold leading-tight text-ink">{c.name}</h3>
+            {!draft && rating !== undefined ? (
+              <RatingPill rating={rating} open={ratingOpen} panelId={panelId} onToggle={() => setRatingOpen((o) => !o)} />
+            ) : null}
+          </div>
           {/* Level and type, one plain line (no subject / form / group badges). */}
           <p className="m-0 mt-[2px] text-[13px] font-bold leading-[18px] text-ink-muted">
             {classTypeLine({ level: c.level ?? null, capacity: c.seats })}
@@ -427,10 +433,6 @@ function ClassTile({ c, warning, rating }: { c: ClassItem; warning?: ActivityWar
           {!draft && breakNote ? (
             <p className="m-0 mt-[2px] text-[13px] font-bold leading-[18px] text-ink [text-wrap:pretty]">{breakNote}</p>
           ) : null}
-        </div>
-        {!draft && rating !== undefined ? (
-          <RatingPill rating={rating} open={ratingOpen} panelId={panelId} onToggle={() => setRatingOpen((o) => !o)} />
-        ) : null}
         </div>
         {!draft && rating && rating.count > 0 ? (
           <RatingPanel id={panelId} rating={rating} open={ratingOpen} onHide={() => setRatingOpen(false)} />
@@ -573,8 +575,10 @@ function RatingPanel({ id, rating, open, onHide }: { id: string; rating: ClassRa
   ].filter((r): r is { label: string; value: number } => r.value != null);
   const hasCats = rating.categoryCount > 0 && rows.length > 0;
   const lowest = hasCats ? Math.min(...rows.map((r) => r.value)) : null;
-  // Flag the lowest only when the categories actually differ.
-  const flagLowest = hasCats && rows.some((r) => r.value !== lowest);
+  // Flag the lowest only when exactly one category holds it. Ties (compared as
+  // shown, to one decimal) get no badge, and neither do all-equal rows.
+  const lowestShown = lowest == null ? null : lowest.toFixed(1);
+  const flagLowest = hasCats && rows.filter((r) => r.value.toFixed(1) === lowestShown).length === 1 && rows.length > 1;
   const tab = open ? 0 : -1;
   return (
     <div
@@ -609,7 +613,7 @@ function RatingPanel({ id, rating, open, onHide }: { id: string; rating: ClassRa
                     <span className="absolute inset-y-0 left-0 rounded-full bg-accent-yellow" style={{ width: `${(r.value / 5) * 100}%` }} />
                   </span>
                   <span className="text-right text-[13px] font-extrabold tabular-nums text-ink">{r.value.toFixed(1)}</span>
-                  {flagLowest && r.value === lowest ? (
+                  {flagLowest && r.value.toFixed(1) === lowestShown ? (
                     <span className="col-start-2 -mt-[2px] w-fit rounded-full bg-accent-yellow px-[6px] py-[1px] text-[11px] font-extrabold leading-4 text-ink">
                       Lowest
                     </span>

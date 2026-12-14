@@ -12,6 +12,7 @@ import {
   MessageSquare, DollarSign, Lock, Info, ArrowUpRight, ChevronRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import ScrollRow from '@/components/ui/ScrollRow';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { useUnsavedGuard } from '@/lib/hooks/useUnsavedGuard';
 import { UnsavedBar } from '@/components/UnsavedBar';
@@ -482,9 +483,8 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
       <div className="grid gap-ds-4 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-ds-5">
         {/* Section nav. Phones: a scrolling pill row. Wide: a column of rows. */}
         <nav aria-label="Settings sections" className="min-w-0">
-          {/* Wraps on phones: in a scroll row the › button covered the last
-              pill (owner, Dec 2026). */}
-          <div className="flex flex-wrap gap-ds-2 lg:hidden">
+          {/* ScrollRow pads its end, so the › button never covers the last pill. */}
+          <ScrollRow className="lg:hidden">
             {visibleSections.map((s) => {
               const Icon = s.icon;
               const active = section === s.id;
@@ -506,7 +506,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                 </button>
               );
             })}
-          </div>
+          </ScrollRow>
 
           <div className="hidden flex-col gap-[2px] lg:flex">
             {visibleSections.map((s) => {

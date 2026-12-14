@@ -69,7 +69,7 @@ export default function ScrollRow({
         role={role}
         aria-label={label}
         onScroll={measure}
-        className={cn('flex min-w-0 gap-ds-2 overflow-x-auto pb-ds-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', innerClassName)}
+        className={cn('flex min-w-0 gap-ds-2 overflow-x-auto pb-ds-1 pr-10 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', innerClassName)}
       >
         {children}
       </div>

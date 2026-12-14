@@ -348,7 +348,11 @@ export function ClassPostComposer({ group, onPosted }: { group: GroupDetail; onP
   );
 }
 
-export function StreamCard({ post, onPin, onRemove }: { post: StreamPost; onPin: () => void; onRemove: () => void }) {
+export function StreamCard({ post, onPin, onRemove }: { post: StreamPost; onPin: () => void; onRemove: () => void | Promise<void> }) {
+  // Deleting a post can't be undone, so the trash button only asks; the
+  // second tap ("Delete") does it.
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const meta: Record<StreamPost['kind'], { icon: any; tag: string }> = {
     announcement: { icon: Bell,      tag: 'Announcement' },
     attachment:   { icon: Paperclip, tag: 'Attachment' },
@@ -396,11 +400,29 @@ export function StreamCard({ post, onPin, onRemove }: { post: StreamPost; onPin:
                 title={post.pinned ? 'Unpin' : 'Pin'} aria-label={post.pinned ? 'Unpin' : 'Pin'}>
                 <Pin className={cn('size-4', post.pinned && 'fill-ink')} />
               </button>
-              <button type="button" onClick={onRemove}
-                className="grid size-9 place-items-center rounded-ds-sm text-danger hover:bg-danger/10"
-                title="Delete" aria-label="Delete post">
-                <Trash2 className="size-4" />
-              </button>
+              {confirmingDelete ? (
+                <div role="group" aria-label="Confirm delete post" className="flex items-center gap-ds-2">
+                  <span className="text-[13px] font-extrabold text-ink">Delete this post?</span>
+                  <Button variant="outline" size="sm" onClick={() => setConfirmingDelete(false)} disabled={deleting}>Cancel</Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={deleting}
+                    onClick={async () => {
+                      setDeleting(true);
+                      try { await onRemove(); } finally { setDeleting(false); setConfirmingDelete(false); }
+                    }}
+                  >
+                    {deleting ? 'Deleting…' : 'Delete'}
+                  </Button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setConfirmingDelete(true)}
+                  className="grid size-9 place-items-center rounded-ds-sm text-danger hover:bg-danger/10"
+                  title="Delete" aria-label="Delete post">
+                  <Trash2 className="size-4" />
+                </button>
+              )}
             </div>
           </div>
         </div>
