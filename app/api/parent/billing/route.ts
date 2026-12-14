@@ -12,6 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { ParentAccessError, requireParentContext } from '@/lib/server/parentAccess';
+import { isTestClassName } from '@/lib/parent/testClass';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,7 +52,7 @@ export async function GET(_request: NextRequest) {
     const { data: enrolments } = await admin
       .from('group_enrollments')
       .select(
-        'id, student_id, group_id, status, plan_price_ttd, next_payment_due_at, current_period_end, cancel_at_period_end, cancelled_at, paused_at, pause_reason, pause_end, adjusted_renewal_date, billing_provider, payer_id'
+        'id, student_id, group_id, status, payment_status, plan_price_ttd, next_payment_due_at, current_period_end, cancel_at_period_end, cancelled_at, paused_at, pause_reason, pause_end, adjusted_renewal_date, billing_provider, payer_id'
       )
       .in('student_id', childIds)
       .not('status', 'in', '("WAITLISTED","PENDING_PAYMENT")')
@@ -62,6 +63,7 @@ export async function GET(_request: NextRequest) {
       student_id: string;
       group_id: string;
       status: string;
+      payment_status: string | null;
       plan_price_ttd: number | null;
       next_payment_due_at: string | null;
       current_period_end: string | null;
@@ -118,11 +120,34 @@ export async function GET(_request: NextRequest) {
           })
         : null;
 
-    const subscriptions = rows.map((r) => {
+    const nowMs = Date.now();
+    const subscriptions = rows
+      // "[TEST] …" classes are internal (see lib/parent/testClass). They were
+      // listed to parents as classes, and counted in the monthly total.
+      .filter((r) => !isTestClassName(groupName.get(r.group_id)))
+      .map((r) => {
       const tutorId = groupTutor.get(r.group_id);
       // A tutor break is not the parent's to end: it resumes on its own date, so
       // the UI must not offer them a Resume button for it.
       const pausedByTutor = r.pause_reason === 'tutor_break';
+      const paused = Boolean(r.paused_at) || Boolean(r.pause_reason);
+      const cancelled = Boolean(r.cancelled_at);
+      const cancelScheduled = Boolean(r.cancel_at_period_end) && !r.cancelled_at;
+      // THE NEXT CHARGE, NEVER IN THE PAST. Billing showed "Next charge 17
+      // November 2026 · 0 days left" on 13 December: the stored renewal date
+      // had passed with no renewal recorded, and the screen printed it anyway.
+      // A charge date that has passed is not a next charge. It is either owed
+      // ('overdue') or there is no charge coming ('none': cancelled, ending, or
+      // paused). `nextCharge` stays the formatted date for the future case only.
+      const dueIso = r.adjusted_renewal_date ?? r.next_payment_due_at ?? r.current_period_end;
+      const dueMs = dueIso ? Date.parse(dueIso) : NaN;
+      const live = !cancelled && r.status !== 'CANCELLED' && r.status !== 'COMPLETED';
+      const nextChargeState: 'scheduled' | 'overdue' | 'none' =
+        !live || cancelScheduled || paused || Number.isNaN(dueMs)
+          ? 'none'
+          : dueMs >= nowMs - 86_400_000 // today still counts as "today", not overdue
+            ? 'scheduled'
+            : 'overdue';
       return {
         id: r.id,
         // The GROUP, not the enrolment. A Classes row links to
@@ -135,20 +160,25 @@ export async function GET(_request: NextRequest) {
         tutorName: tutorId ? (tutorName.get(tutorId) ?? null) : null,
         status: r.status,
         amount: Number(r.plan_price_ttd ?? 0),
-        cancelled: Boolean(r.cancelled_at),
-        cancelScheduled: Boolean(r.cancel_at_period_end) && !r.cancelled_at,
-        paused: Boolean(r.paused_at) || Boolean(r.pause_reason),
+        cancelled,
+        cancelScheduled,
+        paused,
         pausedByTutor,
         pauseEnds: fmt(r.pause_end),
         // The renewal, adjusted if a pause moved it. Surfaced as a date, never as
         // a credit balance.
-        nextCharge: fmt(r.adjusted_renewal_date ?? r.next_payment_due_at ?? r.current_period_end),
+        nextCharge: nextChargeState === 'scheduled' ? fmt(dueIso) : null,
+        /** ISO of the next charge, set only when it is in the future. */
+        nextChargeAt: nextChargeState === 'scheduled' ? dueIso : null,
+        nextChargeState,
+        /** Access ends here when a cancel is scheduled (the paid month's end). */
+        accessEnds: cancelScheduled ? fmt(dueIso) : null,
         // For the iTutor-credits control: the parent's credits can pay a renewal
         // only where the parent's own card pays it.
         billingProvider: r.billing_provider ?? null,
         parentPays: r.payer_id === parentProfile.id,
       };
-    });
+      });
 
     const { data: bookings } = await admin
       .from('bookings')

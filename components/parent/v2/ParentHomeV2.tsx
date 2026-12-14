@@ -25,6 +25,19 @@
  * linked at all cannot "find a class for" anyone, so that case keeps its own
  * empty state pointing at /parent/children. Without it the screen would
  * address a child who does not exist.
+ *
+ * 13 DEC 2026 (owner):
+ * - The page was titled "Your week" while holding requests, not the week. The
+ *   requests now sit under "Needs your action" and the week's classes under
+ *   their own heading, on phones too.
+ * - "<child>'s access was approved · Pay now" is drawn here in the new UI
+ *   (it was the old green card from components/classes), with the same primary
+ *   button as "Review & pay" — the old one was a duller green.
+ * - A paid class the tutor approved but nobody has paid for is no longer listed
+ *   as one of the child's classes ("Free"): /api/parent/children/classes flags
+ *   it, and it shows only as the Pay now card until a seat is really held.
+ * - Money is fmtTTD everywhere ("TT$5"); the API no longer writes "$5 TTD".
+ * - The next payment is the soonest FUTURE charge; a past date is never shown.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -42,6 +55,7 @@ import {
   Tag,
 } from '@/components/ui';
 import { subjectCode, subjectColor } from './subjectTile';
+import { fmtTTD } from '@/lib/utils/formatCurrency';
 
 type AttentionItem = {
   kind: 'approval' | 'payment' | 'feedback';
@@ -85,8 +99,20 @@ type Subscription = {
   status: string;
   amount: number;
   nextCharge: string | null;
+  nextChargeAt?: string | null;
+  nextChargeState?: 'scheduled' | 'overdue' | 'none';
   cancelled: boolean;
+  cancelScheduled?: boolean;
   paused: boolean;
+};
+
+/** /api/classes/awaiting-payment: approved for a paid class, not paid yet. */
+type AwaitingItem = {
+  groupId: string;
+  className: string;
+  priceMonthly: number | null;
+  studentId: string;
+  studentName: string | null;
 };
 
 /** One row of /api/parent/children/classes: a class a child is in. */
@@ -98,10 +124,11 @@ type ChildClass = {
   tutorName: string | null;
   priceMonthly: number;
   billed: boolean;
+  /** Approved for a paid class, not paid yet: not a class the child holds. */
+  awaitingPayment?: boolean;
 };
 
-const TT = new Intl.NumberFormat('en-TT', { maximumFractionDigits: 0 });
-const money = (n: number) => `TT$${TT.format(Math.round(n))}`;
+const money = (n: number) => fmtTTD(Math.round(n));
 
 function whenLabel(iso: string): string {
   const d = new Date(iso);
@@ -150,11 +177,12 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
   const [calendarChildren, setCalendarChildren] = useState<CalendarChild[]>([]);
   /** Null when the feed failed: the class list then falls back to billing. */
   const [childClasses, setChildClasses] = useState<ChildClass[] | null>(null);
+  const [awaiting, setAwaiting] = useState<AwaitingItem[]>([]);
 
   const load = useCallback(async () => {
     setStatus('loading');
     try {
-      const [attentionRes, dashRes, billingRes, calendar, classesFeed] = await Promise.all([
+      const [attentionRes, dashRes, billingRes, calendar, classesFeed, awaitingFeed] = await Promise.all([
         fetch('/api/parent/attention', { cache: 'no-store' }),
         fetch('/api/parent/dashboard', { cache: 'no-store' }),
         fetch('/api/parent/billing', { cache: 'no-store' }),
@@ -167,6 +195,10 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
         // child page and Classes count with. Billing alone cannot see a free
         // class. Not fatal either.
         fetch('/api/parent/children/classes', { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        // "Access approved · Pay now". Not fatal: no card.
+        fetch('/api/classes/awaiting-payment', { cache: 'no-store' })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
       ]);
@@ -186,6 +218,7 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
       setEvents(calendar?.events ?? []);
       setCalendarChildren(calendar?.children ?? []);
       setChildClasses(classesFeed ? ((classesFeed.classes ?? []) as ChildClass[]) : null);
+      setAwaiting(Array.isArray(awaitingFeed?.items) ? (awaitingFeed.items as AwaitingItem[]) : []);
       setStatus('ready');
     } catch {
       setStatus('error');
@@ -252,7 +285,19 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
   // still added to the monthly total — the "3" QA saw beside Classes' "2".
   const active = subs.filter((s) => !s.cancelled && s.status !== 'COMPLETED' && s.status !== 'CANCELLED');
   const classesKnown = childClasses !== null;
-  const currentClasses = childClasses ?? [];
+  // A seat really held. An approved-but-unpaid paid class is not one: it shows
+  // as the Pay now card instead (P3).
+  const currentClasses = (childClasses ?? []).filter((c) => !c.awaitingPayment);
+  // The Pay now card reads the real enrolment state twice over: the server
+  // already drops a class with a live enrolment, and anything the billing feed
+  // or the class feed shows as held is dropped here too, so the card cannot
+  // sit beside the same class listed as the child's.
+  const heldPairs = new Set([
+    ...active.map((s) => `${s.childId}:${s.groupId}`),
+    ...currentClasses.map((c) => `${c.childId}:${c.groupId}`),
+  ]);
+  const toPay = awaiting.filter((a) => !heldPairs.has(`${a.studentId}:${a.groupId}`));
+  const actionCount = items.length + toPay.length;
   const childNames = Array.from(
     new Set([...subs.map((s) => s.childName), ...currentClasses.map((c) => c.childName)])
   );
@@ -262,7 +307,7 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
   // New parent: a child is linked but has no classes yet — frame 160:2208.
   // A child in a FREE class has no billing row, so billing alone is not enough
   // to say "no classes yet".
-  if (subs.length === 0 && currentClasses.length === 0) {
+  if (subs.length === 0 && currentClasses.length === 0 && toPay.length === 0) {
     return (
       <div className="flex w-full max-w-[720px] flex-col gap-ds-card">
         <h1 className="ds-page-title">
@@ -317,7 +362,12 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
   }
 
   const monthly = active.reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
-  const nextCharge = active.map((s) => s.nextCharge).filter(Boolean)[0] ?? null;
+  // The soonest FUTURE charge. The API only sends a date when it is ahead.
+  const nextCharge =
+    active
+      .filter((s) => !s.paused && !s.cancelScheduled && s.nextChargeAt && s.nextCharge)
+      .sort((a, b) => Date.parse(a.nextChargeAt as string) - Date.parse(b.nextChargeAt as string))[0]?.nextCharge ??
+    null;
 
   // The class list is every class each child is IN (free ones included), from
   // /api/parent/children/classes — the count the child page and Classes ›
@@ -381,15 +431,36 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
 
   return (
     <div className="flex flex-col gap-ds-card lg:gap-ds-5">
-      <h1 className="ds-page-title">
-        {headlineChild ? `${headlineChild}'s week` : 'Your week'}
-      </h1>
+      <h1 className="ds-page-title">Hi, {firstName}</h1>
 
       {/* Needs-action cards. Order is the API's: approvals first, because they
           are the only items with a deadline. Full width from lg up: the one
           thing on the page that needs a decision should not share a column. */}
-      {items.length > 0 ? (
-        <div className="flex flex-col gap-ds-card">
+      {actionCount > 0 ? (
+        <section aria-labelledby="home-needs-action" className="flex flex-col gap-ds-card">
+          <h2 id="home-needs-action" className="m-0 font-display text-[18px] font-extrabold text-ink">
+            Needs your action
+          </h2>
+          {toPay.map((it) => {
+            const who = (it.studentName ?? 'Your child').split(' ')[0];
+            return (
+              <Card
+                key={`pay:${it.groupId}:${it.studentId}`}
+                tag={<Tag tone="brand">Access approved</Tag>}
+                title={`${who}'s access to ${it.className} was approved`}
+                body={`The tutor accepted the request. Pay to confirm ${who}'s place${
+                  it.priceMonthly && it.priceMonthly > 0 ? ` · ${money(it.priceMonthly)}/month` : ''
+                }. No place is held until then.`}
+                className={banner}
+              >
+                <div className={bannerAction}>
+                  <Button variant="primary" block onClick={() => router.push(`/parent/classes/${it.groupId}`)}>
+                    Pay now
+                  </Button>
+                </div>
+              </Card>
+            );
+          })}
           {items.map((item) => {
             if (item.kind === 'payment') {
               return (
@@ -450,7 +521,7 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
               </Card>
             );
           })}
-        </div>
+        </section>
       ) : null}
 
       {/* From lg up: the week on the left, money and classes in a 380px
@@ -460,7 +531,7 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
         <div className="flex min-w-0 flex-col gap-ds-card">
           {/* All clear — frame 160:2057. First on a phone; from lg up it
               heads the right-hand column instead (rendered there too). */}
-          {items.length === 0 ? (
+          {actionCount === 0 ? (
             <IconNote
               className="lg:hidden"
               icon={<Check size={18} weight="bold" />}
@@ -499,10 +570,14 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
             </Card>
           ) : null}
 
-          {/* The rest of the week, from lg up only: the phone frames stop at
-              Up next, and on a phone the Calendar is one tap away. */}
-          <section className="hidden flex-col gap-ds-3 lg:flex">
-            <SectionHeader title="This week" action="Calendar" onAction={() => router.push('/parent/calendar')} />
+          {/* The rest of the week. Phones too now (13 Dec): the page's old
+              "Your week" title promised it and showed requests instead. */}
+          <section className="flex flex-col gap-ds-3">
+            <SectionHeader
+              title={headlineChild ? `${headlineChild}'s week` : 'This week'}
+              action="Calendar"
+              onAction={() => router.push('/parent/calendar')}
+            />
             {days.length === 0 ? (
               <p className="rounded-ds-card bw-hair border-border bg-surface-card p-ds-card font-body text-[14px] text-ink-muted">
                 Nothing scheduled in the next seven days.
@@ -551,7 +626,7 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-ds-card">
-          {items.length === 0 ? (
+          {actionCount === 0 ? (
             <IconNote
               className="hidden lg:flex"
               icon={<Check size={18} weight="bold" />}

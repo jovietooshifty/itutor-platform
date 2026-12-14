@@ -10,12 +10,15 @@
  * Every card is the same height whatever the schedule: a long weekly pattern
  * shows only its first line, and nothing about seats or students appears here
  * (that lives on the class itself). Design: "iTutor slim class card redesign".
+ * A string title loses any age range ("Form 4 (14–15)" -> "Form 4"): cards
+ * show the level name only (owner, 13 Dec 2026).
  */
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
+import { stripAgeRange } from '@/lib/ui/text';
 import { Tag } from './Tag';
 
 export interface ClassCardSlimProps {
@@ -63,7 +66,7 @@ export function ClassCardSlim({ href, title, price, course, nextStart, schedule,
         className
       )}
     >
-      <span className="min-w-0 truncate font-display text-[16px] font-extrabold leading-[22px]">{title}</span>
+      <span className="min-w-0 truncate font-display text-[16px] font-extrabold leading-[22px]">{typeof title === 'string' ? stripAgeRange(title) || title : title}</span>
       <span className="justify-self-end whitespace-nowrap font-display text-[16px] font-extrabold leading-[22px] tabular-nums">
         {free ? (
           <span className="text-brand-deep">Free</span>

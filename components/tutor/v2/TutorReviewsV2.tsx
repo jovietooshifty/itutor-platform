@@ -1,51 +1,58 @@
 'use client';
 
 /**
- * TutorReviewsV2 — Reviews in the new tutor UI (owner, 2026-11-16: "revamp
- * the review page"). No canvas frame: PROVISIONAL layout, built from the
- * design system's own pieces (Segmented, Card, Tag, Button, the filter pills
- * used on Classes).
+ * TutorReviewsV2 — Reviews in the new tutor UI, per the owner-approved design
+ * (13 Dec 2026).
  *
- * Same data and actions as the old page (app/tutor/reviews/page.tsx):
- * 1:1 `ratings` and group `group_reviews` for this tutor, public replies via
- * /api/reviews/[id]/reply. Two things changed on purpose:
- * - The 6-month trend is REAL. The old chart drew five hard-coded averages
- *   (4.6, 4.7, 4.5, 4.8, 4.9) and only the last bar was this tutor's.
- * - "Response rate" became "Replied", with the count it comes from.
+ *   Reviews / subtitle
+ *   Segmented: Group classes · n | 1:1 sessions · n
+ *   Feature card "Your rating": score, stars, "n reviews · n replied", then
+ *     (group classes only) Patience / Explanation / Class material with a
+ *     yellow bar each and a "Lowest" tag on the weakest
+ *   Card: 5★–1★ distribution + "Last 6 months" monthly averages
+ *   Search, filter chips (All / Needs a reply / 5★…1★)
+ *   Review cards, 10 at a time with Load more
+ *
+ * DATA: GET /api/tutor/reviews — the same endpoint the Profile menu's Reviews
+ * row reads, so both screens count the same reviews (live group_reviews and
+ * live 1:1 ratings; deleted ones excluded from both). Replies go through
+ * /api/tutor/reviews/<kind>/<id>/reply, which handles both kinds — the old
+ * /api/reviews/[id]/reply only knew group reviews, so 1:1 replies failed.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, Card, Segmented } from '@/components/ui';
+import { Button, Card, Segmented, Tag } from '@/components/ui';
 import { useProfile } from '@/lib/hooks/useProfile';
-import { supabase } from '@/lib/supabase/client';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
 import { cn } from '@/lib/utils';
 
+type Categories = { patience: number; explanation: number; material: number };
+
 type Review = {
   id: string;
+  kind: 'group' | '1on1';
   stars: number;
   comment: string | null;
   createdAt: string;
   name: string;
   avatar: string | null;
-  /** Class name for a group review. */
+  /** Class name for a group review; "1:1 session" otherwise. */
   about: string | null;
   reply: string | null;
   repliedAt: string | null;
+  categories: Categories | null;
 };
 
 type Kind = 'group' | '1on1';
 type Filter = 'all' | 'unreplied' | '5' | '4' | '3' | '2' | '1';
 
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'unreplied', label: 'Needs a reply' },
-  { id: '5', label: '5★' },
-  { id: '4', label: '4★' },
-  { id: '3', label: '3★' },
-  { id: '2', label: '2★' },
-  { id: '1', label: '1★' },
+const PAGE = 10;
+
+const CATEGORY_ROWS: { key: keyof Categories; label: string; hint: string }[] = [
+  { key: 'patience', label: 'Patience', hint: 'Stays calm and takes time when a student is stuck.' },
+  { key: 'explanation', label: 'Explanation', hint: 'Makes hard ideas clear and easy to follow.' },
+  { key: 'material', label: 'Class material', hint: 'Notes, slides and practice that actually help.' },
 ];
 
 const initials = (name: string) =>
@@ -57,17 +64,26 @@ const initials = (name: string) =>
     .slice(0, 2)
     .toUpperCase() || '?';
 
-const longDate = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: AST_TIME_ZONE });
+const DAY_MS = 86_400_000;
 
-function Stars({ value, size = 16, className }: { value: number; size?: number; className?: string }) {
+/** "Today", "1 day ago" … "6 days ago", then "12 Nov 2026". */
+function whenLabel(iso: string): string {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / DAY_MS);
+  if (days <= 0) return 'Today';
+  if (days === 1) return '1 day ago';
+  if (days < 7) return `${days} days ago`;
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: AST_TIME_ZONE });
+}
+
+function Stars({ value, size = 16, dark, className }: { value: number; size?: number; dark?: boolean; className?: string }) {
   return (
-    <span className={cn('inline-flex gap-[2px]', className)} aria-label={`${value} out of 5 stars`}>
+    <span className={cn('inline-flex shrink-0 gap-[2px]', className)} role="img" aria-label={`${value.toFixed(1).replace(/\.0$/, '')} out of 5 stars`}>
       {[1, 2, 3, 4, 5].map((s) => (
         <svg key={s} width={size} height={size} viewBox="0 0 20 20" aria-hidden>
           <path
             d="M10 1.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L10 14.8l-5.2 2.8 1-5.8L1.5 7.7l5.9-.9z"
-            className={value >= s - 0.25 ? 'fill-accent-yellow' : 'fill-ink/15'}
+            // Hex, not ink/15: /opacity on a var() colour token renders nothing.
+            className={value >= s - 0.25 ? 'fill-accent-yellow' : dark ? 'fill-[#3a4d42]' : 'fill-[#d5dbd1]'}
           />
         </svg>
       ))}
@@ -84,80 +100,38 @@ export default function TutorReviewsV2() {
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [failed, setFailed] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
 
   useEffect(() => {
     if (!loading && (!profile || profile.role !== 'tutor')) router.push('/login');
   }, [loading, profile, router]);
 
-  useEffect(() => {
-    if (!profile?.id) return;
-    let cancelled = false;
-    (async () => {
-      setFailed(false);
-      const { data: ratings, error } = await supabase
-        .from('ratings')
-        .select('id, stars, comment, created_at, tutor_reply, tutor_replied_at, student:profiles!ratings_student_id_fkey(full_name, avatar_url)')
-        .eq('tutor_id', profile.id)
-        .order('created_at', { ascending: false });
-
-      // Separate, so an environment without group_reviews still shows 1:1s.
-      let groupRows: any[] = [];
-      try {
-        const { data } = await supabase
-          .from('group_reviews')
-          .select(
-            'id, rating, comment, created_at, tutor_reply, tutor_replied_at, group_id, reviewer:profiles!group_reviews_reviewer_id_fkey(full_name, avatar_url), group:groups!group_reviews_group_id_fkey(id, name)'
-          )
-          .eq('tutor_id', profile.id)
-          .is('deleted_at', null)
-          .order('created_at', { ascending: false });
-        groupRows = data ?? [];
-      } catch {
-        /* table missing on this environment */
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      const res = await fetch('/api/tutor/reviews', { cache: 'no-store' });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFailed(true);
+        return;
       }
-      if (cancelled) return;
-      if (error) setFailed(true);
-
-      const one = (ratings ?? []).map((r: any): Review => {
-        const s = Array.isArray(r.student) ? r.student[0] : r.student;
-        return {
-          id: r.id,
-          stars: Number(r.stars) || 0,
-          comment: r.comment,
-          createdAt: r.created_at,
-          name: s?.full_name || 'A student',
-          avatar: s?.avatar_url ?? null,
-          about: '1:1 session',
-          reply: r.tutor_reply ?? null,
-          repliedAt: r.tutor_replied_at ?? null,
-        };
-      });
-      const grp = groupRows.map((r: any): Review => {
-        const rev = Array.isArray(r.reviewer) ? r.reviewer[0] : r.reviewer;
-        const g = Array.isArray(r.group) ? r.group[0] : r.group;
-        return {
-          id: r.id,
-          stars: Number(r.rating) || 0,
-          comment: r.comment,
-          createdAt: r.created_at,
-          name: rev?.full_name || 'A student',
-          avatar: rev?.avatar_url ?? null,
-          about: g?.name || 'Class',
-          reply: r.tutor_reply ?? null,
-          repliedAt: r.tutor_replied_at ?? null,
-        };
-      });
-      setOneOnOne(one);
+      const grp = (json.group ?? []) as Review[];
+      const one = (json.oneOnOne ?? []) as Review[];
       setGroup(grp);
+      setOneOnOne(one);
       // Open on whichever side actually has reviews.
       if (grp.length === 0 && one.length > 0) setKind('1on1');
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [profile?.id]);
+    } catch {
+      setFailed(true);
+    }
+  }, []);
 
-  const all = (kind === 'group' ? group : oneOnOne) ?? [];
+  useEffect(() => {
+    if (!profile?.id) return;
+    void load();
+  }, [profile?.id, load]);
+
+  const all = useMemo(() => (kind === 'group' ? group : oneOnOne) ?? [], [kind, group, oneOnOne]);
   const loaded = group !== null && oneOnOne !== null;
 
   const stats = useMemo(() => {
@@ -168,6 +142,18 @@ export default function TutorReviewsV2() {
       return { star, count, pct: total ? (count / total) * 100 : 0 };
     });
     const replied = all.filter((r) => r.reply).length;
+
+    // Category averages, from the reviews that carry all three scores.
+    const withCats = all.filter((r) => r.categories);
+    const cats = withCats.length
+      ? CATEGORY_ROWS.map((c) => ({
+          ...c,
+          value: withCats.reduce((s, r) => s + (r.categories as Categories)[c.key], 0) / withCats.length,
+        }))
+      : null;
+    const lowest = cats ? cats.reduce((lo, c) => (c.value < lo.value ? c : lo), cats[0]) : null;
+    // A "lowest" tag only means something when the three are not all equal.
+    const lowestKey = cats && lowest && cats.some((c) => c.value.toFixed(1) !== lowest.value.toFixed(1)) ? lowest.key : null;
 
     // Real monthly averages for the last six calendar months (AST).
     const key = (d: Date) => d.toLocaleDateString('en-CA', { year: 'numeric', month: '2-digit', timeZone: AST_TIME_ZONE });
@@ -181,7 +167,7 @@ export default function TutorReviewsV2() {
         avg: inMonth.length ? inMonth.reduce((s, r) => s + r.stars, 0) / inMonth.length : null,
       };
     });
-    return { total, avg, dist, replied, months };
+    return { total, avg, dist, replied, months, cats, lowestKey, withCats: withCats.length };
   }, [all]);
 
   const shown = useMemo(() => {
@@ -195,19 +181,30 @@ export default function TutorReviewsV2() {
     });
   }, [all, filter, search]);
 
-  const setReply = (id: string, reply: string | null) => {
-    const patch = (rs: Review[] | null) =>
-      rs?.map((r) => (r.id === id ? { ...r, reply, repliedAt: reply ? new Date().toISOString() : null } : r)) ?? rs;
+  // A new filter, search or tab starts from the top of the list again.
+  useEffect(() => setLimit(PAGE), [kind, filter, search]);
+
+  const setReply = (id: string, reply: string | null, repliedAt: string | null) => {
+    const patch = (rs: Review[] | null) => rs?.map((r) => (r.id === id ? { ...r, reply, repliedAt } : r)) ?? rs;
     if (kind === 'group') setGroup(patch);
     else setOneOnOne(patch);
   };
 
   const unreplied = all.filter((r) => !r.reply).length;
+  const filters: { id: Filter; label: string; count?: number }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'unreplied', label: 'Needs a reply', count: unreplied },
+    { id: '5', label: '5★' },
+    { id: '4', label: '4★' },
+    { id: '3', label: '3★' },
+    { id: '2', label: '2★' },
+    { id: '1', label: '1★' },
+  ];
 
   return (
     <div className="flex flex-col gap-ds-4">
       <header className="flex flex-col gap-ds-1">
-        <h1 className="m-0 font-display text-[clamp(28px,5vw,40px)] font-extrabold leading-tight text-ink">Reviews</h1>
+        <h1 className="ds-page-title m-0 font-display font-extrabold text-ink">Reviews</h1>
         <p className="m-0 text-[15px] text-ink-muted">What students say about your classes and sessions. Replies are public.</p>
       </header>
 
@@ -227,27 +224,77 @@ export default function TutorReviewsV2() {
       />
 
       {failed ? (
-        <Card title="Reviews didn't load" body="Check your connection and refresh the page." />
+        <Card title="Reviews didn't load" body="Check your connection and try again.">
+          <div>
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              Try again
+            </Button>
+          </div>
+        </Card>
       ) : !loaded ? (
-        <div aria-busy className="grid gap-ds-3 lg:grid-cols-[280px_1fr]">
-          <div className="h-44 animate-pulse rounded-ds-card bg-surface-sunken" />
-          <div className="h-44 animate-pulse rounded-ds-card bg-surface-sunken" />
+        <div aria-busy className="grid gap-ds-3 lg:grid-cols-[minmax(0,360px)_1fr]">
+          <div className="h-56 animate-pulse rounded-ds-card bg-surface-sunken" />
+          <div className="h-56 animate-pulse rounded-ds-card bg-surface-sunken" />
         </div>
+      ) : stats.total === 0 ? (
+        <Card
+          title="No reviews yet"
+          body={
+            kind === 'group'
+              ? 'Students can review a class after attending it. Your Patience, Explanation and Class material scores will show up here.'
+              : 'Students can rate a 1:1 session after it ends. Their stars and comments will show up here.'
+          }
+        />
       ) : (
         <>
-          {/* Summary: score, distribution, real trend. */}
-          <section className="grid gap-ds-3 lg:grid-cols-[280px_1fr] lg:gap-ds-4">
-            <div className="flex flex-col justify-center gap-ds-2 rounded-ds-card bg-ink p-ds-5 text-on-ink">
-              <span className="text-[12px] font-extrabold uppercase tracking-[0.08em] text-on-ink-muted">Average rating</span>
-              <span className="font-display text-[56px] font-extrabold leading-none tabular-nums">
-                {stats.total ? stats.avg.toFixed(1) : '—'}
-              </span>
-              <Stars value={stats.avg} size={20} />
-              <span className="text-[14px] font-bold text-on-ink-muted">
-                {stats.total} review{stats.total === 1 ? '' : 's'} · {stats.replied} replied
-              </span>
-            </div>
+          <section className="grid gap-ds-3 lg:grid-cols-[minmax(0,360px)_1fr] lg:items-start lg:gap-ds-4">
+            {/* Your rating */}
+            <Card tone="feature" eyebrow="Your rating" className="gap-ds-3">
+              <div className="flex flex-col gap-ds-2">
+                <span className="font-display text-[56px] font-extrabold leading-none tabular-nums text-on-ink">{stats.avg.toFixed(1)}</span>
+                <Stars value={stats.avg} size={20} dark />
+                <span className="text-[14px] font-bold text-on-ink-muted">
+                  {stats.total} review{stats.total === 1 ? '' : 's'} · {stats.replied} replied
+                </span>
+              </div>
 
+              {kind === '1on1' ? (
+                <p className="m-0 bw-t-hair border-ink-raised pt-ds-3 text-[13px] leading-[18px] text-on-ink-muted">
+                  1:1 sessions are rated with stars only, so there is no category breakdown.
+                </p>
+              ) : stats.cats ? (
+                <div className="flex flex-col gap-ds-3 bw-t-hair border-ink-raised pt-ds-3">
+                  {stats.cats.map((c) => (
+                    <div key={c.key} className="flex flex-col gap-[6px]">
+                      <div className="flex items-center gap-ds-2">
+                        <span className="text-[15px] font-extrabold text-on-ink">{c.label}</span>
+                        {stats.lowestKey === c.key ? <Tag tone="warning">Lowest</Tag> : null}
+                        <span className="ml-auto text-[15px] font-extrabold tabular-nums text-on-ink">{c.value.toFixed(1)}</span>
+                      </div>
+                      <span className="block h-[10px] overflow-hidden rounded-full bg-ink-raised">
+                        <span className="block h-full rounded-full bg-accent-yellow" style={{ width: `${(c.value / 5) * 100}%` }} />
+                      </span>
+                      <span className="text-[13px] leading-[18px] text-on-ink-muted">{c.hint}</span>
+                    </div>
+                  ))}
+                  <p className="m-0 text-[12px] leading-[16px] text-on-ink-muted">
+                    Each student&apos;s overall score is their three ratings, averaged and rounded.
+                  </p>
+                  {stats.withCats < stats.total ? (
+                    <p className="m-0 text-[12px] leading-[16px] text-on-ink-muted">
+                      Category scores come from {stats.withCats} of your {stats.total} reviews. {stats.total - stats.withCats} older review
+                      {stats.total - stats.withCats === 1 ? ' has' : 's have'} an overall score only.
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="m-0 bw-t-hair border-ink-raised pt-ds-3 text-[13px] leading-[18px] text-on-ink-muted">
+                  Your reviews so far have an overall score only. Patience, Explanation and Class material scores will show up as new reviews come in.
+                </p>
+              )}
+            </Card>
+
+            {/* Distribution + trend */}
             <Card className="grid gap-ds-5 sm:grid-cols-2">
               <div className="flex flex-col gap-ds-2">
                 <span className="text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">Distribution</span>
@@ -256,7 +303,7 @@ export default function TutorReviewsV2() {
                     key={d.star}
                     type="button"
                     onClick={() => setFilter(String(d.star) as Filter)}
-                    className="flex items-center gap-ds-2 border-0 bg-transparent p-0 text-left font-body cursor-pointer"
+                    className="flex min-h-[28px] items-center gap-ds-2 border-0 bg-transparent p-0 text-left font-body cursor-pointer"
                     aria-label={`Show ${d.star}-star reviews (${d.count})`}
                   >
                     <span className="w-8 text-[13px] font-extrabold tabular-nums text-ink">{d.star}★</span>
@@ -286,9 +333,9 @@ export default function TutorReviewsV2() {
             </Card>
           </section>
 
-          {/* Search + filter pills. */}
-          <div className="flex flex-col gap-ds-2 lg:flex-row lg:items-center">
-            <label className="relative flex-1">
+          {/* Search + filter chips */}
+          <div className="flex flex-col gap-ds-2">
+            <label className="relative block">
               <span className="sr-only">Search reviews</span>
               <svg
                 aria-hidden
@@ -303,14 +350,15 @@ export default function TutorReviewsV2() {
                 <path d="M20 20l-3.5-3.5" />
               </svg>
               <input
+                type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by student, class or words"
-                className="h-11 w-full rounded-ds-btn bw-hair border-border bg-surface-card pl-10 pr-ds-3 font-body text-[15px] text-ink outline-none focus:border-ink"
+                className="h-11 w-full rounded-ds-btn bw-hair border-border bg-surface-card pl-10 pr-ds-3 font-body text-[16px] text-ink outline-none focus:border-ink"
               />
             </label>
-            <div role="tablist" aria-label="Filter reviews" className="flex flex-wrap gap-ds-2">
-              {FILTERS.map((f) => {
+            <div role="tablist" aria-label="Filter reviews" className="-mx-ds-1 flex gap-ds-2 overflow-x-auto px-ds-1 pb-[2px]">
+              {filters.map((f) => {
                 const on = f.id === filter;
                 return (
                   <button
@@ -320,14 +368,12 @@ export default function TutorReviewsV2() {
                     aria-selected={on}
                     onClick={() => setFilter(f.id)}
                     className={cn(
-                      'ds-press inline-flex items-center gap-[6px] rounded-full bw-hair px-ds-3 py-[6px] font-body text-[13px] font-extrabold cursor-pointer',
+                      'ds-press inline-flex min-h-[40px] shrink-0 items-center gap-[6px] whitespace-nowrap rounded-full bw-hair px-ds-3 font-body text-[13px] font-extrabold cursor-pointer',
                       on ? 'border-ink bg-ink text-on-ink' : 'border-border bg-surface-card text-ink'
                     )}
                   >
                     {f.label}
-                    {f.id === 'unreplied' && unreplied > 0 ? (
-                      <span className={cn('tabular-nums', on ? 'text-brand' : 'text-ink-muted')}>{unreplied}</span>
-                    ) : null}
+                    {f.count ? <span className={cn('tabular-nums', on ? 'text-brand' : 'text-ink-muted')}>{f.count}</span> : null}
                   </button>
                 );
               })}
@@ -335,21 +381,17 @@ export default function TutorReviewsV2() {
           </div>
 
           {shown.length === 0 ? (
-            <Card
-              title={all.length === 0 ? 'No reviews yet' : 'Nothing matches'}
-              body={
-                all.length === 0
-                  ? kind === 'group'
-                    ? 'Students can review a class after attending it. Their reviews will show up here.'
-                    : 'Students review 1:1 sessions after they finish. Those reviews will show up here.'
-                  : 'Try another filter or clear the search.'
-              }
-            />
+            <Card title="Nothing matches" body="Try another filter or clear the search." />
           ) : (
             <div className="flex flex-col gap-ds-3">
-              {shown.map((r) => (
+              {shown.slice(0, limit).map((r) => (
                 <ReviewCard key={r.id} review={r} onReply={setReply} />
               ))}
+              {shown.length > limit ? (
+                <Button variant="outline" size="md" block onClick={() => setLimit((n) => n + PAGE)}>
+                  Load more ({shown.length - limit} left)
+                </Button>
+              ) : null}
             </div>
           )}
         </>
@@ -358,11 +400,18 @@ export default function TutorReviewsV2() {
   );
 }
 
-function ReviewCard({ review, onReply }: { review: Review; onReply: (id: string, reply: string | null) => void }) {
+function ReviewCard({
+  review,
+  onReply,
+}: {
+  review: Review;
+  onReply: (id: string, reply: string | null, repliedAt: string | null) => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const url = `/api/tutor/reviews/${review.kind}/${review.id}/reply`;
 
   const open = () => {
     setText(review.reply ?? '');
@@ -376,13 +425,14 @@ function ReviewCard({ review, onReply }: { review: Review; onReply: (id: string,
     setSaving(true);
     setError('');
     try {
-      const res = await fetch(`/api/reviews/${review.id}/reply`, {
+      const res = await fetch(url, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reply }),
       });
-      if (!res.ok) throw new Error();
-      onReply(review.id, reply);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error);
+      onReply(review.id, reply, json.repliedAt ?? new Date().toISOString());
       setEditing(false);
     } catch {
       setError("Your reply didn't save. Try again.");
@@ -394,9 +444,9 @@ function ReviewCard({ review, onReply }: { review: Review; onReply: (id: string,
   const remove = async () => {
     if (!window.confirm('Delete your public reply?')) return;
     try {
-      const res = await fetch(`/api/reviews/${review.id}/reply`, { method: 'DELETE' });
+      const res = await fetch(url, { method: 'DELETE' });
       if (!res.ok) throw new Error();
-      onReply(review.id, null);
+      onReply(review.id, null, null);
     } catch {
       setError("Your reply couldn't be deleted. Try again.");
     }
@@ -415,20 +465,31 @@ function ReviewCard({ review, onReply }: { review: Review; onReply: (id: string,
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-x-ds-3 gap-y-[2px]">
-            <span className="truncate text-[16px] font-extrabold text-ink">{review.name}</span>
+            <span className="min-w-0 truncate text-[16px] font-extrabold text-ink">{review.name}</span>
             <Stars value={review.stars} />
           </div>
-          <span className="block text-[13px] text-ink-muted">
-            {[review.about, longDate(review.createdAt)].filter(Boolean).join(' · ')}
+          <span className="block truncate text-[13px] text-ink-muted">
+            {[review.about, whenLabel(review.createdAt)].filter(Boolean).join(' · ')}
           </span>
         </div>
       </div>
 
       {review.comment ? (
-        <p className="m-0 whitespace-pre-wrap text-[15px] leading-6 text-ink">{review.comment}</p>
+        <p className="m-0 whitespace-pre-wrap break-words text-[15px] leading-6 text-ink">{review.comment}</p>
       ) : (
         <p className="m-0 text-[14px] italic text-ink-muted">Rated without a comment.</p>
       )}
+
+      {review.categories ? (
+        <dl className="m-0 grid grid-cols-3 gap-ds-2">
+          {CATEGORY_ROWS.map((c) => (
+            <div key={c.key} className="flex flex-col gap-[2px] rounded-ds-sm bg-surface-sunken px-ds-2 py-ds-2">
+              <dt className="truncate text-[12px] font-bold text-ink-muted">{c.label}</dt>
+              <dd className="m-0 text-[15px] font-extrabold tabular-nums text-ink">{review.categories![c.key]}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
 
       {editing ? (
         <div className="flex flex-col gap-ds-2">
@@ -439,7 +500,7 @@ function ReviewCard({ review, onReply }: { review: Review; onReply: (id: string,
             rows={3}
             autoFocus
             placeholder="Thank them, or answer what they raised. Everyone can see this."
-            className="w-full rounded-ds-btn bw-hair border-border bg-surface-card p-ds-3 font-body text-[15px] text-ink outline-none focus:border-ink"
+            className="w-full rounded-ds-btn bw-hair border-border bg-surface-card p-ds-3 font-body text-[16px] text-ink outline-none focus:border-ink"
           />
           <div className="flex flex-wrap items-center justify-between gap-ds-2">
             <span className="text-[12px] tabular-nums text-ink-muted">{text.length}/1000</span>
@@ -456,19 +517,27 @@ function ReviewCard({ review, onReply }: { review: Review; onReply: (id: string,
       ) : review.reply ? (
         <div className="flex flex-col gap-ds-1 rounded-ds-sm bg-surface-sunken p-ds-3">
           <div className="flex items-center justify-between gap-ds-2">
-            <span className="text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">
-              Your reply{review.repliedAt ? ` · ${longDate(review.repliedAt)}` : ''}
+            <span className="min-w-0 truncate text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">
+              Your reply{review.repliedAt ? ` · ${whenLabel(review.repliedAt)}` : ''}
             </span>
-            <span className="flex gap-ds-3">
-              <button type="button" onClick={open} className="border-0 bg-transparent p-0 font-body text-[13px] font-extrabold text-ink underline cursor-pointer">
+            <span className="flex shrink-0 gap-ds-1">
+              <button
+                type="button"
+                onClick={open}
+                className="min-h-[44px] border-0 bg-transparent px-ds-2 font-body text-[13px] font-extrabold text-ink underline cursor-pointer"
+              >
                 Edit
               </button>
-              <button type="button" onClick={remove} className="border-0 bg-transparent p-0 font-body text-[13px] font-extrabold text-danger underline cursor-pointer">
+              <button
+                type="button"
+                onClick={remove}
+                className="min-h-[44px] border-0 bg-transparent px-ds-2 font-body text-[13px] font-extrabold text-danger underline cursor-pointer"
+              >
                 Delete
               </button>
             </span>
           </div>
-          <p className="m-0 whitespace-pre-wrap text-[14px] leading-5 text-ink">{review.reply}</p>
+          <p className="m-0 whitespace-pre-wrap break-words text-[14px] leading-5 text-ink">{review.reply}</p>
         </div>
       ) : (
         <div>

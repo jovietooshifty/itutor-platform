@@ -39,17 +39,24 @@ import { DsIcon } from '@/components/ui/icons';
 import MessageThread from '@/components/messaging/MessageThread';
 import { useChatSafety } from '@/components/messaging/Safety';
 import {
+  ColourKey,
   Composer,
+  FilterChips,
   InboxList,
   InboxRow,
+  LoadMoreRows,
+  PinnedThreadBar,
+  PrivacyNote,
   StateNote,
   ThreadTop,
   inboxTime,
+  useInboxPaging,
   type Outgoing,
 } from '@/components/messaging/kit';
 import { offerPreview } from '@/lib/messaging/offerLink';
 import { onLiveMessage } from '@/lib/messaging/live';
-import { compressImage } from '@/lib/messaging/media';
+import { compressPhotoSafely } from '@/components/messaging/safePhoto';
+import { scrollWindowInstant, useStickToBottom } from '@/components/messaging/useStickToBottom';
 import { uploadMessageAttachment } from '@/lib/utils/messageAttachments';
 import ParentV2Shell from './ParentV2Shell';
 import { parentInitials } from './initials';
@@ -64,6 +71,29 @@ type Tutor = {
   teaches: string[];
   via: string;
 };
+
+type Filter = 'all' | 'unread';
+
+function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] || name;
+}
+
+/** "Liam", "Liam and Ava", "Liam, Ava and Kai". */
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** The children this tutor teaches, by first name (P9). Empty for a tutor who teaches none of them. */
+function childrenOf(t: Tutor): string[] {
+  return [...new Set(t.teaches.map(firstName).filter((n) => n && n.toLowerCase() !== 'your'))];
+}
+
+/** "About Liam" under the tutor's name, or how the parent knows them. */
+function aboutLine(t: Tutor): string {
+  const kids = childrenOf(t);
+  return kids.length > 0 ? `About ${joinNames(kids)}` : t.via;
+}
 
 function BackLink({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -99,7 +129,8 @@ export default function ParentMessagesV2() {
   const [sendError, setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [unreachable, setUnreachable] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const paneRef = useRef<HTMLDivElement | null>(null);
 
   const deepLinkTutor = searchParams.get('tutor');
 
@@ -218,19 +249,33 @@ export default function ParentMessagesV2() {
     return () => sub.unsubscribe();
   }, [conversationId, me]);
 
+  // T19: open at the newest message with no animated scroll; stay pinned to
+  // the bottom for new messages only if already there (useStickToBottom).
   const lastMessageId = messages[messages.length - 1]?.id ?? null;
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [lastMessageId]);
+  const stick = useStickToBottom({
+    paneRef,
+    threadKey: openTutor ? openTutor.id : null,
+    ready: !threadLoading,
+    lastId: lastMessageId,
+    layoutKey: wide,
+  });
 
   const loadOlder = async () => {
     const oldest = messages[0];
     if (!conversationId || !me || !oldest || loadingOlder) return;
+    stick.unpin();
     setLoadingOlder(true);
+    const pane = paneRef.current;
+    const fromBottom = pane ? pane.scrollHeight - pane.scrollTop : document.documentElement.scrollHeight - window.scrollY;
     try {
       const page = await getMessagePage(conversationId, me, oldest);
       setMessages((prev) => [...page.messages.filter((m) => !prev.some((x) => x.id === m.id)), ...prev]);
       setHasMore(page.hasMore);
+      // Keep the reader on the message they were reading.
+      requestAnimationFrame(() => {
+        if (pane) pane.scrollTop = pane.scrollHeight - fromBottom;
+        else scrollWindowInstant(document.documentElement.scrollHeight - fromBottom);
+      });
     } catch {
       setThreadError('Older messages did not load. Try again.');
     } finally {
@@ -243,11 +288,12 @@ export default function ParentMessagesV2() {
     const id = conversationId;
     setSending(true);
     setSendError(null);
+    stick.pin();
     try {
       let opts: Parameters<typeof sendMessage>[3];
       if (attachment) {
         const blob =
-          attachment.kind === 'image' && attachment.blob instanceof File ? await compressImage(attachment.blob) : attachment.blob;
+          attachment.kind === 'image' && attachment.blob instanceof File ? await compressPhotoSafely(attachment.blob) : attachment.blob;
         const up = await uploadMessageAttachment(me, blob, attachment.kind, blob instanceof File ? blob.name : undefined);
         opts = {
           attachmentPath: up.path,
@@ -296,19 +342,32 @@ export default function ParentMessagesV2() {
     return () => window.removeEventListener('app:swipe-back', onSwipe);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [swipeBackOn]);
+  // P9: say who can see this chat by naming the tutor in full, and which
+  // child cannot, so a tutor and a child who share a first name never blur.
+  const openKids = openTutor ? childrenOf(openTutor) : [];
+  const childCant = openKids.length > 0 ? `${joinNames(openKids)} can’t.` : 'Your child can’t.';
+  const tutorName = openTutor?.name ?? 'this teacher';
   const safety = useChatSafety({
     conversationId,
     other: {
       id: openTutor?.id ?? null,
-      name: openTutor?.name ?? 'this teacher',
+      name: tutorName,
       role: 'tutor',
       avatar: openTutor?.avatar,
-      sub: openTutor ? (openTutor.teaches.length > 0 ? openTutor.teaches.join(', ') : openTutor.via) : null,
+      sub: openTutor ? aboutLine(openTutor) : null,
       profileHref: openTutor ? `/parent/tutors/${openTutor.id}` : null,
     },
-    whoCanSee: `Only you and ${openTutor?.name ?? 'this teacher'}. Your child doesn't see this chat. iTutor's safety team only looks if something is reported.`,
+    whoCanSee: `Only you and ${tutorName} can see this chat. ${childCant} iTutor's safety team only looks if something is reported.`,
   });
-  const first = openTutor?.name.split(' ')[0] ?? '';
+  const first = openTutor ? firstName(openTutor.name) : '';
+
+  const unreadCount = useMemo(() => ordered.filter((t) => (convOf(t.id)?.unread_count ?? 0) > 0).length, [ordered, convOf]);
+  const shown = useMemo(
+    () => (filter === 'unread' ? ordered.filter((t) => (convOf(t.id)?.unread_count ?? 0) > 0) : ordered),
+    [ordered, filter, convOf]
+  );
+  // X8: a long list renders 30 rows at a time.
+  const paging = useInboxPaging(shown, filter);
 
   const list = (
     <div className="flex min-w-0 flex-col gap-ds-3">
@@ -330,30 +389,47 @@ export default function ParentMessagesV2() {
           }
         />
       ) : (
-        <InboxList>
-          {ordered.map((t) => {
-            const c = convOf(t.id);
-            return (
-              <InboxRow
-                key={t.id}
-                name={t.name}
-                role="tutor"
-                avatar={t.avatar}
-                preview={
-                  offerPreview(c?.last_message_preview) ??
-                  (c?.last_message_preview || (t.teaches.length > 0 ? `Teaches ${t.teaches.join(', ')}` : t.via))
-                }
-                time={inboxTime(c?.last_message_at)}
-                unread={c?.unread_count ?? 0}
-                active={wide && openTutor?.id === t.id}
-                onClick={() => {
-                  setUnreachable(null);
-                  void openThread(t);
-                }}
-              />
-            );
-          })}
-        </InboxList>
+        <>
+          <FilterChips<Filter>
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { id: 'all', label: 'All' },
+              { id: 'unread', label: 'Unread', count: unreadCount || null },
+            ]}
+          />
+          {/* X7: only teachers appear in a parent's own inbox. */}
+          <ColourKey roles={shown.length > 0 ? ['tutor'] : []} />
+          {shown.length === 0 ? (
+            <p className="m-0 px-ds-1 py-ds-4 font-body text-[14px] text-ink-muted">You’re all caught up.</p>
+          ) : (
+            <InboxList>
+              {paging.visible.map((t) => {
+                const c = convOf(t.id);
+                const kids = childrenOf(t);
+                return (
+                  <InboxRow
+                    key={t.id}
+                    name={t.name}
+                    role="tutor"
+                    avatar={t.avatar}
+                    // P9: which child this conversation is about.
+                    sub={kids.length > 0 ? `About ${joinNames(kids)}` : null}
+                    preview={offerPreview(c?.last_message_preview) ?? (c?.last_message_preview || (kids.length > 0 ? 'Say hello' : t.via))}
+                    time={inboxTime(c?.last_message_at)}
+                    unread={c?.unread_count ?? 0}
+                    active={wide && openTutor?.id === t.id}
+                    onClick={() => {
+                      setUnreachable(null);
+                      void openThread(t);
+                    }}
+                  />
+                );
+              })}
+            </InboxList>
+          )}
+          <LoadMoreRows remaining={paging.remaining} onMore={paging.more} />
+        </>
       )}
       {tutors.length > 0 ? (
         <p
@@ -395,25 +471,30 @@ export default function ParentMessagesV2() {
           : 'flex min-w-0 flex-col gap-ds-4'
       }
     >
-      <div className={wide ? 'bw-b-hair border-line-soft px-ds-card py-ds-3' : ''}>
-        <ThreadTop
-          name={openTutor.name}
-          sub={openTutor.teaches.length > 0 ? openTutor.teaches.join(', ') : openTutor.via}
-          avatar={openTutor.avatar}
-          role="tutor"
-          onBack={wide ? undefined : backToList}
-          right={
-            <>
-              <Button size="sm" variant="outline" onClick={() => router.push(`/parent/tutors/${openTutor.id}`)}>
-                Profile
-              </Button>
-              {safety.infoButton}
-            </>
-          }
-        />
-      </div>
+      {(() => {
+        // P10: no separate Profile button; the photo and name open the
+        // tutor's profile (the parent tutor route, as elsewhere in parent v2).
+        const top = (
+          <ThreadTop
+            name={openTutor.name}
+            sub={aboutLine(openTutor)}
+            avatar={openTutor.avatar}
+            role="tutor"
+            onBack={wide ? undefined : backToList}
+            profileHref={`/parent/tutors/${openTutor.id}`}
+            right={safety.infoButton}
+          />
+        );
+        return wide ? <div className="bw-b-hair border-line-soft px-ds-card py-ds-3">{top}</div> : <PinnedThreadBar>{top}</PinnedThreadBar>;
+      })()}
 
-      <div className={wide ? 'flex min-h-0 flex-1 flex-col gap-ds-2 overflow-y-auto bg-surface-page p-ds-card' : 'flex flex-col gap-ds-2'}>
+      <div
+        ref={wide ? paneRef : undefined}
+        className={wide ? 'flex min-h-0 flex-1 flex-col gap-ds-2 overflow-y-auto bg-surface-page p-ds-card' : 'flex flex-col gap-ds-2'}
+      >
+        <PrivacyNote>
+          Only you and {tutorName} can see this chat. {childCant}
+        </PrivacyNote>
         {threadLoading ? (
           <div className="h-[72px] animate-pulse rounded-[12px] bg-surface-sunken" aria-busy />
         ) : threadError ? (
@@ -421,9 +502,7 @@ export default function ParentMessagesV2() {
             {threadError}
           </p>
         ) : messages.length === 0 ? (
-          <p className="m-0 py-ds-8 text-center font-body text-[14px] text-ink-muted">
-            Anything you send here goes to {first} only. Your child does not see this chat.
-          </p>
+          <p className="m-0 py-ds-8 text-center font-body text-[14px] text-ink-muted">Say hello to {first}.</p>
         ) : (
           <>
             {hasMore ? (
@@ -433,16 +512,17 @@ export default function ParentMessagesV2() {
                 </Button>
               </div>
             ) : null}
-            <MessageThread
-              messages={messages}
-              isMine={(m) => m.sender_id === me}
-              viewerRole="parent"
-              personOf={() => ({ name: openTutor.name, role: 'tutor', avatar: openTutor.avatar })}
-              onReport={safety.reportMessage}
-            />
+            <div ref={stick.contentRef}>
+              <MessageThread
+                messages={messages}
+                isMine={(m) => m.sender_id === me}
+                viewerRole="parent"
+                personOf={() => ({ name: openTutor.name, role: 'tutor', avatar: openTutor.avatar })}
+                onReport={safety.reportMessage}
+              />
+            </div>
           </>
         )}
-        <div ref={bottomRef} className="scroll-mb-[96px]" />
       </div>
 
       {wide ? (
@@ -465,7 +545,17 @@ export default function ParentMessagesV2() {
     ) : undefined;
 
   return (
-    <ParentV2Shell initials={parentInitials(profile)} nav={false} width="wide" title="Messages" bottomBar={bottomBar}>
+    // No tab bar here at all (Messages sits under Account, reached from
+    // Settings); a phone thread also drops the top bar so its own header can
+    // pin to the top (T20).
+    <ParentV2Shell
+      initials={parentInitials(profile)}
+      nav={false}
+      header={!showThreadOnly}
+      width="wide"
+      title="Messages"
+      bottomBar={bottomBar}
+    >
       <div className="flex flex-col gap-ds-4">
         {!showThreadOnly ? <BackLink label="Settings" onClick={() => router.push('/parent/settings')} /> : null}
         {!showThreadOnly ? <h1 className="ds-page-title m-0">Messages</h1> : null}

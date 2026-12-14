@@ -261,7 +261,7 @@ export async function runDirectBook(body: DirectBookBody, ctx: DirectBookContext
             currency: 'ttd',
             description,
             receipt_email: customerEmail,
-            automatic_payment_methods: { enabled: true },
+            payment_method_types: ['card'], // card only (13 Dec): no Stripe Link / US bank promo on a TT$ charge
             metadata: intentMetadata,
           },
           { idempotencyKey }

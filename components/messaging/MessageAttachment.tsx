@@ -14,6 +14,7 @@
 import { useState } from 'react';
 import { Paperclip } from '@phosphor-icons/react';
 import { messageAttachmentHref } from '@/lib/utils/messageAttachments';
+import { cn } from '@/lib/utils';
 
 export type AttachmentMessage = {
   id: string;
@@ -31,6 +32,7 @@ export function hasAttachment(m: AttachmentMessage): boolean {
 
 export default function MessageAttachment({ m }: { m: AttachmentMessage }) {
   const [broken, setBroken] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   if (!hasAttachment(m) || m.id.startsWith('local-')) return null;
 
   if (m.attachment_expired_at || broken) {
@@ -44,15 +46,36 @@ export default function MessageAttachment({ m }: { m: AttachmentMessage }) {
 
   const href = messageAttachmentHref(m.id);
   if (m.attachment_type === 'image') {
+    // T21 (13 Dec 2026, a photo showed as a solid black bar). Three causes,
+    // three guards:
+    // - the photo sat straight on my bubble's ink background, so anything
+    //   transparent in it rendered as near-black: it now has its own white
+    //   tile;
+    // - it had no size until loaded (and was lazy), so the bubble was an empty
+    //   dark strip until then and the thread jumped as it grew: the tile holds
+    //   a fixed width and a minimum height while it loads;
+    // - a photo that is black in storage (blank canvas on iOS, see
+    //   safePhoto.ts) cannot be repaired here; new uploads are checked.
     return (
-      <a href={href} target="_blank" rel="noreferrer" className="block">
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`Open image${m.attachment_name ? `: ${m.attachment_name}` : ''}`}
+        className="block overflow-hidden rounded-ds-sm bg-white"
+        style={{ width: 'min(240px, 100%)' }}
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={href}
           alt={m.attachment_name ?? 'Image'}
-          loading="lazy"
+          decoding="async"
+          onLoad={() => setLoaded(true)}
           onError={() => setBroken(true)}
-          className="max-h-60 max-w-full rounded-ds-sm object-cover"
+          className={cn(
+            'block h-auto max-h-[320px] w-full object-contain',
+            loaded ? '' : 'min-h-[160px] animate-pulse bg-surface-sunken'
+          )}
         />
       </a>
     );

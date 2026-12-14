@@ -14,12 +14,19 @@
  * class page's own. Free = they are in; paid = straight to checkout; a child
  * whose parent pays = the request goes to the parent. One-time classes and
  * anything unexpected fall back to the class page.
+ *
+ * A clash with something already on the student's schedule (13 Dec) is a
+ * heads-up shown above Claim (ScheduleConflictNotice, Trinidad time); Claim
+ * stays enabled, as the server no longer refuses on a clash.
  */
 
 import { useEffect, useState } from 'react';
 import { CheckCircle, HourglassMedium } from '@phosphor-icons/react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui';
+import ScheduleConflictNotice from '@/components/booking/ScheduleConflictNotice';
 import { durationPhrase, ttd } from '@/lib/promotions/pricing';
 import { offerHref } from '@/lib/messaging/offerLink';
 
@@ -84,6 +91,7 @@ export default function OfferCard({
   const [card, setCard] = useState<Card | null>(null);
   const [failed, setFailed] = useState(false);
   const [claim, setClaim] = useState<Claim>({ state: 'idle' });
+  const router = useRouter();
 
   useEffect(() => {
     let cancelled = false;
@@ -253,9 +261,9 @@ export default function OfferCard({
               <CheckCircle size={20} weight="fill" className="shrink-0 text-brand" aria-hidden />
               {claimedHere ? 'Claimed. You’re in the class.' : 'You’re already in this class.'}
             </p>
-            <Link href={memberHref} className="ds-link font-body text-[14px] font-extrabold text-ink underline">
+            <Button variant="outline" size="sm" className="self-start" onClick={() => router.push(memberHref)}>
               Open class
-            </Link>
+            </Button>
           </div>
         ) : member && viewerRole === 'tutor' && forStudent ? (
           <p className="m-0 flex items-center gap-ds-2 font-body text-[13px] font-extrabold text-ink">
@@ -263,13 +271,15 @@ export default function OfferCard({
             {claimedHere ? 'Claimed. They’re in the class.' : 'Already in this class when this was sent.'}
           </p>
         ) : card.membership === 'pending' && viewerRole !== 'tutor' ? (
-          <p className="m-0 flex items-center gap-ds-2 font-body text-[13px] text-ink">
-            <HourglassMedium size={18} weight="bold" className="shrink-0" aria-hidden />
-            Your place is waiting on a payment or approval.{' '}
-            <Link href={href} className="ds-link font-extrabold text-ink underline">
+          <div className="flex flex-col gap-ds-2">
+            <p className="m-0 flex items-center gap-ds-2 font-body text-[13px] text-ink">
+              <HourglassMedium size={18} weight="bold" className="shrink-0" aria-hidden />
+              Your place is waiting on a payment or approval.
+            </p>
+            <Button variant="outline" size="sm" className="self-start" onClick={() => router.push(href)}>
               Open class
-            </Link>
-          </p>
+            </Button>
+          </div>
         ) : claim.state === 'parent' ? (
           <p className="ds-rise m-0 flex items-center gap-ds-2 font-body text-[14px] font-extrabold text-ink">
             <HourglassMedium size={18} weight="bold" className="shrink-0" aria-hidden />
@@ -277,6 +287,8 @@ export default function OfferCard({
           </p>
         ) : canClaim ? (
           <>
+            {/* A heads-up, never a stop: Claim below stays enabled. */}
+            <ScheduleConflictNotice groupId={card.id} />
             {claim.state === 'error' ? (
               <p role="alert" className="m-0 font-body text-[13px] font-extrabold text-danger">
                 {claim.note}{' '}

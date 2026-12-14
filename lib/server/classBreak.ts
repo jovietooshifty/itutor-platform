@@ -38,14 +38,19 @@ export async function loadClassBreak(admin: SupabaseClient, groupId: string, now
   return classBreakState(null, now);
 }
 
-/** Records (or moves) the break window on the class. Best effort without 281. */
+/**
+ * Records (or moves) the break window on the class. Best effort without 281.
+ * Returns whether it was stored, so a caller can refuse to report a break that
+ * exists nowhere.
+ */
 export async function writeClassBreakWindow(
   admin: SupabaseClient,
   groupId: string,
   patch: { paused_from?: string | null; paused_until?: string | null }
-): Promise<void> {
+): Promise<boolean> {
   const { error } = await admin.from('groups').update(patch).eq('id', groupId);
   if (error && !isMissingColumn(error)) console.error('[classBreak] could not record the break window:', error.message);
+  return !error;
 }
 
 async function sessionIdsOf(admin: SupabaseClient, groupId: string): Promise<string[]> {

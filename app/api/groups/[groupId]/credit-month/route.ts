@@ -1,6 +1,10 @@
 // POST /api/groups/[groupId]/credit-month
 // A student buys ONE month of a class with their iTutor credits (scenario B).
-// Body: { useCreditsTtd?, seatType? }
+// Body: { useCreditsTtd?, seatType?, couponCode? }
+//
+// The month is priced as checkout prices it: promotion, scholarship and the
+// share link's coupon (couponCode) apply. A coupon that has just run out
+// answers 409 { reason: 'coupon_unavailable' }, as /subscribe does.
 //
 // Credits that cover the month finish it here: 201 { completed: true }. Credits
 // that cover part of it return a checkout_url for the rest, paid by card.
@@ -22,9 +26,10 @@ type Params = { params: Promise<{ groupId: string }> };
 export async function POST(req: NextRequest, { params }: Params) {
   try {
     const { groupId } = await params;
-    const body = (await req.json().catch(() => ({}))) as { seatType?: string; useCreditsTtd?: unknown };
+    const body = (await req.json().catch(() => ({}))) as { seatType?: string; useCreditsTtd?: unknown; couponCode?: unknown };
     const seatType = body.seatType === 'physical' ? 'physical' : 'online';
     const useCreditsTtd = Number(body.useCreditsTtd) > 0 ? Number(body.useCreditsTtd) : null;
+    const couponCode = typeof body.couponCode === 'string' && body.couponCode.trim() ? body.couponCode.slice(0, 64) : null;
 
     const supabase = await getServerClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -59,6 +64,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       payerEmail: user.email,
       seatType,
       useCreditsTtd,
+      couponCode,
     });
     return NextResponse.json(result.body, { status: result.status });
   } catch (err) {

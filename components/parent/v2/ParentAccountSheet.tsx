@@ -64,7 +64,14 @@ export function ParentAccountSheet({ open, onClose, name, onLogout }: ParentAcco
           type="button"
           aria-label="Close account menu"
           onClick={onClose}
-          className="absolute inset-0 cursor-default bg-ink/40"
+          // Full-screen fixed scrim, as in ./Sheet: an absolute one stopped
+          // under the status bar and left a bright strip on phones.
+          className="fixed inset-x-0 cursor-default touch-none border-0 bg-ink/40"
+          style={{
+            top: 'calc(-1 * env(safe-area-inset-top, 0px) - 1px)',
+            bottom: 'calc(-1 * env(safe-area-inset-bottom, 0px) - 1px)',
+            minHeight: 'calc(100lvh + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px) + 2px)',
+          }}
         />
 
         <div

@@ -9,14 +9,19 @@
  * card chrome when the row sits inside a Card with other content.
  *
  * Prices are formatted by the caller as `TT$180`; `unit` defaults to `/month`.
+ *
+ * Age ranges ("Form 4 (14–15)", "· 16–18") are dropped from a string title or
+ * meta line: cards show the level name only (owner, 13 Dec 2026).
  */
 
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { stripAgeRange } from '@/lib/ui/text';
 import { SubjectTile, type SubjectColor } from './SubjectTile';
 
 export interface ClassRowProps {
-  code: string;
+  /** @deprecated The tile no longer shows letters (13 Dec 2026); optional. */
+  code?: string;
   color?: SubjectColor;
   title: ReactNode;
   /** Tutor · days · time. */
@@ -57,9 +62,13 @@ export function ClassRow({
       <SubjectTile code={code} color={color} />
 
       <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-        <span className="font-extrabold text-[15px] leading-[18px]">{title}</span>
+        <span className="font-extrabold text-[15px] leading-[18px]">
+          {typeof title === 'string' ? stripAgeRange(title) || title : title}
+        </span>
         {meta ? (
-          <span className="text-[13px] leading-[18px] text-ink-muted">{meta}</span>
+          <span className="text-[13px] leading-[18px] text-ink-muted">
+            {typeof meta === 'string' ? stripAgeRange(meta) || meta : meta}
+          </span>
         ) : null}
       </span>
 

@@ -6,7 +6,10 @@
 // no credits. States:
 //   * credits already set to pay it → the amount, the date, and Remove
 //   * a LuniPay-billed subscription → why credits cannot be used on it
-//   * otherwise → the button
+//   * a live Stripe subscription → the button
+//   * anything else → the legacy variant explains in a line; the 'ds' variant
+//     draws NOTHING (13 Dec: the same sentence repeated on every unfinished
+//     card). New-UI billing says it once for the whole page instead.
 
 import { useState } from 'react';
 import { Gift, Loader2 } from 'lucide-react';
@@ -14,7 +17,7 @@ import { fmtCredits, invalidateCredits, useCredits } from '@/lib/credits/useCred
 import { cn } from '@/lib/utils';
 
 function fmtDate(iso: string | null | undefined) {
-  return iso ? new Date(iso).toLocaleDateString('en-TT', { day: 'numeric', month: 'short', year: 'numeric' }) : 'your next payment';
+  return iso ? new Date(iso).toLocaleDateString('en-TT', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Port_of_Spain' }) : 'your next payment';
 }
 
 export default function RenewalCreditsControl({
@@ -74,6 +77,8 @@ export default function RenewalCreditsControl({
 
   if (variant === 'ds') {
     const line = 'm-0 font-body text-[14px] leading-[1.4]';
+    // Nothing to do on this card: say nothing here (the page says it once).
+    if (!pending && billingProvider !== 'lunipay' && !(billingProvider === 'stripe' && live) && !message) return null;
     return (
       <div className="flex flex-col gap-ds-2 rounded-ds-card bw-hair border-border bg-surface-card p-ds-3">
         <span className="font-body text-[11px] font-extrabold uppercase tracking-[0.55px] text-ink-muted">Credits</span>
@@ -105,9 +110,7 @@ export default function RenewalCreditsControl({
               {busy ? 'Working…' : 'Pay my next payment with credits'}
             </button>
           </>
-        ) : (
-          <p className={cn(line, 'text-ink-muted')}>Credits can pay the next payment of an active monthly card subscription.</p>
-        )}
+        ) : null}
         {message ? (
           <p role={message.tone === 'ok' ? 'status' : 'alert'} className={cn('m-0 font-body text-[13px] font-bold', message.tone === 'ok' ? 'text-brand-edge' : 'text-danger')}>
             {message.text}

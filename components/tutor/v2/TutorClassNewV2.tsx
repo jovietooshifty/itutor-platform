@@ -56,6 +56,7 @@ import ClassCard, { classCardColor } from '@/components/marketplace/ClassCard';
 import { formatLevel } from '@/lib/utils/formatLevel';
 import TutorV2Shell from './TutorV2Shell';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
+import { classNameError } from '@/lib/classes/classNameRule';
 
 type DbSubject = { id: string; label: string; curriculum: string };
 type ClassType = 'group' | '1on1';
@@ -173,11 +174,20 @@ export default function TutorClassNewV2() {
   const isGroup = type === 'group';
   const words = wordCount(bio);
   const coursePriceOk = !crashCourse || coursePrice > 0;
-  const canSave = Boolean(profile?.id && title.trim() && endDate) && coursePriceOk && !submitting;
+  // At least 3 letters (lib/classes/classNameRule), the same rule the API applies.
+  const titleError = title.trim() ? classNameError(title) : null;
+  const canSave = Boolean(profile?.id && title.trim() && endDate) && !titleError && coursePriceOk && !submitting;
 
   /** Same body, same checks, same destination as the old create page. */
   const submit = async (status: 'PUBLISHED' | 'DRAFT') => {
     if (!profile?.id || !title.trim() || !endDate) return;
+    {
+      const nameProblem = classNameError(title);
+      if (nameProblem) {
+        setSaveError(nameProblem);
+        return;
+      }
+    }
     const todayYmd = trinidadToday();
     const latestYmd = maxClassEndDate(todayYmd);
     const parsed = /^\d{4}-\d{2}-\d{2}$/.test(endDate) ? new Date(`${endDate}T00:00:00Z`) : null;
@@ -361,8 +371,12 @@ export default function TutorClassNewV2() {
                 }}
                 placeholder="e.g. CSEC Mathematics Form 5"
                 maxLength={NAME_MAX_LENGTH}
+                aria-invalid={Boolean(titleError)}
                 className={inputCls}
               />
+              {titleError ? (
+                <p role="alert" className="m-0 text-[13px] font-bold text-danger [text-wrap:pretty]">{titleError}</p>
+              ) : null}
             </Field>
 
             <Field label="Description" aside={<span className={cn(words > 50 && 'text-danger font-bold')}>{words} / 50 words</span>}>

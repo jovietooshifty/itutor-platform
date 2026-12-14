@@ -10,8 +10,18 @@
  *   undo            POST /api/subscriptions/[id]/undo-cancellation
  *   pay / continue  POST /api/groups/[groupId]/subscribe -> checkout_url
  *   seat            POST /api/subscriptions/[id]/seat (hybrid classes only)
- * Renewal credits keep the existing RenewalCreditsControl (old styling, no
- * frame), which renders nothing unless credits apply.
+ * Renewal credits: RenewalCreditsControl on each card, drawn only where it
+ * can act (credits set to pay it, or the "Pay my next payment with credits"
+ * button on an ACTIVE/GRACE Stripe subscription not set to cancel). What
+ * credits can do is said ONCE for the page (13 Dec: the same sentence sat on
+ * every unfinished card), in the same terms as the join sheet.
+ *
+ * Unfinished checkouts (13 Dec): a "Payment not finished" card more than 72
+ * hours old is hidden, and a never-paid cancelled checkout is not listed under
+ * Ended. The daily /api/cron/expire-abandoned-checkouts sweep cancels those
+ * rows server-side; this hides them meanwhile.
+ *
+ * Each card names the tutor (13 Dec).
  *
  * MONEY. The fee is Stripe's gross-up (lib/payments/grossUp), exactly as the
  * old page computes it: subscriptions bill through Stripe, so the "service
@@ -33,6 +43,7 @@ import { calculateGrossAmountForProvider } from '@/lib/payments/grossUp';
 import { Sheet } from '@/components/parent/v2/Sheet';
 import RenewalCreditsControl from '@/components/credits/RenewalCreditsControl';
 import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
+import { fmtCredits, useCredits } from '@/lib/credits/useCredits';
 
 type Sub = {
   id: string;
@@ -45,6 +56,9 @@ type Sub = {
   cancel_at_period_end: boolean;
   last_paid_at: string | null;
   release_date: string | null;
+  pending_payment_expires_at?: string | null;
+  enrolled_at?: string | null;
+  updated_at?: string | null;
   next_cycle_paid: boolean;
   seat_type?: 'online' | 'physical' | null;
   billing_provider?: string | null;
@@ -56,12 +70,35 @@ type Sub = {
     class_format?: 'online' | 'physical' | 'hybrid' | null;
     price_online_ttd?: number | null;
     price_physical_ttd?: number | null;
+    tutor?: { id: string; full_name: string | null; display_name?: string | null } | null;
   } | null;
 };
 
 const TZ = 'America/Port_of_Spain';
 const LIVE = ['ACTIVE', 'GRACE', 'SUSPENDED', 'PENDING_PAYMENT', 'ACTIVATION_FAILED', 'SECURED'];
 const CELLS = 30;
+/** An unfinished checkout older than this is abandoned: not shown (owner, 13 Dec). */
+const ABANDONED_MS = 72 * 60 * 60 * 1000;
+
+/** The last sign of life on a checkout: when it was started or last retried. */
+function lastTouched(s: Sub): number {
+  const t = [s.updated_at, s.enrolled_at, s.pending_payment_expires_at]
+    .map((v) => (v ? Date.parse(v) : NaN))
+    .filter((n) => Number.isFinite(n));
+  return t.length ? Math.max(...t) : NaN;
+}
+
+/** A checkout that was never paid and has sat for 72 hours, or one already cancelled that never was paid. */
+function isAbandonedCheckout(s: Sub, now: number): boolean {
+  if (s.status === 'PENDING_PAYMENT') {
+    const touched = lastTouched(s);
+    return Number.isFinite(touched) && now - touched > ABANDONED_MS;
+  }
+  // Cancelled without a single paid period: the expired checkout, not a class they had.
+  return s.status === 'CANCELLED' && !s.last_paid_at && !s.current_period_start;
+}
+
+const tutorOf = (s: Sub) => s.group?.tutor?.display_name || s.group?.tutor?.full_name || null;
 
 const money = (n: number) => `TT$${n.toLocaleString('en-TT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const day = (iso: string | null) =>
@@ -118,6 +155,7 @@ export default function StudentBillingV2() {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Sub | null>(null);
+  const { data: credits } = useCredits('lite', profile?.role === 'student');
 
   useEffect(() => {
     if (loading) return;
@@ -191,8 +229,15 @@ export default function StudentBillingV2() {
     await load();
   };
 
-  const live = (subs ?? []).filter((s) => LIVE.includes(s.status));
-  const past = (subs ?? []).filter((s) => !LIVE.includes(s.status));
+  const nowMs = Date.now();
+  const shown = (subs ?? []).filter((s) => !isAbandonedCheckout(s, nowMs));
+  const live = shown.filter((s) => LIVE.includes(s.status));
+  const past = shown.filter((s) => !LIVE.includes(s.status));
+  // What credits can do, said once for the page and in the join sheet's terms.
+  const creditBalance = credits?.available && !credits.suspended ? credits.wallet?.available ?? 0 : 0;
+  const renewableByCredits = live.some(
+    (s) => s.billing_provider === 'stripe' && (s.status === 'ACTIVE' || s.status === 'GRACE') && !s.cancel_at_period_end
+  );
   // The bill is what renews: active subscriptions not set to cancel.
   const renewing = live.filter((s) => (s.status === 'ACTIVE' || s.status === 'GRACE') && !s.cancel_at_period_end);
   // Each subscription is its own Stripe charge with its own fixed fee, so
@@ -310,12 +355,14 @@ export default function StudentBillingV2() {
                 const d = describe(s);
                 const label = s.group?.subject || s.group?.name || 'Class';
                 const hybrid = s.group?.class_format === 'hybrid' && ['SECURED', 'ACTIVE', 'GRACE', 'SUSPENDED'].includes(s.status);
+                const tutor = tutorOf(s);
                 return (
                   <section key={s.id} className="flex flex-col gap-ds-card rounded-ds-card bg-surface-card bw-hair border-border p-ds-4">
                     <div className="flex items-center gap-ds-3">
                       <SubjectTile code={subjectCode(label)} color={subjectColor(label)} size={52} />
                       <div className="min-w-0">
                         <p className="m-0 text-[17px] font-extrabold leading-[21px] text-ink">{s.group?.name ?? 'Class'}</p>
+                        {tutor ? <p className="m-0 mt-[2px] truncate text-[14px] text-ink-muted">with {tutor}</p> : null}
                         <p className={cn('m-0 mt-[2px] text-[14px] font-bold', TONE[d.tone])}>{d.line}</p>
                       </div>
                     </div>
@@ -370,6 +417,16 @@ export default function StudentBillingV2() {
               })
             )}
 
+            {live.length > 0 && creditBalance > 0 ? (
+              <p className="m-0 rounded-ds-card bw-hair border-border bg-surface-card px-ds-4 py-ds-3 text-[14px] leading-[20px] text-ink-muted">
+                <span className="font-extrabold text-ink">You have {fmtCredits(creditBalance)} in credits.</span> They can pay
+                for a whole month of a class from the class page, with no card.
+                {renewableByCredits
+                  ? ' They can also pay the next payment of an active monthly card subscription: use the button on that class above.'
+                  : ''}
+              </p>
+            ) : null}
+
             {past.length > 0 ? (
               <section className="flex flex-col gap-ds-2">
                 <h2 className="m-0 text-[12px] font-extrabold uppercase tracking-[1.2px] text-ink-muted">Ended</h2>
@@ -379,7 +436,10 @@ export default function StudentBillingV2() {
                     href={`/student/explore/${s.group_id}`}
                     className="ds-press flex items-center justify-between gap-ds-3 rounded-ds-card bg-surface-card bw-hair border-border px-ds-4 py-ds-3"
                   >
-                    <span className="min-w-0 truncate text-[15px] font-bold text-ink">{s.group?.name ?? 'Class'}</span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-[15px] font-bold text-ink">{s.group?.name ?? 'Class'}</span>
+                      {tutorOf(s) ? <span className="truncate text-[13px] text-ink-muted">with {tutorOf(s)}</span> : null}
+                    </span>
                     <Tag tone="outline">{s.status === 'COMPLETED' ? 'Ended' : 'Cancelled'}</Tag>
                   </Link>
                 ))}

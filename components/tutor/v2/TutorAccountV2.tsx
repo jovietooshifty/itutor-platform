@@ -408,9 +408,6 @@ export function TutorSecurityV2() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
-  const [del, setDel] = useState('');
-  const [deleting, setDeleting] = useState(false);
-  const [delError, setDelError] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -456,32 +453,6 @@ export function TutorSecurityV2() {
     else setNote(`We sent a reset link to ${email}.`);
   };
 
-  const username = profile?.username || '';
-  const deleteAccount = async () => {
-    if (!username || del !== username) return;
-    setDeleting(true);
-    setDelError(null);
-    try {
-      const res = await fetch('/api/delete-account', { method: 'DELETE' });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setDelError(data.error || 'Your account could not be deleted. Try again.');
-        return;
-      }
-      try {
-        localStorage.clear();
-        sessionStorage.clear();
-      } catch {
-        /* storage blocked */
-      }
-      window.location.href = '/login';
-    } catch {
-      setDelError('Something went wrong. Try again.');
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   return (
     <Detail title="Password and security">
       <SectionLabel>Password</SectionLabel>
@@ -514,15 +485,111 @@ export function TutorSecurityV2() {
       </Card>
 
       <SectionLabel>Delete account</SectionLabel>
+      <Link
+        href="/tutor/settings?section=delete"
+        className="ds-press flex min-h-[56px] items-center gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card px-ds-card text-danger no-underline"
+      >
+        <span className="min-w-0 flex-1 text-[15px] font-extrabold">Delete your account</span>
+        <CaretRight size={16} weight="bold" aria-hidden />
+      </Link>
+    </Detail>
+  );
+}
+
+/* ─── Delete account ──────────────────────────────────────────────── */
+
+/**
+ * Two steps: what happens, then type DELETE. Calls the role-agnostic
+ * POST /api/account/delete, which refuses (409) rather than half-deleting an
+ * account that has payment or payout records iTutor must keep.
+ */
+export function TutorDeleteAccountV2() {
+  const { loading } = useTutorGuard();
+  const [step, setStep] = useState<1 | 2>(1);
+  const [typed, setTyped] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const confirmed = typed.trim() === 'DELETE';
+
+  const remove = async () => {
+    if (!confirmed || deleting) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/account/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'DELETE' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setError(data.error || 'Your account could not be deleted. Try again.');
+        return;
+      }
+      try {
+        localStorage.clear();
+        sessionStorage.clear();
+      } catch {
+        /* storage blocked */
+      }
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      window.location.href = '/login';
+    } catch {
+      setError('Something went wrong. Try again.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <Detail title="Delete account">
+        <div aria-busy className="h-48 animate-pulse rounded-ds-card bg-surface-sunken" />
+      </Detail>
+    );
+  }
+
+  return (
+    <Detail title="Delete account">
       <Card tone="alert" className="gap-ds-3">
-        <p className="m-0 text-[14px] leading-5 text-ink">
-          This permanently deletes your account, your classes and their history. It cannot be undone.
+        <p className="m-0 text-[15px] font-extrabold text-ink">What happens</p>
+        <ul className="m-0 flex list-disc flex-col gap-ds-1 pl-ds-5 text-[14px] leading-5 text-ink">
+          <li>You are signed out and can no longer log in.</li>
+          <li>Your profile, subjects, availability and public page are removed.</li>
+          <li>Your 1:1 bookings, sessions, reviews and messages you sent are deleted.</li>
+          <li>Your payout account details and verification documents are deleted.</li>
+          <li>It cannot be undone.</li>
+        </ul>
+        <p className="m-0 text-[13px] leading-[18px] text-ink">
+          If you have been paid through iTutor, or families have paid you, those records have to be kept, so we close the account for you instead. Contact support.
         </p>
-        <FloatField label={`Type @${username} to confirm`} value={del} onChange={setDel} placeholder={username} />
-        {delError ? <FormError>{delError}</FormError> : null}
-        <Button variant="danger" size="lg" block="always" disabled={deleting || !username || del !== username} onClick={deleteAccount}>
-          {deleting ? 'Deleting…' : 'Delete my account'}
-        </Button>
+        {step === 1 ? (
+          <Button variant="danger" size="lg" block="always" onClick={() => setStep(2)}>
+            Continue
+          </Button>
+        ) : (
+          <>
+            <FloatField label="Type DELETE to confirm" value={typed} onChange={setTyped} placeholder="DELETE" />
+            {error ? <FormError>{error}</FormError> : null}
+            <Button variant="danger" size="lg" block="always" disabled={deleting || !confirmed} onClick={() => void remove()}>
+              {deleting ? 'Deleting…' : 'Delete my account'}
+            </Button>
+            <Button
+              variant="outline"
+              size="lg"
+              block="always"
+              disabled={deleting}
+              onClick={() => {
+                setStep(1);
+                setTyped('');
+                setError(null);
+              }}
+            >
+              Cancel
+            </Button>
+          </>
+        )}
       </Card>
     </Detail>
   );

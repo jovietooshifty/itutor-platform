@@ -49,8 +49,8 @@ import { SecureSpotTermsV2 } from '@/components/classes/SecureSpotTermsV2';
 import { classCta, type ClassCta } from '@/lib/classes/classCta';
 import type { PriceQuote } from '@/lib/promotions/couponLink';
 import MessageTutorButton from '@/components/messages/MessageTutorButton';
-import { formatLevel } from '@/lib/utils/formatLevel';
-import { classTypeLine } from '@/lib/classes/classTypeLine';
+import { classLevelShort, classTypeLine } from '@/lib/classes/classTypeLine';
+import { schedulePatterns } from '@/components/parent/v2/ParentClassDetailV2';
 
 const TZ = 'America/Port_of_Spain';
 const AST_OFFSET_MS = 4 * 3_600_000;
@@ -67,13 +67,25 @@ function astWeekday(d: Date) {
   return new Date(d.getTime() - AST_OFFSET_MS).getUTCDay();
 }
 
+/**
+ * The series that will actually happen: the SAME rule as the join sheet's
+ * schedule line (ParentClassDetailV2 liveSeries/schedulePatterns), so the
+ * page and the sheet can no longer describe different days (owner, 13 Dec
+ * 2026: details said Sun, Thu & Fri 4:00–5:00, the sheet Sun & Fri 90 min).
+ * When any series has occurrences loaded, only series with an upcoming one
+ * count; when none do, the recurrence is all there is.
+ */
 function liveSeries(sessions: SessionRow[]) {
   const now = Date.now();
-  return (sessions ?? []).filter(
-    (s) =>
-      (s.recurrence_days?.length ?? 0) > 0 &&
-      (s.occurrences ?? []).some((o) => !o.cancelled_at && new Date(o.scheduled_end_at).getTime() >= now)
-  );
+  const recurring = (sessions ?? []).filter((s) => (s.recurrence_days?.length ?? 0) > 0);
+  if (!recurring.some((s) => (s.occurrences?.length ?? 0) > 0)) return recurring;
+  return recurring.filter((s) => (s.occurrences ?? []).some((o) => isUpcoming(o, now)));
+}
+
+function isUpcoming(o: SessionRow['occurrences'][number], now: number) {
+  if (o.cancelled_at || String((o as { status?: string | null }).status ?? '').toLowerCase() === 'cancelled') return false;
+  const end = new Date(o.scheduled_end_at).getTime();
+  return Number.isFinite(end) && end >= now;
 }
 
 /** "6:00 to 7:30 PM" from an "18:00" start and a duration. */
@@ -98,15 +110,21 @@ function joinDays(days: number[]) {
   return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
 }
 
+/**
+ * The earliest real session still to finish, across EVERY series (a class
+ * meeting Sun and Thu has one series per slot), compared as instants, so the
+ * weekday never depends on the viewer's zone or the order series are stored
+ * in. Cancelled ones (by date or by status) are skipped.
+ */
 function nextOccurrence(sessions: SessionRow[]) {
   const now = Date.now();
   let best: Date | null = null;
   for (const s of sessions ?? []) {
     for (const o of s.occurrences ?? []) {
-      if (o.cancelled_at) continue;
+      if (!isUpcoming(o, now)) continue;
       const start = new Date(o.scheduled_start_at);
-      if (new Date(o.scheduled_end_at).getTime() < now) continue;
-      if (!best || start < best) best = start;
+      if (Number.isNaN(start.getTime())) continue;
+      if (!best || start.getTime() < best.getTime()) best = start;
     }
   }
   return best;
@@ -241,15 +259,15 @@ export function StudentClassDetailV2({ group, parentGate, onJoin, quote }: Stude
   const days = new Set<number>(series.flatMap((s) => s.recurrence_days ?? []));
   const next = nextOccurrence(group.sessions);
   if (days.size === 0 && next) days.add(astWeekday(next));
-  const first = series[0];
+  // One line per slot, each with ITS OWN time: the first series' time used to
+  // be stamped on every day.
+  const patterns = schedulePatterns(group);
+  const scheduleLines = patterns.map((p) => [p.days, p.time].filter(Boolean).join(' · ')).filter(Boolean);
   const schedule =
-    days.size > 0
-      ? [joinDays([...days]), timeRange(first?.start_time ?? null, first?.duration_minutes ?? group.session_length_minutes)]
-          .filter(Boolean)
-          .join(' · ')
-      : null;
+    scheduleLines[0] ?? (days.size > 0 ? [joinDays([...days]), timeRange(null, null)].filter(Boolean).join(' · ') : null);
 
-  const level = group.form_level ? formatLevel(group.form_level) : null;
+  // No age range ("Form 4", not "Form 4 (14–15)").
+  const level = classLevelShort(group.form_level);
   // Curriculum tag ("CSEC") when the subject or level names one.
   const curriculum = /\b(CSEC|CAPE|SEA)\b/i.exec(`${group.subject ?? ''} ${group.form_level ?? ''} ${group.name}`)?.[1]?.toUpperCase();
   const where =
@@ -276,8 +294,14 @@ export function StudentClassDetailV2({ group, parentGate, onJoin, quote }: Stude
       <BasicsRow
         first
         icon={<CalendarBlank size={18} weight="bold" aria-hidden />}
-        title={schedule ?? 'Schedule to be confirmed'}
-        sub={schedule ? 'Trinidad time (AST)' : 'The tutor has not set times yet'}
+        title={schedule ?? 'Schedule to be announced'}
+        sub={
+          schedule
+            ? scheduleLines.length > 1
+              ? `${scheduleLines.slice(1).join(' · ')} · Trinidad time`
+              : 'Trinidad time (AST)'
+            : 'The tutor has not set times yet'
+        }
       >
         {days.size > 0 ? (
           <div className="flex gap-ds-1 pl-12" aria-label={`Meets ${[...days].sort().map((d) => DAY_LONG[d]).join(' and ')}`}>
@@ -412,7 +436,7 @@ export function StudentClassDetailV2({ group, parentGate, onJoin, quote }: Stude
                 Next class
               </span>
               <span className="block truncate text-[16px] font-extrabold text-on-ink">
-                {`${DAY_LONG[astWeekday(next)]} · ${new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ }).format(next)}`}
+                {`${new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: TZ }).format(next)} · ${new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ }).format(next)}`}
               </span>
             </span>
             <Tag tone="warning">{relDays(next).toUpperCase()}</Tag>

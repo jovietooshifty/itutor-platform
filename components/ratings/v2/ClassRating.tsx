@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react';
 import { Star } from '@phosphor-icons/react';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { relativeTime } from '@/lib/utils/relativeTime';
 
 export const CATEGORIES = [
   { key: 'patience', label: 'Patience', hint: "Stays calm and takes time when you're stuck." },
@@ -86,9 +87,11 @@ export type ExistingClassReview = {
 };
 
 /**
- * The two-step rating: the three categories first, then (optional) a few words
- * about the tutor. Creates through POST /api/groups/[id]/reviews, edits through
- * PATCH /api/student/ratings/group/[id].
+ * The rating, one question at a time (owner, 13 Dec 2026): Patience, then
+ * Explanation, then Class material, each on its own step with a Next button,
+ * then an optional comment, then Submit. A new rating starts with every star
+ * EMPTY; editing starts from the saved scores. Creates through
+ * POST /api/groups/[id]/reviews, edits through PATCH /api/student/ratings/group/[id].
  */
 export function ClassRatingFlow({
   groupId,
@@ -103,7 +106,8 @@ export function ClassRatingFlow({
   onDone: (message: string) => void;
   onCancel?: () => void;
 }) {
-  const [step, setStep] = useState<'stars' | 'words'>('stars');
+  // 0..2 = the three categories, 3 = the comment.
+  const [step, setStep] = useState(0);
   const [cats, setCats] = useState<CatScores>(() =>
     existing
       ? {
@@ -117,6 +121,8 @@ export function ClassRatingFlow({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const ready = cats.patience > 0 && cats.explanation > 0 && cats.classMaterial > 0;
+  const total = CATEGORIES.length + 1;
+  const cat = step < CATEGORIES.length ? CATEGORIES[step] : null;
 
   useEffect(() => setErr(null), [step]);
 
@@ -150,22 +156,29 @@ export function ClassRatingFlow({
     }
   };
 
+  const back = step === 0 ? onCancel : () => setStep((s) => s - 1);
+
   return (
-    <div className="flex flex-col gap-ds-3">
-      {step === 'stars' ? (
-        <>
-          <CategoryPickers value={cats} onChange={setCats} />
-          <div className="flex gap-ds-2">
-            {onCancel ? (
-              <Button variant="outline" size="lg" className="flex-1" onClick={onCancel}>
-                Cancel
-              </Button>
-            ) : null}
-            <Button size="lg" className="flex-1" disabled={!ready} onClick={() => setStep('words')}>
-              Next
-            </Button>
-          </div>
-        </>
+    <div className="flex flex-col gap-ds-4">
+      <div className="flex flex-col gap-ds-2">
+        <span className="font-body text-[13px] font-extrabold text-ink-muted tabular-nums">{`Step ${step + 1} of ${total}`}</span>
+        <div className="flex gap-ds-1" aria-hidden>
+          {Array.from({ length: total }, (_, i) => (
+            <span key={i} className={cn('h-[6px] flex-1 rounded-ds-full', i <= step ? 'bg-brand-edge' : 'bg-line-soft')} />
+          ))}
+        </div>
+      </div>
+
+      {cat ? (
+        <div className="flex flex-col items-center gap-ds-2 py-ds-2 text-center">
+          <span className="font-display text-[22px] font-extrabold leading-[26px] text-ink">{cat.label}</span>
+          <span className="max-w-[32ch] font-body text-[15px] text-ink-muted">{cat.hint}</span>
+          <StarPicker
+            label={cat.label}
+            value={cats[cat.key]}
+            onChange={(n) => setCats((prev) => ({ ...prev, [cat.key]: n }))}
+          />
+        </div>
       ) : (
         <>
           <div className="flex items-center gap-ds-2 rounded-ds-sm bg-surface-sunken px-ds-3 py-ds-2">
@@ -190,21 +203,31 @@ export function ClassRatingFlow({
             />
             <span className="font-body text-[13px] text-ink-muted">Shown on {tutorFirstName}&apos;s profile and this class.</span>
           </label>
-          {err ? (
-            <p role="alert" className="m-0 font-body text-[14px] font-bold text-danger">
-              {err}
-            </p>
-          ) : null}
-          <div className="flex gap-ds-2">
-            <Button variant="outline" size="lg" className="flex-1" disabled={busy} onClick={() => setStep('stars')}>
-              Back
-            </Button>
-            <Button size="lg" className="flex-1" disabled={busy} onClick={() => void submit()}>
-              {busy ? 'Saving…' : existing ? 'Save changes' : comment.trim() ? 'Submit' : 'Submit without words'}
-            </Button>
-          </div>
         </>
       )}
+
+      {err ? (
+        <p role="alert" className="m-0 font-body text-[14px] font-bold text-danger">
+          {err}
+        </p>
+      ) : null}
+
+      <div className="flex gap-ds-2">
+        {back ? (
+          <Button variant="outline" size="lg" className="flex-1" disabled={busy} onClick={back}>
+            {step === 0 ? 'Cancel' : 'Back'}
+          </Button>
+        ) : null}
+        {cat ? (
+          <Button size="lg" className="flex-1" disabled={!(cats[cat.key] > 0)} onClick={() => setStep((s) => s + 1)}>
+            Next
+          </Button>
+        ) : (
+          <Button size="lg" className="flex-1" disabled={busy || !ready} onClick={() => void submit()}>
+            {busy ? 'Saving…' : existing ? 'Save changes' : 'Submit'}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -320,9 +343,9 @@ export function ClassRatingsSection({
             <Stars value={r.rating} size={13} />
           </div>
           <p className="m-0 whitespace-pre-line text-[15px] leading-[21px] text-ink">{r.comment}</p>
-          <span className="text-[12px] text-ink-muted">
-            {new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(r.created_at))}
-          </span>
+          <time dateTime={r.created_at} className="text-[12px] text-ink-muted">
+            {relativeTime(r.created_at)}
+          </time>
         </article>
       ))}
       {written.length > limit ? (

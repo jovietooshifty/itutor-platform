@@ -19,6 +19,7 @@ import { ParentAccessError, requireParentContext } from '@/lib/server/parentAcce
 import { listParentRequests } from '@/lib/server/bookingRequests';
 import { listParentClassRequests } from '@/lib/server/classJoinRequests';
 import { formatWhen } from '@/lib/server/bookingRequestContext';
+import { fmtTTD } from '@/lib/utils/formatCurrency';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,7 +74,8 @@ export async function GET(_request: NextRequest) {
         childId: r.studentId,
         childName,
         title: `${childName.split(' ')[0]} wants to join a class`,
-        detail: r.isFree ? 'Free class' : `$${Number(r.frozenPrice).toLocaleString()} TTD`,
+        // One currency format everywhere: "TT$5", never "$5 TTD" (13 Dec, P4).
+        detail: r.isFree ? 'Free class' : fmtTTD(r.frozenPrice),
         href: '/parent/approvals',
         actionLabel: r.isFree ? 'Approve' : 'Approve & pay',
         closesAt: r.expiresAt ? formatWhen(r.expiresAt) : null,
@@ -98,7 +100,7 @@ export async function GET(_request: NextRequest) {
         childId: r.childId,
         childName: r.childName,
         title: `${r.childName.split(' ')[0]} wants to join ${r.className}`,
-        detail: r.isFree ? 'Free class' : `$${Number(r.priceTtd).toLocaleString()} TTD`,
+        detail: r.isFree ? 'Free class' : `${fmtTTD(r.priceTtd)}/month`,
         href: '/parent/approvals',
         // A priced class is not approved into a seat — the parent enrols and
         // pays in one step. The label says which of the two this is.
@@ -133,7 +135,7 @@ export async function GET(_request: NextRequest) {
         childId: b.student_id,
         childName,
         title: `Payment failed for ${childName.split(' ')[0]}`,
-        detail: `$${amount.toLocaleString()} TTD — ${childName.split(' ')[0]} is not enrolled and the place is open to others.`,
+        detail: `${fmtTTD(amount)} — ${childName.split(' ')[0]} is not enrolled and the place is open to others.`,
         href: '/parent/approvals',
         actionLabel: 'Retry payment',
         amount,

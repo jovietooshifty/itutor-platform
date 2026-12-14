@@ -65,11 +65,18 @@ function AddCardForm({ routes }: { routes: CardRoutes }) {
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-ds-4">
-      <div className="rounded-ds-card bw-hair border-ink bg-surface-card p-ds-card">
-        <PaymentElement options={{ layout: 'tabs', wallets: { applePay: 'never', googlePay: 'never' } }} />
-      </div>
+    // The note sits ABOVE the fields: under them, the phone keyboard's toolbar
+    // covered it while a card number was being typed. Bottom padding keeps the
+    // Save button clear of the browser bar too.
+    <form onSubmit={submit} className="flex flex-col gap-ds-4 pb-[calc(env(safe-area-inset-bottom,0px)+24px)]">
       <Note />
+      <div className="rounded-ds-card bw-hair border-ink bg-surface-card p-ds-card">
+        {/* Card only: no Stripe Link ("pay faster", "add a bank", its US$5
+            promo), no Apple/Google Pay (owner, 13 Dec 2026). */}
+        <PaymentElement
+          options={{ layout: 'tabs', wallets: { applePay: 'never', googlePay: 'never', link: 'never' } }}
+        />
+      </div>
       {error ? <FormError>{error}</FormError> : null}
       <Button type="submit" size="lg" block="always" disabled={!stripe || busy}>
         {busy ? 'Saving…' : 'Save card'}

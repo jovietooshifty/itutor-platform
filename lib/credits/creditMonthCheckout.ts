@@ -6,11 +6,18 @@
 // (lib/payments/groupEnrollmentEligibility.ts). Differences, all deliberate:
 //   * a full class is refused, not waitlisted — a waitlist promises a seat
 //     when one frees up, and credits cannot be held that long;
-//   * no promotions — credits are already the discount;
 //   * no Stripe at all when credits cover the month.
 //
-// The tutor is paid on the full monthly price either way: amount_ttd is the
-// price, credits_applied_ttd the part iTutor funded.
+// PRICE (13 Dec 2026, owner): the month costs what checkout would charge for
+// it — the class promotion, the student's scholarship and the link's coupon,
+// cheapest wins, through lib/promotions/resolve (creditMonthPrice below; the
+// /api/credits/quote preview uses the same function). Until then this path
+// ignored every discount, so a TT$120 class shown at TT$80 with a coupon
+// spent TT$120 of credits. A month that comes out free is refused here: the
+// subscribe path enrols a free scholarship without credits or a card.
+//
+// The tutor is paid on that price, as on a discounted subscription:
+// amount_ttd is the price, credits_applied_ttd the part iTutor funded.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getStripeClient } from '@/lib/payments/stripeClient';
@@ -27,6 +34,15 @@ import { quoteCredits } from '@/lib/credits/quote';
 import { isCreditSubsidyEnabled } from '@/lib/featureFlags/creditSubsidy';
 import { CreditError, getWallet, releaseCredits, reserveCredits, safely } from '@/lib/credits/wallet';
 import { cancelIncompleteSubscription } from '@/lib/credits/stripeCoupon';
+import {
+  COUPON_MESSAGES,
+  normaliseCouponCode,
+  redeemPromotion,
+  reserveCoupon,
+  resolvePromotion,
+  type CouponStatus,
+  type ResolvedPromotion,
+} from '@/lib/promotions/resolve';
 import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import type { SeatType } from '@/lib/utils/seatCapacity';
@@ -36,6 +52,37 @@ const CHECKOUT_WINDOW_MS = 30 * 60 * 1000;
 export type CreditMonthOutcome =
   | { ok: true; status: 200 | 201; body: Record<string, unknown> }
   | { ok: false; status: number; body: Record<string, unknown> };
+
+/**
+ * What one month of this class costs this student before credits: the list
+ * price less the best discount checkout would give them. A supplied coupon
+ * that cannot be used is ignored (the month is priced without it), exactly as
+ * the price preview ignores it. Never throws: a resolver failure prices the
+ * month at the list price, which is what this path always charged.
+ */
+export async function creditMonthPrice(
+  admin: SupabaseClient,
+  params: { groupId: string; studentId: string; priceMonthly: number; couponCode?: string | null; excludeEnrollmentId?: string | null }
+): Promise<{ price: number; listPrice: number; best: ResolvedPromotion | null }> {
+  const listPrice = Math.round(Number(params.priceMonthly) * 100) / 100;
+  if (!(listPrice > 0)) return { price: listPrice, listPrice, best: null };
+  try {
+    const code = normaliseCouponCode(params.couponCode);
+    const { best } = await resolvePromotion({
+      admin,
+      groupId: params.groupId,
+      studentId: params.studentId,
+      basePrice: listPrice,
+      couponCode: code || null,
+      excludeEnrollmentId: params.excludeEnrollmentId ?? null,
+    });
+    if (!best || !(best.price < listPrice)) return { price: listPrice, listPrice, best: null };
+    return { price: Math.max(0, Math.round(best.price * 100) / 100), listPrice, best };
+  } catch (err) {
+    console.error('[credit-month] promotion lookup failed; pricing at list:', err);
+    return { price: listPrice, listPrice, best: null };
+  }
+}
 
 async function cancelEnrollment(admin: SupabaseClient, enrollmentId: string, reason: string) {
   await admin
@@ -56,6 +103,8 @@ export async function createCreditMonthCheckout(params: {
   seatType?: SeatType | null;
   /** Credits to apply; omitted = as many as the month allows. */
   useCreditsTtd?: number | null;
+  /** The class coupon from the share link, as the subscribe call takes it. */
+  couponCode?: string | null;
 }): Promise<CreditMonthOutcome> {
   const { admin, groupId, studentId, payerId, payerEmail, seatType } = params;
 
@@ -120,7 +169,25 @@ export async function createCreditMonthCheckout(params: {
     return capacity;
   }
 
-  const base = Math.round(Number(ctx.group.price_monthly) * 100) / 100;
+  const priced = await creditMonthPrice(admin, {
+    groupId,
+    studentId,
+    priceMonthly: Number(ctx.group.price_monthly),
+    couponCode: params.couponCode,
+  });
+  const base = priced.price;
+  const listPrice = priced.listPrice;
+  const promo = priced.best;
+  if (!(base > 0)) {
+    return {
+      ok: false,
+      status: 409,
+      body: {
+        error: 'This class is free for you, so there is nothing to pay with credits. Join it without credits.',
+        reason: 'free_for_you',
+      },
+    };
+  }
   const wallet = await getWallet(admin, payerId);
   const quote = quoteCredits({
     scenario: 'B',
@@ -181,6 +248,25 @@ export async function createCreditMonthCheckout(params: {
   // ── Rows ──────────────────────────────────────────────────────────────
   const now = new Date();
   const pendingExpiresAt = new Date(now.getTime() + CHECKOUT_WINDOW_MS).toISOString();
+
+  // A code coupon holds one of its uses while the checkout is open, as on the
+  // subscription path, so two families cannot both take the last one. Refused
+  // out loud: the credits figure the student saw assumed it.
+  if (promo && promo.promo.kind === 'coupon') {
+    const refused = await reserveCoupon(admin, promo.promo.id, studentId, pendingExpiresAt);
+    if (refused) {
+      const status = (refused === 'applied' ? 'not_found' : refused) as Exclude<CouponStatus, 'applied'>;
+      return {
+        ok: false,
+        status: 409,
+        body: {
+          error: `${COUPON_MESSAGES[status]} Press again to use credits at the normal price.`,
+          reason: 'coupon_unavailable',
+          coupon_status: status,
+        },
+      };
+    }
+  }
   const { data: enrollment, error: enrollErr } = await admin
     .from('group_enrollments')
     .insert({
@@ -190,7 +276,15 @@ export async function createCreditMonthCheckout(params: {
       status: 'PENDING_PAYMENT',
       payment_status: 'PENDING',
       plan_price_ttd: base,
-      original_price_ttd: base,
+      original_price_ttd: listPrice,
+      ...(promo
+        ? {
+            discount_percent: promo.discountPercent,
+            discounted_price_ttd: base,
+            promotion_id: promo.promo.id,
+            promotion_applied_at: now.toISOString(),
+          }
+        : {}),
       payer_id: payerId === studentId ? null : payerId,
       seat_type: ctx.requestedSeat,
       // Never renews: the self-billing cron's reminders, grace and
@@ -215,7 +309,9 @@ export async function createCreditMonthCheckout(params: {
     payerId,
     type: 'credit_month',
     amountTtd: base,
-    originalAmountTtd: base,
+    originalAmountTtd: listPrice,
+    discountPercent: promo?.discountPercent ?? null,
+    promotionId: promo?.promo.id ?? null,
   });
 
   let spendId: string;
@@ -224,6 +320,8 @@ export async function createCreditMonthCheckout(params: {
       userId: payerId,
       amountTtd: quote.creditsApplied,
       key: `credit-month:${payment.id}`,
+      // base_ttd is the price this month is sold at (after any discount); the
+      // promotion and list price are on the enrolment and payment rows.
       context: { scenario: 'B', base_ttd: base, enrollment_id: enrollmentId, group_id: groupId },
     });
   } catch (err) {
@@ -281,6 +379,12 @@ export async function createCreditMonthCheckout(params: {
         },
       };
     }
+    // The discount is now spent (a coupon use counted, a scholarship marked
+    // redeemed). handleSubscriptionPayment only does this for subscription
+    // payments, so the credit month does it itself. Idempotent, never throws.
+    if (promo) {
+      await redeemPromotion(admin, { promotionId: promo.promo.id, studentId, subscriptionPaymentId: payment.id });
+    }
     return {
       ok: true,
       status: 201,
@@ -308,7 +412,9 @@ export async function createCreditMonthCheckout(params: {
         description: `One month — ${ctx.group.name ?? 'class'} (part paid with iTutor credits)`,
         // Saved so subscribing after this month is a one-click confirm.
         setup_future_usage: 'off_session',
-        automatic_payment_methods: { enabled: true },
+        // Card only (13 Dec): automatic methods let the Payment Element offer
+        // Stripe Link and its US bank-payment promo on a TT$ charge.
+        payment_method_types: ['card'],
         metadata: {
           // The webhook routes 'credit_month' through handleSubscriptionPayment.
           kind: 'credit_month',
@@ -318,6 +424,7 @@ export async function createCreditMonthCheckout(params: {
           payer_id: payerId === studentId ? '' : payerId,
           payment_id: payment.id,
           base_amount_ttd: String(base),
+          list_price_ttd: String(listPrice),
           credits_applied_ttd: String(quote.creditsApplied),
           processing_fee_ttd: String(quote.processingFee),
         },

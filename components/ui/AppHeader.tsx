@@ -10,10 +10,16 @@
  * THE CONSUMER SUPPLIES THE LOGO. The light-ground wordmark (green mark, ink
  * "itutor") exists in the parent Figma file but could not be exported into the
  * design system, so there is no asset to default to here. Passing nothing
- * renders no logo rather than a guessed one.
+ * renders no logo rather than a guessed one. (NewUiShell now supplies the
+ * standard mark itself, so every role's header looks the same.)
+ *
+ * `logoHref` makes the logo a link: the shells point it at the signed-in
+ * role's dashboard (owner, 13 Dec 2026). `hideSearch` drops the search button
+ * from `actions` on a page that has its own search (student Explore).
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { DsIcon } from './icons';
 
@@ -23,6 +29,10 @@ export interface AppHeaderProps {
   tone?: 'light' | 'dark';
   /** The logo element; supplied by the consumer. */
   logo?: ReactNode;
+  /** Makes the logo a link here (the role's dashboard). */
+  logoHref?: string;
+  /** Drop 'search' from `actions` (a page with its own search box). */
+  hideSearch?: boolean;
   /**
    * The page's name, shown from md up beside where the logo sits on a phone.
    * `titleVisible` fades it in once the page's own large title has scrolled
@@ -60,9 +70,11 @@ const LABELS: Record<HeaderAction, string> = {
 export function AppHeader({
   tone = 'light',
   logo,
+  logoHref,
+  hideSearch,
   title,
   titleVisible,
-  actions = ['bell'],
+  actions: actionsProp = ['bell'],
   extra,
   unread,
   chatUnread,
@@ -73,6 +85,7 @@ export function AppHeader({
   className,
 }: AppHeaderProps) {
   const dark = tone === 'dark';
+  const actions = hideSearch ? actionsProp.filter((a) => a !== 'search') : actionsProp;
   // A broken or expired photo URL falls back to the initials instead of an
   // empty box with a broken-image glyph. Reset when the URL changes (a new
   // upload).
@@ -88,7 +101,19 @@ export function AppHeader({
         className
       )}
     >
-      {logo ?? <span />}
+      {logo && logoHref ? (
+        // 44px tall touch target around a 26px mark; the -ml keeps the mark
+        // where it sat before it became a link.
+        <Link
+          href={logoHref}
+          aria-label="iTutor home"
+          className="-ml-ds-2 inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-ds-sm px-ds-2 no-underline"
+        >
+          {logo}
+        </Link>
+      ) : (
+        logo ?? <span />
+      )}
       {title ? (
         <span
           aria-hidden={!titleVisible}

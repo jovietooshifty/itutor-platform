@@ -1,22 +1,28 @@
 'use client';
 
-// "Pause all classes" for My Classes, plus the persistent paused banner.
+// "Pause all classes" for My Classes, plus the persistent break banner.
 //
 // TWO STATES, AND THE BANNER IS THE IMPORTANT ONE
 // A tutor who paused three weeks ago and forgot needs to see it every time they
-// open this page — otherwise they wonder why nobody is enrolling, and the answer
-// is that they closed enrolment themselves. So the banner is persistent and names
-// the return date rather than being a toast that appears once.
+// open this page, so the banner is persistent and names the dates rather than
+// being a toast that appears once.
 //
 // It is not a toggle. A break has a mandatory end date, so "Pause All" opens a
-// form and "Resume All" is not a single click either — coming back early needs the
-// same notice as going away, per the spec. Per-class control lives in each class's
-// Danger zone; this is the "I am going on holiday" shortcut.
+// form. Per-class control lives in each class's Danger zone / Manage break.
+//
+// 13 Dec 2026 (owner): the banner, the button and every class card now read
+// the same break state (GET /api/tutor/pause-all uses loadTutorClasses), so
+// the button counts only classes NOT already on a break ("Pause 5 classes"
+// under five paused cards is gone); booked and running breaks are named apart;
+// the result counts everyone told, free classes included; dates are picked in
+// fields with a visible placeholder.
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, CalendarClock, Loader2, PauseCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, PauseCircle } from 'lucide-react';
 import { Button } from '@/components/ui';
+import { BreakDateField } from '@/components/tutor/BreakDateField';
+import { DsSpinner } from '@/components/UnsavedBar';
 
 type ClassRow = {
   id: string;
@@ -31,6 +37,7 @@ type State = {
   classes: ClassRow[];
   anyPaused: boolean;
   pausedCount: number;
+  activeCount?: number;
   noticeDays: number;
   earliestStart: string;
 };
@@ -51,7 +58,9 @@ function fmt(iso: string | null): string {
   }
 }
 
-export default function PauseAllClasses() {
+const n = (c: number, one: string, many: string) => `${c} ${c === 1 ? one : many}`;
+
+export default function PauseAllClasses({ onChanged }: { onChanged?: () => void } = {}) {
   const router = useRouter();
   const [state, setState] = useState<State | null>(null);
   const [open, setOpen] = useState(false);
@@ -79,14 +88,18 @@ export default function PauseAllClasses() {
 
   if (!state || state.classes.length === 0) return null;
 
+  const pausedRows = state.classes.filter((r) => r.paused);
+  const free = state.classes.length - pausedRows.length;
+  const activeCount = state.activeCount ?? pausedRows.filter((r) => r.active).length;
+  const bookedCount = pausedRows.length - activeCount;
+
   const dateError =
     startDate && startDate < state.earliestStart
       ? `The break can start on ${fmt(state.earliestStart)} at the earliest.`
       : startDate && endDate && endDate <= startDate
         ? 'The break must end after it starts.'
         : null;
-
-  const pausedRows = state.classes.filter((r) => r.paused);
+  const missing = !startDate ? 'Pick the day the break starts.' : !endDate ? 'Pick the day the break ends.' : null;
 
   const submit = async () => {
     setBusy(true);
@@ -127,16 +140,16 @@ export default function PauseAllClasses() {
         router.push('/tutor/classes/break-issues');
         return;
       }
-      const n = (c: number, one: string, many: string) => `${c} ${c === 1 ? one : many}`;
+      const told: number = json.studentsTold ?? (json.familiesNotified ?? 0) + (json.othersNotified ?? 0);
       const parts: string[] = [];
-      if (json.applied?.length) parts.push(`${n(json.applied.length, 'class', 'classes')} paused`);
-      if (json.skipped?.length) parts.push(`${json.skipped.length} already on a break`);
-      parts.push(`${n(json.familiesNotified ?? 0, 'family', 'families')} notified`);
-      if (json.othersNotified) parts.push(`${n(json.othersNotified, 'other student', 'other students')} told`);
+      if (json.applied?.length) parts.push(`Break booked for ${n(json.applied.length, 'class', 'classes')}`);
+      if (json.skipped?.length) parts.push(`${n(json.skipped.length, 'class', 'classes')} already had one`);
+      parts.push(told > 0 ? `${n(told, 'family', 'families')} told` : 'nobody enrolled to tell');
       if (json.sessionsCancelled) parts.push(`${n(json.sessionsCancelled, 'session', 'sessions')} cancelled`);
       setResult(parts.join(' · '));
       setOpen(false);
       await load();
+      onChanged?.();
     } catch {
       setError('That could not be applied.');
     } finally {
@@ -144,99 +157,112 @@ export default function PauseAllClasses() {
     }
   };
 
+  const bannerTitle =
+    activeCount > 0 && bookedCount > 0
+      ? `${n(activeCount, 'class is', 'classes are')} on a break, ${n(bookedCount, 'has one', 'have one')} booked`
+      : activeCount > 0
+        ? `${n(activeCount, 'class is', 'classes are')} on a break`
+        : `${n(bookedCount, 'class has', 'classes have')} a break booked`;
+
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-ds-3">
       {/* Persistent, not a toast. */}
       {state.anyPaused && (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-border bg-accent-yellow/20 px-4 py-3">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-ink" />
-          <div className="min-w-0 text-sm">
-            <div className="font-semibold text-ink">
-              {state.pausedCount === 1
-                ? '1 class is on a break'
-                : `${state.pausedCount} classes are on a break`}
-            </div>
-            <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
+        <div className="flex items-start gap-ds-2 rounded-ds-card bw-hair border-border bg-surface-sunken px-ds-4 py-ds-3">
+          <CalendarClock className="mt-[2px] size-4 shrink-0 text-ink" aria-hidden />
+          <div className="min-w-0 text-[14px]">
+            <div className="font-extrabold text-ink [text-wrap:balance]">{bannerTitle}</div>
+            <ul className="m-0 mt-ds-1 flex list-none flex-col gap-[2px] p-0 text-[13px] leading-[18px] text-ink-muted">
               {pausedRows.map((r) => (
-                <li key={r.id}>
-                  <strong>{r.name}</strong> — {r.active ? 'on break' : 'break scheduled'} until{' '}
-                  {fmt(r.end)}. New enrolment is closed until then.
+                <li key={r.id} className="[text-wrap:pretty]">
+                  <strong className="text-ink">{r.name}</strong>:{' '}
+                  {r.active
+                    ? `on a break until ${fmt(r.end)}`
+                    : r.start
+                      ? `break from ${fmt(r.start)} to ${fmt(r.end)}`
+                      : `break booked until ${fmt(r.end)}`}
+                  .
                 </li>
               ))}
             </ul>
-            <p className="mt-1.5 text-xs text-ink-muted">
-              Billing restarts on its own when each break ends. Change a break from that
-              class&rsquo;s settings, under Danger zone.
+            <p className="m-0 mt-ds-2 text-[13px] leading-[18px] text-ink-muted [text-wrap:pretty]">
+              New students can&rsquo;t join until each break ends. Billing restarts on its own. To change one, open the class
+              and tap Manage break.
             </p>
           </div>
         </div>
       )}
 
       {result && (
-        <div className="rounded-2xl border border-border bg-background px-4 py-3 text-sm text-ink">
-          {result}
+        <div role="status" className="flex items-start gap-ds-2 rounded-ds-card bw-hair border-brand bg-brand-soft px-ds-4 py-ds-3 text-[14px] leading-5 text-ink">
+          <CheckCircle2 className="mt-[2px] size-4 shrink-0 text-brand-deep" aria-hidden />
+          <span className="min-w-0 [text-wrap:pretty]">{result}</span>
         </div>
       )}
 
-      {!open ? (
-        <button
-          onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-muted"
-        >
-          <PauseCircle className="size-4" />
-          Pause all classes
-        </button>
+      {free === 0 ? (
+        // Nothing left to pause: say so rather than offering a button that
+        // would only report "already on a break" for every class.
+        <p className="m-0 text-[13px] leading-[18px] text-ink-muted [text-wrap:pretty]">
+          Every class already has a break. Change one from the class itself.
+        </p>
+      ) : !open ? (
+        <div>
+          <Button
+            variant="outline"
+            size="md"
+            onClick={() => {
+              setOpen(true);
+              setResult(null);
+            }}
+          >
+            <PauseCircle className="size-4" aria-hidden />
+            {pausedRows.length > 0 ? `Pause the other ${n(free, 'class', 'classes')}` : 'Pause all classes'}
+          </Button>
+        </div>
       ) : (
-        <div className="space-y-2.5 rounded-2xl border border-border bg-background p-4">
+        <div className="flex flex-col gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
           <div>
-            <div className="text-sm font-bold text-ink">Pause all classes</div>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Stops billing across every class you run and shifts each family&rsquo;s renewal date by
-              the length of the break. Nobody is refunded and nobody loses a session — the dates
-              move, and places are held.
+            <div className="text-[15px] font-extrabold text-ink">
+              {pausedRows.length > 0 ? `Pause the other ${n(free, 'class', 'classes')}` : 'Pause all classes'}
+            </div>
+            <p className="m-0 mt-[2px] text-[13px] leading-[18px] text-ink-muted [text-wrap:pretty]">
+              Stops billing and moves each family&rsquo;s renewal date by the length of the break. Nobody is refunded and places
+              are held. Sessions inside the break are cancelled and everyone in each class is told.
             </p>
           </div>
 
-          <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-            <CalendarClock className="mt-0.5 size-3.5 shrink-0" />
-            Families need at least {state.noticeDays} days&rsquo; notice, so the earliest start is{' '}
-            {fmt(state.earliestStart)}.
+          <p className="m-0 flex items-start gap-ds-2 text-[13px] leading-[18px] text-ink-muted [text-wrap:pretty]">
+            <CalendarClock className="mt-[2px] size-4 shrink-0" aria-hidden />
+            Families need {state.noticeDays} days&rsquo; notice, so the earliest start is {fmt(state.earliestStart)}.
           </p>
 
-          <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
-            <label className="block min-w-0 text-xs font-medium text-muted-foreground">
-              Break starts
-              <input
-                type="date"
-                value={startDate}
-                min={state.earliestStart}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 block h-11 min-h-[44px] w-full min-w-0 max-w-full appearance-none rounded-ds-sm bw-hair border-border bg-surface-card px-3 text-[15px] text-ink"
-              />
-            </label>
-            <label className="block min-w-0 text-xs font-medium text-muted-foreground">
-              Break ends
-              <input
-                type="date"
-                value={endDate}
-                min={startDate && startDate >= state.earliestStart ? startDate : state.earliestStart}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="mt-1 block h-11 min-h-[44px] w-full min-w-0 max-w-full appearance-none rounded-ds-sm bw-hair border-border bg-surface-card px-3 text-[15px] text-ink"
-              />
-            </label>
+          <div className="grid min-w-0 grid-cols-1 gap-ds-2 sm:grid-cols-2">
+            <BreakDateField label="Break starts" value={startDate} min={state.earliestStart} onChange={setStartDate} />
+            <BreakDateField
+              label="Break ends"
+              value={endDate}
+              min={startDate && startDate >= state.earliestStart ? startDate : state.earliestStart}
+              onChange={setEndDate}
+              placeholder="Choose the last day"
+            />
           </div>
 
-          <p className="text-xs text-muted-foreground">
-            A break must have an end date. Every class comes back on that date on its own — you do
-            not have to do anything. Classes already on a break are left alone.
+          <p className="m-0 text-[13px] leading-[18px] text-ink-muted [text-wrap:pretty]">
+            Every class comes back on the end date by itself.
+            {pausedRows.length > 0 ? ` ${n(pausedRows.length, 'class', 'classes')} already on a break ${pausedRows.length === 1 ? 'is' : 'are'} left alone.` : ''}
           </p>
 
-          {(dateError || error) && <p role="alert" className="m-0 text-xs font-bold text-danger">{dateError ?? error}</p>}
+          {dateError || error ? (
+            <p role="alert" className="m-0 text-[13px] font-bold text-danger">{dateError ?? error}</p>
+          ) : missing ? (
+            <p className="m-0 text-[13px] font-bold text-ink">{missing}</p>
+          ) : null}
 
-          <div className="flex flex-wrap gap-2 pt-1">
-            <Button variant="dark" size="md" onClick={submit} disabled={busy || !startDate || !endDate || !!dateError}>
-              {busy && <Loader2 className="size-4 animate-spin" />}
-              Pause {state.classes.length - state.pausedCount} {state.classes.length - state.pausedCount === 1 ? 'class' : 'classes'} and notify families
+          <div className="flex flex-wrap gap-ds-2">
+            <Button variant="dark" size="md" onClick={submit} disabled={busy || Boolean(missing) || !!dateError}>
+              {busy ? <DsSpinner /> : null}
+              Pause {n(free, 'class', 'classes')}
             </Button>
             <Button variant="outline" size="md" onClick={() => { setOpen(false); setError(null); }}>
               Cancel

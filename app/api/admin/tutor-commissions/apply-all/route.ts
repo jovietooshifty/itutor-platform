@@ -4,6 +4,7 @@
 import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/middleware/adminAuth';
 import { getServiceClient } from '@/lib/supabase/server';
+import { effectiveRates, notifyCommissionChanges } from '@/lib/server/commissionNotify';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -52,6 +53,9 @@ export async function POST() {
     return NextResponse.json({ ok: true, updated: 0 });
   }
 
+  const toUpdateIds = toUpdate.map((t: any) => t.id as string);
+  const before = await effectiveRates(admin, toUpdateIds);
+
   const now = new Date().toISOString();
   const rows = toUpdate.map((t: any) => ({
     tutor_id: t.id,
@@ -70,5 +74,11 @@ export async function POST() {
     return NextResponse.json({ error: upsertErr.message }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true, updated: rows.length });
+  const after = await effectiveRates(admin, toUpdateIds);
+  const notified = await notifyCommissionChanges(
+    admin,
+    toUpdateIds.map((id) => ({ tutorId: id, before: before.get(id) ?? 0, after: after.get(id) ?? 0 }))
+  );
+
+  return NextResponse.json({ ok: true, updated: rows.length, notified });
 }

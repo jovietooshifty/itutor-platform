@@ -24,6 +24,21 @@
  * When there is no next charge — everything cancelled or paused by a tutor —
  * the meter is not drawn at all rather than shown empty, because an empty bar
  * reads as "nothing paid" rather than "nothing due".
+ *
+ * 13 DEC 2026 (owner, P5–P7):
+ * - The "Active" / "Tutor break" badges are gone. A filter (Active · On break ·
+ *   All) chooses which rows show instead.
+ * - The total says what it counts: classes that will be charged next (not on a
+ *   break, not ending). Before, it left paused classes out of the amount but
+ *   in the count, so "TT$244 across 4 classes" sat above cards adding to 249
+ *   with a fifth card below.
+ * - The next charge is never a past date. The API sends a date only when it is
+ *   in the future, plus a state ('overdue' / 'none') for the rest.
+ * - "[TEST] …" classes are dropped by the API.
+ * - Tapping a row opens the class itself (the parent's read-only class view),
+ *   which now carries the billing the old Payment detail page held: next
+ *   payment, history, credits, and Pause or cancel. That page is gone.
+ * - No two-letter subject tiles.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -35,19 +50,18 @@ import {
   NavRow,
   QuestProgress,
   SectionHeader,
-  SubjectTile,
+  Segmented,
   SummaryRow,
   Tag,
 } from '@/components/ui';
-import { subjectCode, subjectColor } from './subjectTile';
+import { fmtTTD } from '@/lib/utils/formatCurrency';
 import { PaymentHistory } from './ParentTransactionsV2';
 
-type Subscription = {
+export type BillingSubscription = {
   id: string;
   /**
    * The CLASS id, not the enrolment id. /parent/classes/[groupId] is keyed
-   * on the group, so routing with `id` sent every row to a page that does
-   * not exist and fell through to the catalogue.
+   * on the group.
    */
   groupId: string | null;
   childId: string;
@@ -61,7 +75,13 @@ type Subscription = {
   paused: boolean;
   pausedByTutor: boolean;
   pauseEnds: string | null;
+  /** Formatted date of the next charge; only ever a FUTURE date. */
   nextCharge: string | null;
+  nextChargeAt?: string | null;
+  nextChargeState?: 'scheduled' | 'overdue' | 'none';
+  accessEnds?: string | null;
+  billingProvider?: string | null;
+  parentPays?: boolean;
 };
 
 type AttentionItem = {
@@ -73,31 +93,49 @@ type AttentionItem = {
   actionLabel: string;
 };
 
-const TT = new Intl.NumberFormat('en-TT', { maximumFractionDigits: 0 });
-const money = (n: number) => `TT$${TT.format(Math.round(n))}`;
+type Filter = 'active' | 'break' | 'all';
 
 const PERIOD_DAYS = 30;
 
-function daysUntil(label: string | null): number | null {
-  if (!label) return null;
-  const when = Date.parse(label);
+/** Whole days from now until `iso`; null when unknown, never negative. */
+function daysUntil(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const when = Date.parse(iso);
   if (Number.isNaN(when)) return null;
-  const diff = Math.ceil((when - Date.now()) / 86_400_000);
-  return diff < 0 ? 0 : diff;
+  return Math.max(0, Math.ceil((when - Date.now()) / 86_400_000));
 }
 
-function statusTag(s: Subscription) {
-  if (s.cancelled) return <Tag tone="outline">Cancelled</Tag>;
-  if (s.paused) return <Tag tone="warning">{s.pausedByTutor ? 'Tutor break' : 'Paused'}</Tag>;
-  if (s.cancelScheduled) return <Tag tone="outline">Ends soon</Tag>;
-  return <Tag tone="brand">Active</Tag>;
+/** Still the family's class: not cancelled, not finished. */
+export function isLiveSubscription(s: BillingSubscription): boolean {
+  return !s.cancelled && s.status !== 'CANCELLED' && s.status !== 'COMPLETED';
+}
+
+/** Will be charged on its next date: live, not on a break, not ending. */
+function isCharged(s: BillingSubscription): boolean {
+  return isLiveSubscription(s) && !s.paused && !s.cancelScheduled;
+}
+
+/** One plain line under the row: what happens next, no badge. */
+function rowDetail(s: BillingSubscription): { text: string; danger?: boolean } | null {
+  if (s.paused) {
+    return {
+      text: s.pausedByTutor
+        ? `Tutor break${s.pauseEnds ? ` until ${s.pauseEnds}` : ''} · no charge`
+        : 'Paused by you · no charge',
+    };
+  }
+  if (s.cancelScheduled) return { text: s.accessEnds ? `Ends ${s.accessEnds} · no further charge` : 'Ending · no further charge' };
+  if (s.nextChargeState === 'overdue') return { text: 'Payment overdue', danger: true };
+  if (s.nextCharge) return { text: `Next charge ${s.nextCharge}` };
+  return null;
 }
 
 export default function ParentBillingV2() {
   const router = useRouter();
   const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
-  const [subs, setSubs] = useState<Subscription[]>([]);
+  const [subs, setSubs] = useState<BillingSubscription[]>([]);
   const [failed, setFailed] = useState<AttentionItem | null>(null);
+  const [filter, setFilter] = useState<Filter>('active');
 
   const load = useCallback(async () => {
     setStatus('loading');
@@ -142,13 +180,8 @@ export default function ParentBillingV2() {
   if (status === 'error') {
     return (
       <div className="flex flex-col gap-ds-card">
-        <h1 className="ds-page-title">
-          Billing
-        </h1>
-        <Card
-          title="We could not load your billing"
-          body="Nothing has been charged or changed. Try again in a moment."
-        >
+        <h1 className="ds-page-title">Billing</h1>
+        <Card title="We could not load your billing" body="Nothing has been charged or changed. Try again in a moment.">
           <Button variant="primary" block onClick={() => void load()}>
             Try again
           </Button>
@@ -157,20 +190,31 @@ export default function ParentBillingV2() {
     );
   }
 
-  const active = subs.filter((s) => !s.cancelled);
-  const monthly = active
-    .filter((s) => !s.paused)
-    .reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
-  const nextCharge = active.map((s) => s.nextCharge).filter(Boolean)[0] ?? null;
-  const left = daysUntil(nextCharge);
+  const live = subs.filter(isLiveSubscription);
+  const charged = live.filter(isCharged);
+  const onBreak = live.filter((s) => s.paused);
+  const ending = live.filter((s) => !s.paused && s.cancelScheduled);
+  const monthly = charged.reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
+  const childCount = new Set(live.map((s) => s.childId)).size;
+
+  // The soonest FUTURE charge among the classes that will be charged.
+  const upcoming = charged
+    .filter((s) => s.nextChargeState !== 'overdue' && s.nextChargeAt)
+    .sort((a, b) => Date.parse(a.nextChargeAt as string) - Date.parse(b.nextChargeAt as string))[0];
+  const overdueCount = charged.filter((s) => s.nextChargeState === 'overdue').length;
+  const left = daysUntil(upcoming?.nextChargeAt);
   const elapsed = left === null ? null : Math.max(0, Math.min(PERIOD_DAYS, PERIOD_DAYS - left));
 
+  const notCounted = [
+    onBreak.length ? `${onBreak.length} on a break` : null,
+    ending.length ? `${ending.length} ending` : null,
+  ].filter(Boolean);
+
+  const shown = filter === 'active' ? live.filter((s) => !s.paused) : filter === 'break' ? onBreak : live;
+
   const totalCard =
-    active.length === 0 ? (
-      <Card
-        title="No classes to bill"
-        body="Once your child joins a class, what you pay and when appears here."
-      >
+    live.length === 0 ? (
+      <Card title="No classes to bill" body="Once your child joins a class, what you pay and when appears here.">
         <Button variant="primary" block onClick={() => router.push('/parent/classes')}>
           Explore classes
         </Button>
@@ -178,20 +222,23 @@ export default function ParentBillingV2() {
     ) : (
       <Card tone="feature" eyebrow="Monthly total">
         <div className="font-display text-[36px] font-extrabold leading-[36px] tabular-nums text-on-ink">
-          {money(monthly)}
+          {fmtTTD(monthly)}
         </div>
         <div className="pb-ds-2 pt-[2px] text-[13px] leading-[18px] text-on-ink-muted">
-          across {active.length} {active.length === 1 ? 'class' : 'classes'}
+          {charged.length === 0
+            ? 'Nothing will be charged next month.'
+            : `for ${charged.length} ${charged.length === 1 ? 'class' : 'classes'} charged monthly`}
+          {notCounted.length ? ` · not included: ${notCounted.join(', ')}` : ''}
         </div>
 
-        {nextCharge ? (
+        <div className="h-px w-full bg-ink-raised" />
+        {upcoming && upcoming.nextCharge ? (
           <>
-            <div className="h-px w-full bg-ink-raised" />
             <SummaryRow
               tone="ink"
               emphasis="label"
-              label={`Next charge ${nextCharge}`}
-              value={left === null ? '' : `${left} ${left === 1 ? 'day' : 'days'} left`}
+              label={`Next charge ${upcoming.nextCharge}`}
+              value={left === null ? '' : left === 0 ? 'Today' : `${left} ${left === 1 ? 'day' : 'days'} left`}
               className="pb-[5px] pt-[13px]"
             />
             {elapsed !== null ? (
@@ -204,13 +251,25 @@ export default function ParentBillingV2() {
               />
             ) : null}
           </>
+        ) : (
+          <SummaryRow
+            tone="ink"
+            emphasis="label"
+            label="Next charge"
+            value={overdueCount > 0 ? 'Overdue' : 'None'}
+            className="pb-[5px] pt-[13px]"
+          />
+        )}
+        {upcoming && overdueCount > 0 ? (
+          <p className="m-0 pt-ds-2 text-[13px] font-extrabold text-on-ink">
+            {overdueCount === 1 ? '1 payment is overdue.' : `${overdueCount} payments are overdue.`}
+          </p>
         ) : null}
       </Card>
     );
 
-  // Phone: one column in the frame's order. From lg up: what is billed, and
-  // the history of what was paid, on the left; the total, which is the number
-  // that matters most, fixed in a side column. PROVISIONAL: no wide frame.
+  // Phone: one column. From lg up: what is billed, and the history of what was
+  // paid, on the left; the total fixed in a side column. PROVISIONAL.
   return (
     <div className="flex flex-col gap-ds-card lg:gap-ds-5">
       <h1 className="ds-page-title">Billing</h1>
@@ -225,49 +284,68 @@ export default function ParentBillingV2() {
             </Card>
           ) : null}
           {totalCard}
-          {/* NOT /help: that is the marketing site, which shows "Get started"
-              and "Log in" to a parent who is already signed in. /parent/help
-              is the in-app help screen, opened at its billing questions. */}
+          {/* NOT /help: that is the marketing site. /parent/help is the in-app
+              help screen, opened at its billing questions. */}
           <NavRow title="Billing help" onClick={() => router.push('/parent/help/billing')} className="hidden lg:flex" />
         </aside>
 
         <div className="flex min-w-0 flex-col gap-ds-card lg:col-start-1 lg:row-start-1">
-          {active.length > 0 ? (
-            <h2 className="hidden font-display text-[18px] font-extrabold text-ink lg:block">What you pay for</h2>
+          {live.length > 0 ? (
+            <>
+              <h2 className="hidden font-display text-[18px] font-extrabold text-ink lg:block">What you pay for</h2>
+              <Segmented<Filter>
+                label="Show classes"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { id: 'active', label: `Active (${live.length - onBreak.length})` },
+                  { id: 'break', label: `On break (${onBreak.length})` },
+                  { id: 'all', label: `All (${live.length})` },
+                ]}
+                className="[&_button]:min-h-[44px]"
+              />
+            </>
           ) : null}
-          {active.map((s) => (
-            <NavRow
-              key={s.id}
-              tile={<SubjectTile code={subjectCode(s.className)} color={subjectColor(s.className)} />}
-              title={s.className}
-              meta={
-                <>
-                  <span className="tabular-nums text-ink">
-                    {s.amount > 0 ? `${money(s.amount)}/month` : 'Free'} ·
+
+          {live.length > 0 && shown.length === 0 ? (
+            <p className="rounded-ds-card bw-hair border-border bg-surface-card p-ds-card font-body text-[14px] text-ink-muted">
+              {filter === 'break' ? 'No classes are on a break.' : 'Every class is on a break right now.'}
+            </p>
+          ) : null}
+
+          {shown.map((s) => {
+            const detail = rowDetail(s);
+            return (
+              <NavRow
+                key={s.id}
+                title={s.className}
+                meta={
+                  <span className="flex flex-col">
+                    <span className="tabular-nums text-ink">
+                      {s.amount > 0 ? `${fmtTTD(s.amount)}/month` : 'Free'}
+                      {childCount > 1 ? ` · ${s.childName.split(' ')[0]}` : ''}
+                    </span>
+                    {detail ? (
+                      <span className={detail.danger ? 'font-extrabold text-danger' : 'text-ink-muted'}>{detail.text}</span>
+                    ) : null}
                   </span>
-                  {statusTag(s)}
-                </>
-              }
-              // Payment detail (frame 160:6853): next payment, history, and
-              // the Pause or cancel flow, which lives nowhere else in the new UI.
-              onClick={() => router.push(`/parent/billing/${s.id}`)}
-            />
-          ))}
+                }
+                // The class itself: the parent's read-only class view, which
+                // holds this class's billing (next payment, history, pause or
+                // cancel) under the class.
+                onClick={() =>
+                  router.push(s.groupId ? `/parent/classes/${s.groupId}?child=${encodeURIComponent(s.childId)}#billing` : '/parent/my-classes')
+                }
+              />
+            );
+          })}
 
           {/* On a phone the history is a row away; from lg up it is on the page. */}
-          <NavRow
-            title="Payment history and receipts"
-            onClick={() => router.push('/parent/transactions')}
-            className="lg:hidden"
-          />
+          <NavRow title="Payment history and receipts" onClick={() => router.push('/parent/transactions')} className="lg:hidden" />
           <NavRow title="Billing help" onClick={() => router.push('/parent/help/billing')} className="lg:hidden" />
 
           <section className="hidden flex-col gap-ds-3 pt-ds-2 lg:flex">
-            <SectionHeader
-              title="Payment history"
-              action="All receipts"
-              onAction={() => router.push('/parent/transactions')}
-            />
+            <SectionHeader title="Payment history" action="All receipts" onAction={() => router.push('/parent/transactions')} />
             <PaymentHistory limit={8} />
           </section>
         </div>

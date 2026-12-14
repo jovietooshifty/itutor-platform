@@ -9,6 +9,8 @@
 //   quests   the three quests in the frame, DERIVED from data that already
 //            exists (approved 2026-11-07: no quest tables). Each is simply
 //            "has the student done this yet".
+//   classSubjects  the subjects of the student's (non-archived) classes, so
+//            Home's Subjects block includes what they actually study.
 //   finder   whether the Finder's "My best matches" link should show. The
 //            flag is server-only by design (lib/featureFlags/finder.ts).
 //
@@ -87,6 +89,10 @@ export async function GET() {
     );
 
     const candidates: Array<NextClass & { tutorId: string | null }> = [];
+    // The subjects of the classes the student is in (owner, 13 Dec 2026: Home
+    // listed only the profile's subjects, so a student in a History class saw
+    // "Additional Mathematics" alone).
+    const classSubjects: string[] = [];
 
     // ---- the next group occurrence ----------------------------------------
     if (groupIds.length > 0) {
@@ -106,6 +112,10 @@ export async function GET() {
           tutor_id: string | null;
         }>).map((g) => [g.id, g])
       );
+      for (const g of groupById.values()) {
+        const subj = (g.subject ?? '').trim();
+        if (subj && subj !== 'General') classSubjects.push(subj);
+      }
       const gsToGroup = new Map(
         ((gs ?? []) as Array<{ id: string; group_id: string }>).map((r) => [r.id, r.group_id])
       );
@@ -222,6 +232,7 @@ export async function GET() {
 
     return NextResponse.json({
       next,
+      classSubjects: Array.from(new Set(classSubjects)),
       quests: {
         subjects: subjects.length > 0,
         // One quest since 1 Dec 2026: a class OR a 1:1 counts.

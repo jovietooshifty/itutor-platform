@@ -9,6 +9,8 @@
 import { NextResponse } from 'next/server';
 import { ParentAccessError, requireParentContext } from '@/lib/server/parentAccess';
 import { loadChildClasses } from '@/lib/server/parentChildClasses';
+import { listAwaitingPayment } from '@/lib/server/awaitingPayment';
+import { isTestClassName } from '@/lib/parent/testClass';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,9 +36,26 @@ export async function GET() {
       ])
     );
 
-    const byChild = await loadChildClasses(admin, childIds);
+    const [byChild, awaiting] = await Promise.all([
+      loadChildClasses(admin, childIds),
+      // A PAID class the tutor approved and nobody has paid for yet. The shared
+      // rule counts its roster row ('approved') as a class the child is in, so
+      // Home and Classes listed it as a "Free" class the child had — beside the
+      // card asking the parent to pay for it (13 Dec 2026, P3). It is flagged
+      // here, from the same reader that feeds that card, so the screens can
+      // say "Awaiting payment" instead. Not fatal: no flag, old behaviour.
+      listAwaitingPayment(admin, childIds).catch(() => []),
+    ]);
+    const unpaid = new Set(awaiting.map((a) => `${a.studentId}:${a.groupId}`));
     const classes = childIds.flatMap((id) =>
-      (byChild.get(id) ?? []).map((c) => ({ ...c, childName: childName.get(id) ?? 'Child' }))
+      (byChild.get(id) ?? [])
+        // Internal "[TEST] …" classes are not shown to parents.
+        .filter((c) => !isTestClassName(c.className))
+        .map((c) => ({
+          ...c,
+          childName: childName.get(id) ?? 'Child',
+          awaitingPayment: unpaid.has(`${id}:${c.groupId}`),
+        }))
     );
 
     return NextResponse.json({ classes });

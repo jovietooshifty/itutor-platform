@@ -30,6 +30,8 @@ import { TutorShellEmbedded } from '@/components/tutor/TutorShell';
 import {
   VERIFY_STEPS,
   fetchVerification,
+  verifyLabel,
+  verifyReason,
   verifyStep,
   verifyTone,
   type VerificationState,
@@ -110,27 +112,91 @@ function VerificationBody({ onApply }: { onApply: () => void }) {
   }
 
   const step = verifyStep(state);
-  const reason = state?.latestRequest?.reviewer_reason || state?.latestRequest?.system_reason || null;
-  const canApply = step === 'Not applied' || step === 'Changes requested';
+  const reason = verifyReason(state ?? null);
+  const label = verifyLabel(state ?? null);
   const pending = state?.pendingCount ?? 0;
+  // With verification v2 on, Reapply goes to the v2 flow (middleware routes
+  // /tutor/verification there); v1 opens the upload form in place.
+  const reapply = () => {
+    if (state?.v2) router.push('/tutor/verification');
+    else onApply();
+  };
+
+  const intro = (
+    <div className="flex flex-col gap-ds-1">
+      <span className="text-[12px] font-extrabold uppercase tracking-[1.2px] text-ink-muted">Verified badge</span>
+      <h1 className="ds-page-title m-0">iTutor Verified</h1>
+      <p className="m-0 text-[15px] text-ink-muted">
+        Optional. You can teach online and get paid without it; in-person classes need it.
+      </p>
+    </div>
+  );
+
+  const loadError =
+    state === null ? (
+      <p className="m-0 rounded-ds-card bw-hair border-danger bg-danger-soft p-ds-4 text-[14px] font-bold text-ink">
+        We couldn&apos;t load your verification status. Try again in a moment.
+      </p>
+    ) : null;
+
+  // NOT APPLIED: one card, one action. The five-step list and the separate
+  // "What we ask for" card were more reading than a tutor who has not started
+  // needs (owner, 13 Dec 2026).
+  if (step === 'Not applied') {
+    return (
+      <div className="flex flex-col gap-ds-4">
+        {intro}
+        {loadError}
+        <Card
+          title="Get the Verified badge"
+          body="Upload one teaching qualification: a CSEC or CAPE certificate or results slip, or another teaching credential. Only the review team sees it. A decision usually takes 1–2 business days."
+          className="gap-ds-2"
+        >
+          <div className="flex flex-wrap gap-ds-3 pt-ds-2">
+            <Button onClick={onApply}>
+              {state?.v2?.status === 'IN_PROGRESS' ? 'Continue' : 'Apply'}
+            </Button>
+            <Button variant="outline" onClick={back}>
+              Not now
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  // REJECTED: say so, give the reason when one is stored, offer Reapply.
+  if (step === 'Rejected') {
+    return (
+      <div className="flex flex-col gap-ds-4">
+        {intro}
+        {loadError}
+        <Card tone="alert" eyebrow="Status" title={label} className="gap-ds-2">
+          {reason ? (
+            <div className="mt-ds-1 rounded-ds-sm bg-surface-card p-ds-3">
+              <span className="block text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">Reason</span>
+              <p className="m-0 mt-[2px] whitespace-pre-wrap break-words text-[14px] leading-5 text-ink">{reason}</p>
+            </div>
+          ) : (
+            <p className="m-0 text-[14px] leading-5 text-ink">The review team could not approve your application.</p>
+          )}
+          <p className="m-0 text-[14px] leading-5 text-ink">Fix what the reason says, or upload a clearer copy or a different credential.</p>
+          <div className="flex flex-wrap gap-ds-3 pt-ds-2">
+            <Button onClick={reapply}>Reapply</Button>
+            <Button variant="outline" onClick={back}>
+              Back
+            </Button>
+          </div>
+        </Card>
+        <p className="m-0 text-[14px] text-ink-muted">Separate from payouts. You get paid with or without the badge.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-ds-4">
-      <div className="flex flex-col gap-ds-1">
-        <span className="text-[12px] font-extrabold uppercase tracking-[1.2px] text-ink-muted">Verified badge</span>
-        <div className="flex flex-wrap items-center gap-ds-2">
-          <h1 className="ds-page-title m-0">iTutor Verified</h1>
-        </div>
-        <p className="m-0 text-[15px] text-ink-muted">
-          A badge families can trust. You can teach online and get paid without it; in-person classes need it.
-        </p>
-      </div>
-
-      {state === null ? (
-        <p className="m-0 rounded-ds-card bw-hair border-danger bg-danger-soft p-ds-4 text-[14px] font-bold text-ink">
-          We couldn&apos;t load your verification status. Try again in a moment.
-        </p>
-      ) : null}
+      {intro}
+      {loadError}
 
       <Card
         eyebrow="Status"
@@ -138,32 +204,18 @@ function VerificationBody({ onApply }: { onApply: () => void }) {
         body={
           step === 'Approved'
             ? 'Families see the Verified badge on your profile.'
-            : step === 'Changes requested'
-              ? reason ?? 'The review team could not approve your document. Upload a clearer copy or a different credential.'
-              : step === 'Under review' || step === 'Submitted'
-                ? `The review team is looking at ${pending > 1 ? `your ${pending} documents` : 'your document'}. This usually takes 1–2 business days.`
-                : 'Not applied. Only an approved review shows the badge.'
+            : `The review team is looking at ${pending > 1 ? `your ${pending} documents` : 'your application'}. This usually takes 1–2 business days.`
         }
       >
         <StepList current={step} />
       </Card>
 
-      <Card
-        eyebrow="What we ask for"
-        title="One teaching qualification"
-        body="A CSEC or CAPE certificate or results slip, or another teaching credential, as a PDF, JPG or PNG. Only the review team sees it. It never appears on your profile."
-      />
       <p className="m-0 text-[14px] text-ink-muted">Separate from payouts. You get paid with or without the badge.</p>
 
       <div className="flex flex-wrap gap-ds-3">
         <Button variant="outline" onClick={back}>
-          {canApply ? 'Not now' : 'Back'}
+          Back
         </Button>
-        {canApply ? (
-          <Button onClick={onApply}>
-            {step === 'Changes requested' ? 'Upload again' : 'Apply'}
-          </Button>
-        ) : null}
       </div>
     </div>
   );
@@ -171,7 +223,7 @@ function VerificationBody({ onApply }: { onApply: () => void }) {
 
 /** The five steps as a vertical list; the current one is marked. */
 export function StepList({ current, className }: { current: VerifyStep; className?: string }) {
-  // "Changes requested" is a branch off "Under review", not a step after it, so
+  // "Rejected" is a branch off "Under review", not a step after it, so
   // it only shows as reached when it is the current state.
   const order = VERIFY_STEPS.indexOf(current);
   return (
@@ -181,8 +233,8 @@ export function StepList({ current, className }: { current: VerifyStep; classNam
         const done =
           !isCurrent &&
           (current === 'Approved'
-            ? s !== 'Changes requested' && s !== 'Not applied'
-            : i < order && s !== 'Changes requested' && s !== 'Not applied');
+            ? s !== 'Rejected' && s !== 'Not applied'
+            : i < order && s !== 'Rejected' && s !== 'Not applied');
         return (
           <li key={s} className="flex items-center gap-ds-2 text-[14px]">
             <span

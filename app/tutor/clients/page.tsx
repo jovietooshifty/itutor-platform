@@ -96,7 +96,7 @@ export default function TutorClientsPage() {
   // useSearchParams needs a Suspense boundary above it.
   if (isNewUiEnabled()) {
     return (
-      <TutorV2Shell title="Clients">
+      <TutorV2Shell title="Feedback">
         <Suspense fallback={null}>
           <TutorClientsV2 />
         </Suspense>

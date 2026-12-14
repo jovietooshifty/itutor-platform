@@ -13,11 +13,13 @@
  * back to the colour block, as does an image that fails to load.
  *
  * The tutor's uploaded cover when there is one. Otherwise a panel in the
- * class's subject colour with its two-letter code: the same colour and code
- * as its SubjectTile everywhere else in the app. This replaced the
- * marketplace's subject gradients, where "math" matched Mathematics,
- * Spanish, History, Economics and Accounting alike and nearly every card was
- * the same coral-to-peach.
+ * class's subject colour (the same colour as its SubjectTile everywhere else
+ * in the app) with a faint dot pattern and a centred class glyph.
+ *
+ * NO LETTERS (owner, 13 Dec 2026). The placeholder used to print the subject's
+ * two-letter code twice, once as a huge watermark hanging off the right edge
+ * (the clipped "CC") and once as a chip. Both are gone; nothing is positioned
+ * past the box any more, so nothing can be clipped.
  *
  * PROVISIONAL VISUALS: no frame draws a cover-less class.
  */
@@ -26,7 +28,8 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { isDefaultThumbnail } from '@/lib/defaultThumbnails';
 import type { SubjectColor } from '@/components/ui';
-import { subjectCode, subjectColor } from './subjectTile';
+import { DsIcon } from '@/components/ui/icons';
+import { subjectColor } from './subjectTile';
 
 const FILL: Record<SubjectColor, string> = {
   green: 'bg-brand',
@@ -34,6 +37,14 @@ const FILL: Record<SubjectColor, string> = {
   orange: 'bg-accent-orange',
   sage: 'bg-on-ink-muted',
 };
+
+// Ink (#0d2318) dots at 9% on a 14px grid: texture without competing with the
+// card text. A literal rgba because the pattern is a background-image, where
+// the theme's alpha utilities do not reach.
+const DOTS = {
+  backgroundImage: 'radial-gradient(rgba(13, 35, 24, 0.09) 1.5px, transparent 1.6px)',
+  backgroundSize: '14px 14px',
+} as const;
 
 export interface ClassCoverProps {
   image?: string | null;
@@ -61,13 +72,11 @@ export function ClassCover({ image, subject, className }: ClassCoverProps) {
   return (
     <div
       aria-hidden
-      className={cn('relative flex w-full items-end overflow-hidden', FILL[color], className)}
+      className={cn('relative flex w-full items-center justify-center overflow-hidden text-ink', FILL[color], className)}
     >
-      <span className="pointer-events-none absolute -right-[4%] -top-[18%] select-none font-display text-[clamp(96px,14vw,180px)] font-extrabold leading-none text-ink/10">
-        {subjectCode(subject)}
-      </span>
-      <span className="relative m-ds-3 rounded-ds-xs bg-ink px-ds-2 py-[3px] font-display text-[12px] font-extrabold uppercase tracking-[0.06em] text-on-ink">
-        {subjectCode(subject)}
+      <span className="pointer-events-none absolute inset-0" style={DOTS} />
+      <span className="relative flex size-11 items-center justify-center rounded-ds-sm bg-surface-card opacity-80">
+        <DsIcon name="classes" size={24} weight="bold" />
       </span>
     </div>
   );

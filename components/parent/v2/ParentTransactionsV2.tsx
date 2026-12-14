@@ -16,10 +16,9 @@
 
 import { useMemo, useState } from 'react';
 import { useProfile } from '@/lib/hooks/useProfile';
-import { NavRow, SubjectTile, SummaryRow, Tag } from '@/components/ui';
+import { NavRow, SummaryRow, Tag } from '@/components/ui';
 import { DetailScreen, DetailSkeleton, EmptyCard } from './DetailScreen';
 import { Sheet } from './Sheet';
-import { subjectCode, subjectColor } from './subjectTile';
 import { useParentTransactions, type TxnRow } from './useParentTransactions';
 
 const TT = new Intl.NumberFormat('en-TT', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -91,7 +90,6 @@ export function PaymentHistory({ limit }: { limit?: number } = {}) {
                 <NavRow
                   key={t.id}
                   onClick={() => setOpen(t)}
-                  tile={<SubjectTile code={subjectCode(t.class_name)} color={subjectColor(t.class_name)} size={44} />}
                   title={
                     <span className="flex items-baseline justify-between gap-ds-2">
                       <span className="truncate">{t.class_name}</span>
@@ -114,8 +112,8 @@ export function PaymentHistory({ limit }: { limit?: number } = {}) {
       <Sheet open={!!open} onClose={() => setOpen(null)} title="Receipt">
         {open ? (
           <>
+            {/* No two-letter subject tile on billing screens (owner, 13 Dec). */}
             <div className="flex items-center gap-ds-3">
-              <SubjectTile code={subjectCode(open.class_name)} color={subjectColor(open.class_name)} size={44} />
               <div className="min-w-0">
                 <p className="truncate font-display text-[16px] font-extrabold text-ink">{open.class_name}</p>
                 <p className="font-body text-[13px] text-ink-muted">For {open.student_name}</p>

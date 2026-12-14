@@ -6,14 +6,15 @@
  *
  * Same data and rules as ParentRewardsV2 and the shared RewardsPage:
  * useCredits('full'); the invite card hides while referrals are off or the
- * account is suspended; "Got a code?" only when campaign codes are on;
+ * account is suspended; "Have a code?" only when campaign codes are on;
  * friends are first name and initial only.
  *
- * The frame draws the share buttons and the redeem box in the new system, so
- * they are drawn here rather than reusing ShareCard / RedeemCodeBox (which
- * keep the old styling for the old page). The behaviour is the same: copy,
- * WhatsApp link, the phone's share sheet for Instagram and "More", the
- * branded QR, and POST /api/credits/redeem on the button only.
+ * Sharing (owner, 13 Dec): the copy-link row and ONE Share button that opens
+ * the phone's share sheet (lib/ui/nativeShare), which already lists WhatsApp,
+ * Instagram and the rest. No row of app buttons, no QR, and no pre-written
+ * message the person has to edit: the link goes out on its own. Where there is
+ * no share sheet the link is copied and "Link copied" says so. The redeem box
+ * is POST /api/credits/redeem on the button only.
  *
  * Wide screens (no frame, PROVISIONAL): balance and invite on the left,
  * code, history and the rules on the right.
@@ -21,24 +22,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  ChatCircle,
-  Gift,
-  InstagramLogo,
-  Plus,
-  QrCode,
-  ShareNetwork,
-  UserPlus,
-} from '@phosphor-icons/react';
-import { Card, SummaryRow } from '@/components/ui';
+import { Gift, Plus, ShareNetwork, UserPlus } from '@phosphor-icons/react';
+import { Button, Card, SummaryRow } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { fmtCredits, invalidateCredits, useCredits } from '@/lib/credits/useCredits';
 import { formatTtd } from '@/components/credits/AnimatedNumber';
-import { downloadFile, renderBrandedQr } from '@/lib/qr/brandedQr';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
+import { shareLink } from '@/lib/ui/nativeShare';
 
-const MESSAGE = 'Join me on iTutor — great classes with real tutors. Sign up with my link:';
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -63,9 +55,6 @@ function Panel({ title, aside, children, className }: { title: string; aside?: R
   );
 }
 
-const outlineBtn =
-  'ds-press inline-flex h-12 items-center justify-center gap-ds-2 rounded-ds-sm bw-hair border-ink bg-surface-card px-ds-3 font-body text-[15px] font-extrabold text-ink no-underline cursor-pointer';
-
 /**
  * Ticks "Invite a friend" on Student Home. Fire and forget, once per page view.
  *
@@ -85,43 +74,49 @@ function recordShare() {
   });
 }
 
-/** Copy and native-share for the invite link; shared by the buttons and the friend tiles. */
+/** Copy and share for the invite link; shared by the Share button and the friend tiles. */
 function useShareLink(link: string) {
   const [copied, setCopied] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
-  const [canShare, setCanShare] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setCanShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
   }, []);
 
-  const copy = async (then?: string) => {
+  const flashCopied = (then: string | null) => {
+    setCopied(true);
+    setHint(then);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), 1800);
+  };
+
+  const copy = async () => {
     try {
       await navigator.clipboard.writeText(link);
-      setCopied(true);
-      setHint(then ?? null);
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCopied(false), 1800);
+      flashCopied(null);
     } catch {
       setHint('Copy the link above by hand.');
     }
   };
-  const nativeShare = async () => {
-    try {
-      await navigator.share({ title: 'iTutor', text: MESSAGE, url: link });
+
+  /** The phone's share sheet where there is one, otherwise copy ("Link copied"). */
+  const share = async () => {
+    const outcome = await shareLink({ url: link, title: 'iTutor' });
+    if (outcome === 'shared') {
       // Resolves only once an app was picked and the share went through.
       recordShare();
-    } catch {
-      /* dismissed: nothing was sent, so the quest stays open */
+      setHint(null);
+    } else if (outcome === 'copied') {
+      flashCopied('Link copied. Send it to a friend.');
+    } else if (outcome === 'failed') {
+      setHint('Copy the link above by hand.');
     }
+    // 'dismissed': the sheet was closed, nothing was sent, nothing to say.
   };
-  /** The phone's share sheet where there is one, otherwise copy. */
-  const shareOrCopy = (then: string) => (canShare ? void nativeShare() : void copy(then));
-  return { copied, hint, canShare, copy, nativeShare, shareOrCopy };
+  return { copied, hint, copy, share };
 }
 
 /**
@@ -129,7 +124,7 @@ function useShareLink(link: string) {
  * link (owner, 14 Nov); joined friends and the reward tile stay as they were.
  */
 function FriendTiles({ link, required, done, reward }: { link: string; required: number; done: number; reward: string }) {
-  const { hint, shareOrCopy } = useShareLink(link);
+  const { hint, share } = useShareLink(link);
   return (
     <div className="flex flex-col gap-ds-2">
       <div className="flex gap-ds-2" role="group" aria-label={`${done} of ${required} friends joined`}>
@@ -159,7 +154,7 @@ function FriendTiles({ link, required, done, reward }: { link: string; required:
             <button
               key={i}
               type="button"
-              onClick={() => shareOrCopy('Link copied. Send it to a friend.')}
+              onClick={() => void share()}
               aria-label={`Friend ${i + 1}: share your link`}
               className={cn(tileCls, 'ds-press bg-transparent font-body cursor-pointer')}
             >
@@ -174,15 +169,7 @@ function FriendTiles({ link, required, done, reward }: { link: string; required:
 }
 
 function Share({ link }: { link: string }) {
-  const { copied, hint, canShare, copy, nativeShare } = useShareLink(link);
-  const [showQr, setShowQr] = useState(false);
-  const [qr, setQr] = useState<string | null>(null);
-  useEffect(() => {
-    if (!showQr || qr) return;
-    void renderBrandedQr(link).then(setQr);
-  }, [showQr, qr, link]);
-
-  const whatsapp = `https://wa.me/?text=${encodeURIComponent(`${MESSAGE} ${link}`)}`;
+  const { copied, hint, copy, share } = useShareLink(link);
 
   return (
     <div className="flex flex-col gap-ds-2">
@@ -194,54 +181,19 @@ function Share({ link }: { link: string }) {
           type="button"
           onClick={() => void copy()}
           aria-label={copied ? 'Link copied' : 'Copy link'}
-          className="ds-press h-[42px] shrink-0 rounded-[6px] border-0 bg-ink px-ds-4 font-body text-[15px] font-extrabold text-white cursor-pointer"
+          className="ds-press h-[44px] shrink-0 rounded-[6px] border-0 bg-ink px-ds-4 font-body text-[15px] font-extrabold text-white cursor-pointer"
         >
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
       <span className="sr-only" aria-live="polite">{copied ? 'Link copied' : ''}</span>
-      <div className="grid grid-cols-2 gap-ds-2">
-        <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={outlineBtn}>
-          <ChatCircle size={18} weight="bold" aria-hidden /> WhatsApp
-        </a>
-        <button
-          type="button"
-          onClick={() => (canShare ? void nativeShare() : void copy('Link copied. Paste it into your Instagram story, bio or a DM.'))}
-          className={outlineBtn}
-        >
-          <InstagramLogo size={18} weight="bold" aria-hidden /> Instagram
-        </button>
-        <button type="button" onClick={() => setShowQr((v) => !v)} aria-expanded={showQr} className={outlineBtn}>
-          <QrCode size={18} weight="bold" aria-hidden /> {showQr ? 'Hide QR' : 'QR code'}
-        </button>
-        <button
-          type="button"
-          onClick={() => (canShare ? void nativeShare() : void copy('Link copied. Paste it anywhere you like.'))}
-          className={outlineBtn}
-        >
-          <ShareNetwork size={18} weight="bold" aria-hidden /> More
-        </button>
-      </div>
-      {hint ? <p className="m-0 font-body text-[13px] text-ink-muted">{hint}</p> : null}
-      {showQr ? (
-        <div className="flex flex-col items-center gap-ds-2 rounded-ds-card bw-hair border-border bg-surface-card p-ds-4">
-          {qr ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={qr} alt="QR code for your invite link" className="size-52 rounded-ds-card bw-bold border-ink" />
-          ) : (
-            <div className="grid size-52 place-items-center rounded-ds-card bg-surface-sunken font-body text-[14px] text-ink-muted">Drawing…</div>
-          )}
-          <p className="m-0 font-body text-[13px] text-ink-muted">Let a friend scan this to open your link.</p>
-          {qr ? (
-            <button
-              type="button"
-              onClick={() => downloadFile('itutor-referral-qr.png', qr)}
-              className="ds-link min-h-[44px] border-0 bg-transparent p-0 font-body text-[14px] font-extrabold text-brand-edge cursor-pointer"
-            >
-              Download
-            </button>
-          ) : null}
-        </div>
+      <Button variant="outline" size="lg" block="always" onClick={() => void share()}>
+        <ShareNetwork size={18} weight="bold" aria-hidden /> Share
+      </Button>
+      {hint ? (
+        <p className="m-0 font-body text-[13px] text-ink-muted" role="status">
+          {hint}
+        </p>
       ) : null}
     </div>
   );
@@ -297,14 +249,12 @@ function Redeem() {
           maxLength={32}
           className="h-[50px] min-w-0 flex-1 rounded-ds-sm bw-hair border-border-strong bg-surface-card px-[15px] font-display text-[15px] font-bold uppercase tracking-[1.2px] text-ink placeholder:text-[#757575]"
         />
-        <button
-          type="button"
-          onClick={() => void redeem()}
-          disabled={busy || !code.trim()}
-          className="h-12 shrink-0 rounded-ds-sm border-0 bg-[#13804a] transition-[background-color,transform,box-shadow] duration-150 [-webkit-tap-highlight-color:transparent] enabled:hover:bg-[#0f6e3f] enabled:active:translate-y-[2px] enabled:active:shadow-[0_2px_0_#0d4f2d] px-[18px] font-body text-[15px] font-extrabold text-white shadow-[0_4px_0_#0d4f2d] cursor-pointer disabled:opacity-60"
-        >
+        {/* Disabled only while the field is empty (owner, 13 Dec: it read as
+            greyed out). A second press while one is in flight is ignored by
+            redeem() itself, so the button keeps its normal look meanwhile. */}
+        <Button size="lg" className="shrink-0" disabled={!code.trim()} onClick={() => void redeem()}>
           {busy ? 'Redeeming…' : 'Redeem'}
-        </button>
+        </Button>
       </div>
       {message ? (
         <p role={message.ok ? 'status' : 'alert'} className={cn('m-0 font-body text-[14px] font-bold', message.ok ? 'text-brand-edge' : 'text-danger')}>
@@ -433,11 +383,11 @@ export default function StudentRewardsV2() {
 
               <ol className="m-0 flex list-none flex-col p-0">
                 {[
-                  { n: 1, title: 'Share your link', detail: 'WhatsApp, Instagram or QR code' },
+                  { n: 1, title: 'Share your link', detail: 'Tap Share, or copy the link' },
                   {
                     n: 2,
                     title: 'A friend joins a class',
-                    detail: `Pays ${formatTtd(programme.min_qualifying_cash_ttd, { compact: true })} or more by card`,
+                    detail: `They pay at least ${formatTtd(programme.min_qualifying_cash_ttd, { compact: true })} by card`,
                   },
                   {
                     n: 3,
@@ -469,7 +419,7 @@ export default function StudentRewardsV2() {
 
         <div className="flex flex-col gap-ds-4">
           {programme.campaign_codes_enabled && !data.suspended ? (
-            <Panel title="Got a code?">
+            <Panel title="Have a code?">
               <Redeem />
             </Panel>
           ) : null}

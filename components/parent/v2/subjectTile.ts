@@ -8,6 +8,11 @@
  * "colour by position in the list", because the same class would change colour
  * as the list reordered. Both the code and the colour are therefore a pure
  * function of the subject text.
+ *
+ * 13 Dec 2026: the letters are no longer SHOWN anywhere (owner: "remove the
+ * two letter icons"). SubjectTile and ClassCover draw a class glyph on the
+ * subject colour instead. subjectCode stays exported so existing callers keep
+ * compiling; do not render its result in new UI.
  */
 
 import type { SubjectColor } from '@/components/ui';
@@ -44,6 +49,7 @@ function codeWords(raw: string, stripNoise: boolean): string[] {
 }
 
 /**
+ * @deprecated Not shown in the UI since 13 Dec 2026; see the note at the top.
  * Two uppercase letters for the tile. "CSEC Mathematics FORM 5" -> "MA",
  * "Principles of Business" -> "PB" (two words give one letter each).
  * When the noise words are ALL there is ("SEA", the Secondary Entrance

@@ -46,20 +46,25 @@ import { uploadMessageAttachment } from '@/lib/utils/messageAttachments';
 import MessageThread from '@/components/messaging/MessageThread';
 import { useChatSafety } from '@/components/messaging/Safety';
 import {
+  ColourKey,
   Composer,
   FilterChips,
   InboxList,
   InboxRow,
   InboxSearch,
+  LoadMoreRows,
+  PinnedThreadBar,
   PrivacyNote,
   StateNote,
   ThreadTop,
   inboxTime,
   roleKey,
+  useInboxPaging,
   type Outgoing,
 } from '@/components/messaging/kit';
 import { offerPreview } from '@/lib/messaging/offerLink';
-import { compressImage } from '@/lib/messaging/media';
+import { compressPhotoSafely } from '@/components/messaging/safePhoto';
+import { scrollWindowInstant, useStickToBottom } from '@/components/messaging/useStickToBottom';
 import { useWide } from '@/components/parent/v2/useWide';
 import StudentV2Shell from './StudentV2Shell';
 
@@ -83,7 +88,18 @@ function setAddress(path: string) {
 }
 
 function previewOf(c: Conv): string {
-  return offerPreview(c.last_message_preview) ?? (c.last_message_preview || (c.unread_count > 0 ? 'New message' : 'No messages yet'));
+  return offerPreview(c.last_message_preview) ?? (c.last_message_preview || 'New message');
+}
+
+/**
+ * Inbox rows are conversations with at least one message (X12, 13 Dec 2026).
+ * Empty ones (a parent link creates one, so does a Message button) still open
+ * from where they were started. last_message_at stays null until the first
+ * message. A row whose other side is you is never shown.
+ */
+function listable(c: Conv, me: string | null): boolean {
+  if (me && c.other_participant?.id === me) return false;
+  return Boolean(c.last_message_at || c.last_message_preview || c.unread_count > 0);
 }
 
 /** §9.4 — persistent, no close button, states the date the access starts. */
@@ -122,7 +138,6 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
   const [sending, setSending] = useState(false);
   const [requestBusy, setRequestBusy] = useState(false);
 
-  const bottomRef = useRef<HTMLDivElement | null>(null);
   const paneRef = useRef<HTMLDivElement | null>(null);
   const threadReq = useRef(0);
 
@@ -207,11 +222,13 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     void openThread(initialConversationId);
   }, [initialConversationId, loading, me, openThread]);
 
+  const inboxConvs = useMemo(() => conversations.filter((c) => listable(c, me)), [conversations, me]);
+
   useEffect(() => {
-    if (wide && !openId && !initialConversationId && !loading && conversations.length > 0) {
-      void openThread(conversations[0].id);
+    if (wide && !openId && !initialConversationId && !loading && inboxConvs.length > 0) {
+      void openThread(inboxConvs[0].id);
     }
-  }, [wide, openId, initialConversationId, loading, conversations, openThread]);
+  }, [wide, openId, initialConversationId, loading, inboxConvs, openThread]);
 
   const openIdRef = useRef<string | null>(null);
   openIdRef.current = openId;
@@ -262,17 +279,22 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     };
   }, [openId, me]);
 
+  // T19: open at the newest message with no animated scroll; stay pinned to
+  // the bottom for new messages only if already there (useStickToBottom).
   const lastMessageId = messages[messages.length - 1]?.id ?? null;
-  useEffect(() => {
-    const pane = paneRef.current;
-    if (pane) pane.scrollTop = pane.scrollHeight;
-    else bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [lastMessageId, openId, threadLoading]);
+  const stick = useStickToBottom({
+    paneRef,
+    threadKey: openId,
+    ready: !threadLoading,
+    lastId: lastMessageId,
+    layoutKey: wide,
+  });
 
   const loadOlder = async () => {
     const id = openId;
     const oldest = messages[0];
     if (!id || !me || !oldest || loadingOlder) return;
+    stick.unpin();
     setLoadingOlder(true);
     const pane = paneRef.current;
     const fromBottom = pane ? pane.scrollHeight - pane.scrollTop : document.documentElement.scrollHeight - window.scrollY;
@@ -283,7 +305,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
       setHasMore(page.hasMore);
       requestAnimationFrame(() => {
         if (pane) pane.scrollTop = pane.scrollHeight - fromBottom;
-        else window.scrollTo(0, document.documentElement.scrollHeight - fromBottom);
+        else scrollWindowInstant(document.documentElement.scrollHeight - fromBottom);
       });
     } catch {
       setThreadError('Older messages did not load. Try again.');
@@ -302,11 +324,12 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     const id = openId;
     setSending(true);
     setSendError(null);
+    stick.pin();
     try {
       let opts: Parameters<typeof sendMessage>[3];
       if (attachment) {
         const blob =
-          attachment.kind === 'image' && attachment.blob instanceof File ? await compressImage(attachment.blob) : attachment.blob;
+          attachment.kind === 'image' && attachment.blob instanceof File ? await compressPhotoSafely(attachment.blob) : attachment.blob;
         const up = await uploadMessageAttachment(me, blob, attachment.kind, blob instanceof File ? blob.name : undefined);
         opts = {
           attachmentPath: up.path,
@@ -359,22 +382,24 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
 
   const counts = useMemo(
     () => ({
-      all: conversations.length,
-      teachers: conversations.filter((c) => roleKey(c.other_participant?.role) === 'tutor').length,
-      unread: conversations.filter((c) => c.unread_count > 0).length,
+      all: inboxConvs.length,
+      teachers: inboxConvs.filter((c) => roleKey(c.other_participant?.role) === 'tutor').length,
+      unread: inboxConvs.filter((c) => c.unread_count > 0).length,
     }),
-    [conversations]
+    [inboxConvs]
   );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return conversations.filter((c) => {
+    return inboxConvs.filter((c) => {
       if (filter === 'teachers' && roleKey(c.other_participant?.role) !== 'tutor') return false;
       if (filter === 'unread' && !(c.unread_count > 0)) return false;
       if (!q) return true;
       return nameOf(c).toLowerCase().includes(q) || (c.last_message_preview || '').toLowerCase().includes(q);
     });
-  }, [conversations, query, filter]);
+  }, [inboxConvs, query, filter]);
+  // X8: a long inbox renders 30 rows at a time.
+  const paging = useInboxPaging(filtered, `${filter}|${query.trim()}`);
 
   const openConv = conversations.find((c) => c.id === openId);
   const otherName = nameOf(openConv) || 'them';
@@ -464,21 +489,24 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
             : 'No conversations here yet.'}
       </p>
     ) : (
-      <InboxList>
-        {filtered.map((c) => (
-          <InboxRow
-            key={c.id}
-            name={nameOf(c)}
-            role={c.other_participant?.role}
-            avatar={c.other_participant?.avatar_url}
-            preview={previewOf(c)}
-            time={inboxTime(c.last_message_at)}
-            unread={c.unread_count}
-            active={wide && c.id === openId}
-            onClick={() => void openThread(c.id)}
-          />
-        ))}
-      </InboxList>
+      <>
+        <InboxList>
+          {paging.visible.map((c) => (
+            <InboxRow
+              key={c.id}
+              name={nameOf(c)}
+              role={c.other_participant?.role}
+              avatar={c.other_participant?.avatar_url}
+              preview={previewOf(c)}
+              time={inboxTime(c.last_message_at)}
+              unread={c.unread_count}
+              active={wide && c.id === openId}
+              onClick={() => void openThread(c.id)}
+            />
+          ))}
+        </InboxList>
+        <LoadMoreRows remaining={paging.remaining} onMore={paging.more} />
+      </>
     );
 
   const noConversations = (
@@ -523,18 +551,19 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
                   </Button>
                 </div>
               ) : null}
-              <MessageThread
-                messages={messages}
-                isMine={(m) => m.sender_id === me}
-                viewerRole="student"
-                personOf={() => ({ name: otherName, role: otherRole, avatar: openConv?.other_participant?.avatar_url })}
-                onReport={safety.reportMessage}
-              />
+              <div ref={stick.contentRef}>
+                <MessageThread
+                  messages={messages}
+                  isMine={(m) => m.sender_id === me}
+                  viewerRole="student"
+                  personOf={() => ({ name: otherName, role: otherRole, avatar: openConv?.other_participant?.avatar_url })}
+                  onReport={safety.reportMessage}
+                />
+              </div>
             </>
           )}
         </div>
       )}
-      <div ref={bottomRef} className="scroll-mb-[96px]" />
     </>
   );
 
@@ -585,6 +614,8 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
       avatar={openConv.other_participant?.avatar_url}
       role={otherRole}
       onBack={threadOnly ? backToList : undefined}
+      // A teacher's name and photo open their profile.
+      profileHref={otherId && roleKey(otherRole) === 'tutor' ? `/tutors/${otherId}` : null}
       right={safety.infoButton}
     />
   ) : null;
@@ -602,6 +633,8 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
   const inbox = (
     <div className="flex min-h-0 min-w-0 flex-col gap-ds-3">
       {searching ? <InboxSearch value={query} onChange={setQuery} /> : chips}
+      {/* X7: the colour key for the roles in this view. */}
+      <ColourKey roles={filtered.map((c) => c.other_participant?.role)} />
       <div className={wide ? 'min-h-0 flex-1 overflow-y-auto pr-[2px]' : ''}>{rows}</div>
     </div>
   );
@@ -612,13 +645,14 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
   } else if (listError) {
     body = <StateNote icon={<ChatCircle size={30} weight="bold" aria-hidden />} title="Messages didn’t load" body="Check your connection and refresh the page." />;
   } else if (threadOnly) {
+    // T20: the header is pinned to the top; the shell's top bar is off here.
     body = (
       <div className="flex min-w-0 flex-col gap-ds-4">
-        {threadHeader}
+        {threadHeader ? <PinnedThreadBar>{threadHeader}</PinnedThreadBar> : null}
         <div className="min-w-0">{bubbles}</div>
       </div>
     );
-  } else if (conversations.length === 0) {
+  } else if (inboxConvs.length === 0 && !openId) {
     body = (
       <div className="flex flex-col gap-ds-4">
         <h1 className="ds-page-title m-0">Messages</h1>
@@ -671,7 +705,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
     ) : undefined;
 
   return (
-    <StudentV2Shell width="wide" title="Messages" nav={!threadOnly} bottomBar={bottomBar}>
+    <StudentV2Shell width="wide" title="Messages" nav={!threadOnly} header={!threadOnly} bottomBar={bottomBar}>
       {body}
       {safety.sheets}
     </StudentV2Shell>

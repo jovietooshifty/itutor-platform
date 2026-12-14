@@ -22,6 +22,7 @@ import ParentV2Shell from '@/components/parent/v2/ParentV2Shell';
 import ParentClassesV2 from '@/components/parent/v2/ParentClassesV2';
 import { parentInitials } from '@/components/parent/v2/initials';
 import { useProfile } from '@/lib/hooks/useProfile';
+import { ClassesBillingSwitch } from '@/components/parent/v2/ClassesBillingSwitch';
 
 export default function ParentMyClassesPage() {
   const router = useRouter();
@@ -36,6 +37,7 @@ export default function ParentMyClassesPage() {
 
   return (
     <ParentV2Shell initials={parentInitials(profile)} width="wide">
+      <ClassesBillingSwitch value="classes" />
       {/* useSearchParams (?request=, ?booking=) needs a Suspense boundary. */}
       <Suspense fallback={null}>
         <ParentClassesV2 />

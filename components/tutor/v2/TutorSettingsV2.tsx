@@ -26,7 +26,7 @@
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Bank, CaretRight, IdentificationCard, LockKey, SignOut, VideoCamera } from '@phosphor-icons/react';
+import { Bank, CaretRight, IdentificationCard, LockKey, SignOut, Trash, VideoCamera } from '@phosphor-icons/react';
 import { Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
@@ -40,7 +40,7 @@ import {
   unsubscribeFromPushNotifications,
 } from '@/lib/services/browserPushService';
 import TutorV2Shell from './TutorV2Shell';
-import { TutorAccountDetailsV2, TutorSecurityV2 } from './TutorAccountV2';
+import { TutorAccountDetailsV2, TutorDeleteAccountV2, TutorSecurityV2 } from './TutorAccountV2';
 import { TutorShellEmbedded } from '@/components/tutor/TutorShell';
 
 export default function TutorSettingsV2({ legacy }: { legacy: ReactNode }) {
@@ -56,6 +56,7 @@ function SettingsSwitch({ legacy }: { legacy: ReactNode }) {
   // Redrawn in the new UI (2026-11-16). Other sections keep the old look.
   if (section === 'profile') return <TutorAccountDetailsV2 />;
   if (section === 'security') return <TutorSecurityV2 />;
+  if (section === 'delete') return <TutorDeleteAccountV2 />;
   if (section) {
     return (
       <TutorV2Shell title="Settings" width="wide">
@@ -263,7 +264,7 @@ function SettingsBody() {
       <Section title="Account">
         <LinkRow first href="/tutor/wallet?payout=1" icon={<Bank size={20} weight="bold" />} title="Payout account" detail="Where your earnings are sent" />
         <LinkRow href="/tutor/settings?section=profile" icon={<IdentificationCard size={20} weight="bold" />} title="Account details" detail="Username, email, school and country" />
-        <LinkRow href="/tutor/settings?section=security" icon={<LockKey size={20} weight="bold" />} title="Password and security" detail="Change your password or delete your account" />
+        <LinkRow href="/tutor/settings?section=security" icon={<LockKey size={20} weight="bold" />} title="Password and security" detail="Change your password" />
         <LinkRow href="/tutor/video-setup" icon={<VideoCamera size={20} weight="bold" />} title="Video setup" detail="Google Meet for your lessons" />
         <button
           type="button"
@@ -275,6 +276,7 @@ function SettingsBody() {
           </span>
           <span className="flex-1 text-[15px] font-extrabold text-danger">Log out</span>
         </button>
+        <LinkRow href="/tutor/settings?section=delete" icon={<Trash size={20} weight="bold" />} title="Delete account" detail="Close your iTutor account for good" />
       </Section>
     </div>
   );

@@ -17,7 +17,10 @@
 // full price.
 //
 // Renders nothing for someone with no spendable credits, and the figures
-// shown are exact.
+// shown are exact. The month is priced like checkout prices it (13 Dec): the
+// class's promotion, the student's scholarship and the link's coupon all
+// apply, so a TT$120 class with a 33% coupon uses TT$80 of credits, not 120.
+// Pass the same couponCode the join sends, and childId when a parent buys.
 
 import { useEffect, useState } from 'react';
 import { Gift } from 'lucide-react';
@@ -32,8 +35,14 @@ export default function CheckoutCreditsChoice({
   value,
   onChange,
   variant = 'legacy',
+  couponCode,
+  childId,
 }: {
   groupId: string;
+  /** The class coupon from the share link, as the join sends it. */
+  couponCode?: string | null;
+  /** A parent buying for a child: the child's scholarship applies. */
+  childId?: string | null;
   value: CreditChoice;
   onChange: (choice: CreditChoice) => void;
   /** 'ds' draws it in the new design system (new-UI join sheets). Same rules. */
@@ -49,10 +58,10 @@ export default function CheckoutCreditsChoice({
     (async () => {
       // Scenario B only. C was asked for here too, purely to label an option
       // that did nothing — a wasted round trip on every class page.
-      const b = await fetch(
-        `/api/credits/quote?groupId=${encodeURIComponent(groupId)}&scenario=B`,
-        { cache: 'no-store' }
-      )
+      const q = new URLSearchParams({ groupId, scenario: 'B' });
+      if (couponCode) q.set('coupon', couponCode);
+      if (childId) q.set('childId', childId);
+      const b = await fetch(`/api/credits/quote?${q}`, { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
       if (cancelled) return;
@@ -61,7 +70,7 @@ export default function CheckoutCreditsChoice({
     return () => {
       cancelled = true;
     };
-  }, [groupId, balance]);
+  }, [groupId, balance, couponCode, childId]);
 
   if (balance <= 0) return null;
 

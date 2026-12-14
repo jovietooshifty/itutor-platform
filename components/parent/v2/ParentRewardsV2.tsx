@@ -14,12 +14,22 @@
  * campaign codes are on; friends are first name and initial only.
  *
  * The invite link and the code box are the student app's new-system pieces
- * (CreditsShareV2 / CreditsRedeemV2), so both apps draw them alike.
+ * (CreditsShareV2 / CreditsRedeemV2), so both apps draw them alike: ONE Share
+ * button (the phone's share sheet, lib/ui/nativeShare) plus Copy — the four
+ * app buttons are gone (13 Dec 2026, X2).
+ *
+ * 13 Dec 2026 also: the progress is the student's labelled tiles (Friend 1,
+ * Friend 2, the reward) instead of plain segments; the step copy is the
+ * student page's; the back link says "Account" (the tab it belongs to); and the
+ * bottom of the page clears the phone's browser bar.
  */
 
 import { useState } from 'react';
+import { Gift, UserPlus } from '@phosphor-icons/react';
+import { cn } from '@/lib/utils';
+import { shareLink } from '@/lib/ui/nativeShare';
 import { useRouter } from 'next/navigation';
-import { Button, Card, QuestProgress, StepList, SummaryRow, Tag } from '@/components/ui';
+import { Button, Card, StepList, SummaryRow, Tag } from '@/components/ui';
 import { fmtCredits, useCredits } from '@/lib/credits/useCredits';
 import { formatTtd } from '@/components/credits/AnimatedNumber';
 import { CreditsRedeemV2, CreditsShareV2 } from '@/components/student/v2/StudentRewardsV2';
@@ -47,6 +57,60 @@ function Section({ title, aside, children }: { title: string; aside?: React.Reac
   );
 }
 
+/**
+ * The student page's friend tiles (frame 2:2049): one tile per friend needed,
+ * the last one the reward. An empty friend tile shares the link. Drawn here
+ * because the student file does not export its own; same look, same labels.
+ */
+function FriendTiles({ link, required, done, reward }: { link: string; required: number; done: number; reward: string }) {
+  const [hint, setHint] = useState<string | null>(null);
+  const share = async () => {
+    const outcome = await shareLink({ url: link, title: 'iTutor' });
+    setHint(outcome === 'copied' ? 'Link copied. Send it to a friend.' : outcome === 'failed' ? 'Copy the link below by hand.' : null);
+  };
+  return (
+    <div className="flex flex-col gap-ds-2">
+      <div className="flex gap-ds-2" role="group" aria-label={`${done} of ${required} friends joined`}>
+        {Array.from({ length: required }, (_, i) => {
+          const last = i === required - 1;
+          const filled = i < done;
+          const tileCls = cn(
+            'flex h-[68px] min-w-0 flex-1 flex-col items-center justify-center gap-ds-1 rounded-ds-sm p-[2px]',
+            filled ? 'bw-bold border-ink bg-brand text-ink' : 'bw-bold bw-dashed border-border-strong text-ink-faint'
+          );
+          const inner = (
+            <>
+              {last ? <Gift size={22} weight="bold" aria-hidden /> : <UserPlus size={22} weight="bold" aria-hidden />}
+              <span className={cn('font-body text-[12px] font-extrabold', filled ? 'text-ink' : 'text-[#879489]')}>
+                {last ? reward : `Friend ${i + 1}`}
+              </span>
+            </>
+          );
+          if (filled || last) {
+            return (
+              <div key={i} className={tileCls} aria-label={last ? `Reward: ${reward}` : `Friend ${i + 1} joined`}>
+                {inner}
+              </div>
+            );
+          }
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => void share()}
+              aria-label={`Friend ${i + 1}: share your link`}
+              className={cn(tileCls, 'ds-press bg-transparent font-body cursor-pointer')}
+            >
+              {inner}
+            </button>
+          );
+        })}
+      </div>
+      {hint ? <p className="m-0 font-body text-[13px] text-ink-muted" role="status">{hint}</p> : null}
+    </div>
+  );
+}
+
 export default function ParentRewardsV2() {
   const router = useRouter();
   const { data, loading } = useCredits('full');
@@ -54,7 +118,7 @@ export default function ParentRewardsV2() {
 
   if (loading && !data) {
     return (
-      <DetailScreen backLabel="Settings" fallbackHref="/parent/settings" title="Rewards">
+      <DetailScreen backLabel="Account" fallbackHref="/parent/settings" title="Rewards">
         <DetailSkeleton rows={3} />
       </DetailScreen>
     );
@@ -62,7 +126,7 @@ export default function ParentRewardsV2() {
 
   if (!data?.available) {
     return (
-      <DetailScreen backLabel="Settings" fallbackHref="/parent/settings" title="Rewards">
+      <DetailScreen backLabel="Account" fallbackHref="/parent/settings" title="Rewards">
         <EmptyCard title="Rewards are not available yet" body="Check back soon." />
       </DetailScreen>
     );
@@ -80,7 +144,7 @@ export default function ParentRewardsV2() {
   const shownHistory = allHistory ? history : history.slice(0, 6);
 
   return (
-    <DetailScreen backLabel="Settings" fallbackHref="/parent/settings" title="Rewards">
+    <DetailScreen backLabel="Account" fallbackHref="/parent/settings" title="Rewards">
       {data.suspended ? (
         <Card tone="alert" title="Credits are paused" body="This account is suspended, so credits cannot be earned or spent right now." />
       ) : null}
@@ -113,14 +177,15 @@ export default function ParentRewardsV2() {
         <Section title={`Invite friends, earn ${reward}`}>
           <StepList
             steps={[
-              { title: 'Share your link', detail: 'On WhatsApp, Instagram, or show your QR code.' },
+              // The student page's wording, word for word.
+              { title: 'Share your link', detail: 'Tap Share, or copy the link' },
               {
                 title: 'A friend joins a class',
-                detail: `They sign up with your link and pay at least ${formatTtd(programme.min_qualifying_cash_ttd, { compact: true })} by card.`,
+                detail: `They pay at least ${formatTtd(programme.min_qualifying_cash_ttd, { compact: true })} by card`,
               },
               {
                 title: `You get ${reward}`,
-                detail: required === 1 ? 'For every friend who joins.' : `For every ${required} friends who join.`,
+                detail: required === 1 ? 'For every friend who joins' : `For every ${required} friends who join`,
               },
             ]}
           />
@@ -136,8 +201,8 @@ export default function ParentRewardsV2() {
                 </span>
                 {required > 1 ? <span className="font-body text-[13px] text-ink-muted">{done} of {required}</span> : null}
               </div>
-              {required > 1 ? (
-                <QuestProgress total={required} done={done} label={`${done} of ${required} friends toward your next reward`} />
+              {required > 1 && required <= 6 ? (
+                <FriendTiles link={data.referral!.link} required={required} done={done} reward={reward} />
               ) : null}
             </div>
           ) : null}
@@ -220,6 +285,9 @@ export default function ParentRewardsV2() {
           </li>
         </ul>
       </Section>
+      {/* Clears the phone's browser bar and home indicator, which hid the
+          share buttons and the History card's last rows. */}
+      <div aria-hidden className="h-[calc(env(safe-area-inset-bottom,0px)+72px)] shrink-0" />
     </DetailScreen>
   );
 }

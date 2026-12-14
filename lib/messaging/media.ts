@@ -65,15 +65,19 @@ export async function compressImage(file: File): Promise<File> {
 
   const img = await decode(file);
   if (!img || !img.width || !img.height) return file;
+  let canvas: HTMLCanvasElement | null = null;
   try {
     const scale = Math.min(1, IMAGE_MAX_WIDTH / img.width);
     const w = Math.max(1, Math.round(img.width * scale));
     const h = Math.max(1, Math.round(img.height * scale));
-    const canvas = document.createElement('canvas');
+    canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
     if (!ctx) return file;
+    // JPEG has no alpha: without a white ground, transparent pixels encode as black.
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
     img.draw(ctx, w, h);
 
     let blob = await canvasToBlob(canvas, 'image/webp', IMAGE_QUALITY);
@@ -88,6 +92,8 @@ export async function compressImage(file: File): Promise<File> {
     return file;
   } finally {
     img.close();
+    // iOS Safari never reclaims canvas memory on its own; once it runs out, canvases draw nothing (a black upload).
+    if (canvas) canvas.width = canvas.height = 0;
   }
 }
 

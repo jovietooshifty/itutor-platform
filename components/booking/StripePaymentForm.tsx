@@ -258,7 +258,7 @@ function InnerForm({
   if (ds) {
     return (
       <form onSubmit={handleSubmit} className="flex flex-col gap-ds-3">
-        <PaymentElement options={{ layout: 'tabs' }} />
+        <PaymentElement options={{ layout: 'tabs', wallets: { link: 'never' } }} />
         {error && (
           <p role="alert" className="flex items-start gap-ds-2 text-[13px] leading-[18px] text-ink">
             <WarningCircle size={18} weight="fill" className="mt-[1px] flex-none text-danger" />
@@ -296,7 +296,7 @@ function InnerForm({
 
   return (
     <form onSubmit={handleSubmit}>
-      <PaymentElement options={{ layout: 'tabs' }} />
+      <PaymentElement options={{ layout: 'tabs', wallets: { link: 'never' } }} />
 
       {/* Authoritative totals — computed server-side, never client-supplied. */}
       {!hideBreakdown && (

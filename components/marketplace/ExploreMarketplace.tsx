@@ -48,7 +48,7 @@ import {
   type ScheduleEntry,
   type TimeBand,
 } from '@/lib/utils/scheduleFormat';
-import { formatLevel } from '@/lib/utils/formatLevel';
+import { classLevelShort } from '@/lib/classes/classTypeLine';
 import { classBreakState } from '@/lib/classes/classBreak';
 import { classCapacityDisplay, capacityLabel } from '@/lib/utils/classCapacity';
 import {
@@ -177,6 +177,22 @@ function formatHHMM(t: string) {
 }
 
 const SUBJECT_CHIPS = ['All', 'Maths', 'English', 'Physics', 'Chemistry', 'Biology', 'SEA'];
+
+/**
+ * The weekly pattern as the Explore card should read it (owner, 13 Dec 2026:
+ * one rule, a real "Sun • Wed • 4:00 PM" whenever sessions exist). A class
+ * whose days all start at the same time but run different lengths (Sun & Fri
+ * 90 min, Thu 60 min) is one start time, not "Times vary": the durations are
+ * dropped so the card shows the start time alone. Only the card and the
+ * compact line read durations; the day/time filters use day and start.
+ */
+function cardEntries(entries: ScheduleEntry[]): ScheduleEntry[] {
+  if (entries.length < 2) return entries;
+  const starts = new Set(entries.map((e) => e.time));
+  const lengths = new Set(entries.map((e) => Number(e.durationMin) || 0));
+  if (starts.size === 1 && lengths.size > 1) return entries.map((e) => ({ ...e, durationMin: 0 }));
+  return entries;
+}
 
 // Square frame, matching the card's rounded-rect language. Shows the tutor's
 // picture when they have one and falls back to initials when they don't.
@@ -808,7 +824,9 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           tutorAvatar: tutor?.avatar_url ?? null,
           tutorHue: 145,
           subject: g.subject || 'General',
-          level: formatLevel(g.form_level || g.difficulty || ''),
+          // The level without its age range: "Form 4", never "Form 4 (14–15)"
+          // (owner, 13 Dec 2026).
+          level: classLevelShort(g.form_level || g.difficulty || '') ?? '',
           ...(() => {
             const entries = parseScheduleData(g.schedule_data);
             const compact = scheduleToCompact(entries);
@@ -913,15 +931,24 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
         const groupIds = mapped.map((l) => l.id);
         if (!groupIds.length) { setGroupLessons(mapped); return; }
 
-        const schedRes = await fetch(`/api/groups/schedules?ids=${groupIds.join(',')}`, { cache: 'no-store' })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null);
+        // The route answers at most 100 ids per call, and the catalogue goes to
+        // 200: ask in chunks, or classes past the 100th never got a schedule
+        // and read "Schedule to be announced" whatever their sessions said.
+        const chunks: string[][] = [];
+        for (let i = 0; i < groupIds.length; i += 100) chunks.push(groupIds.slice(i, i + 100));
+        const schedResults = await Promise.all(
+          chunks.map((ids) =>
+            fetch(`/api/groups/schedules?ids=${ids.join(',')}`, { cache: 'no-store' })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          )
+        );
         const schedules: Record<string, {
           entries?: ScheduleEntry[];
           display: string | null;
           sessionLength: number | null;
           preorder?: { eligible: boolean; firstSession?: string; releaseDate?: string; shortClass?: boolean };
-        }> = schedRes?.schedules ?? {};
+        }> = Object.assign({}, ...schedResults.map((r) => r?.schedules ?? {}));
 
         setGroupLessons(mapped.map((l) => {
           const s = schedules[l.id];
@@ -936,7 +963,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           // Structured entries win: they drive the day / time-of-day filters and
           // produce the compact one-line schedule. `display` is the fallback for
           // classes whose pattern could not be resolved into entries.
-          const entries = s.entries ?? [];
+          const entries = cardEntries(s.entries ?? []);
           const compact = entries.length ? scheduleToCompact(entries) : null;
 
           if (compact) {
@@ -951,16 +978,25 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
             };
           }
 
-          return {
-            ...l,
-            scheduleEntries: entries,
-            // Only fill the schedule line if the card hasn't got one already —
-            // a tutor's hand-written schedule still wins.
-            ...(s.display && !l.day
-              ? { day: s.display, time: '', sessionLength: s.sessionLength ?? l.sessionLength }
-              : {}),
-            preorder,
-          };
+          // No weekly pattern could be resolved from the sessions. Their own
+          // description (e.g. "Sat, Jan 9 · 4:00–5:00 PM AST") wins over the
+          // retired hand-typed schedule_data (see resolveScheduleEntries), and
+          // the card shows it as text. Before, `scheduleEntries` was wiped here
+          // while `hasCompactSchedule` stayed true from schedule_data, so the
+          // card had neither and said "Schedule to be announced" on a class
+          // with real sessions (T17 / ST5).
+          if (s.display) {
+            return {
+              ...l,
+              day: s.display.split('\n')[0],
+              time: '',
+              hasCompactSchedule: false,
+              scheduleEntries: [],
+              sessionLength: s.sessionLength ?? l.sessionLength,
+              preorder,
+            };
+          }
+          return { ...l, preorder };
         }));
         return;
       } catch { /* non-critical */ }

@@ -333,7 +333,7 @@ export async function createSecureSpotCheckout(params: {
         // is charged off-session. It also surfaces an expired card at month one
         // instead of silently failing later.
         setup_future_usage: 'off_session',
-        automatic_payment_methods: { enabled: true },
+        payment_method_types: ['card'], // card only (13 Dec): no Stripe Link / US bank promo on a TT$ charge
         metadata: {
           // `kind` is what the webhook switches on, matching group_subscription
           // and create_booking.

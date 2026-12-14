@@ -48,7 +48,6 @@ import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import PaymentsGrid from '@/components/tutor/classes/PaymentsGrid';
 import { DbSubject, LEVEL_OPTIONS, Tab, Subscriber, GroupMember, StreamPost, GroupSession, URL_LINE_RE, GroupDetail, classCapacity, SettingsHead, Toggle, Banner, EmptyState, SideCard, InfoRow, SettCard, SetField, InfoPop, MenuBtn, MomCard, StatCard, ChartCard, formatRelative } from '@/components/tutor/classHub/shared';
-import ScrollRow from '@/components/ui/ScrollRow';
 import { StreamTab, ComposerKind, COMPOSER_THEME, COMPOSER_MAX_MB, ClassPostComposer, StreamCard } from '@/components/tutor/classHub/stream';
 import { NO_CLASS_LINK_MESSAGE, SessionRow, SessionsTab } from '@/components/tutor/classHub/sessions';
 import { SUB_STATUS_CFG, fmtShortDate, RosterTab, PendingRequestRow, PardonButton, SecuredSpotsSummary, SecuredPayoutInfo, RosterRow } from '@/components/tutor/classHub/roster';
@@ -105,7 +104,7 @@ function ClassPageV2() {
       <TutorClassManageV2
         classId={id}
         onUnavailable={onUnavailable}
-        renderTabs={(tab, setTab) => <ClassHubContent embedded tab={tab} onTabChange={setTab} />}
+        renderTabs={(tab, setTab, refresh) => <ClassHubContent embedded tab={tab} onTabChange={setTab} onDataChanged={refresh} />}
       />
     );
   }
@@ -121,12 +120,14 @@ function ClassPageV2() {
   );
 }
 
-function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange }: {
+function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange, onDataChanged }: {
   /** Inside the Manage overview: no hero, no banner prompt, new-style tab bar. */
   embedded?: boolean;
   /** Controlled tab, so the overview's own buttons can switch it. */
   tab?: Tab;
   onTabChange?: (t: Tab) => void;
+  /** Sessions or the roster changed: the Manage overview above refreshes its cards. */
+  onDataChanged?: () => void;
 } = {}) {
   const router = useRouter();
   const params = useParams();
@@ -436,13 +437,20 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange }: 
             if (occs.length > 0) {
               return occs.map((o: any) => {
                 const dt = o.scheduled_start_at ?? o.scheduled_at;
+                // The list includes cancelled sessions (a class break cancels
+                // the ones inside it). They used to read as plain "Upcoming"
+                // because this looked at a field the API never sends, so a
+                // class on a break showed 40 upcoming sessions here while
+                // Home, correctly, said it had none (Dec 2026).
+                const cancelled = Boolean(o.cancelled_at) || String(o.status ?? '').toLowerCase() === 'cancelled';
                 return {
                   id: o.id ?? s.id,
                   venueId: o.venue_id ?? null,
                   date: dt,
                   durationMin,
                   status: dt && new Date(dt) > new Date() ? 'upcoming' : 'past',
-                  attendanceStatus: o.attendance_status,
+                  attendanceStatus: cancelled ? 'cancelled' : o.attendance_status,
+                  cancellationNote: cancelled ? (o.cancellation_note ?? null) : null,
                   paymentStatus: o.payment_status,
                 };
               });
@@ -516,6 +524,22 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange }: 
       }
     }
   }
+
+  // Tell the Manage overview when the schedule or the roster changes, so its
+  // cards follow without a refresh. Keyed on a fingerprint, not the arrays:
+  // a background refetch that changes nothing must not ping it.
+  const changeKey = useMemo(
+    () => `${sessions.map((x) => `${x.id}:${x.attendanceStatus ?? ''}`).join(',')}|${members.map((m) => `${m.id}:${m.status}`).join(',')}`,
+    [sessions, members]
+  );
+  const lastChangeKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (dataLoading) return;
+    if (lastChangeKey.current === null) { lastChangeKey.current = changeKey; return; }
+    if (lastChangeKey.current === changeKey) return;
+    lastChangeKey.current = changeKey;
+    onDataChanged?.();
+  }, [changeKey, dataLoading, onDataChanged]);
 
   // The pop-up hands back the server's own occurrence rows, so the cards carry
   // real ids at once (Join, Attendance and Cancel all key on them). An older
@@ -691,7 +715,9 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange }: 
           </Link>
         )}
         {embedded ? (
-          <ScrollRow role="tablist" label="Class sections">
+          // Wraps rather than scrolls: the scroll row's › button sat on top
+          // of the last tab and clipped it (owner, Dec 2026).
+          <div role="tablist" aria-label="Class sections" className="flex flex-wrap gap-ds-2">
             {tabs.map((t) => (
               <button
                 key={t.key}
@@ -709,7 +735,7 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange }: 
                 {t.label}
               </button>
             ))}
-          </ScrollRow>
+          </div>
         ) : (
         <div className="border-b border-border mt-6 flex items-center gap-6 overflow-x-auto">
           {tabs.map((t) => (

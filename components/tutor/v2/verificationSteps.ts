@@ -1,20 +1,29 @@
 /**
- * The optional "iTutor Verified" badge as the canvas draws it (m27, d11): one
- * status out of five steps. Derived from GET /api/verification/request, which
- * answers the profile's tutor_verification_status plus the latest request.
+ * The optional "iTutor Verified" badge: one status out of five steps.
+ *
+ * WHICH SOURCE WINS (T30, 13 Dec 2026):
+ * 1. Verification v2, when VERIFICATION_V2_ENABLED (GET /api/tutor/verification-v2/state
+ *    answers). It carries the reviewer's reason and the "needs more info" state.
+ * 2. Otherwise profiles.tutor_verification_status — the badge's real source of
+ *    truth: both the v1 decision (lib/verification/decide) and every v2 decision
+ *    (lib/verificationV2/review -> setProfileStatus) write it, and the public
+ *    profile reads it. A REJECTED or REVOKED profile is REJECTED here even if an
+ *    older queued document is still SUBMITTED; uploading again sets the profile
+ *    back to PENDING, so a real re-application still reads as under review.
+ * 3. The latest v1 request only refines the in-between states and supplies the
+ *    reason.
  *
  * - profile VERIFIED, or a latest request APPROVED -> Approved
- * - latest request REJECTED                        -> Changes requested
+ * - profile REJECTED / REVOKED, or request REJECTED -> Rejected
  * - latest request PROCESSING / READY_FOR_REVIEW   -> Under review
  * - latest request SUBMITTED                       -> Submitted
  * - no request                                     -> Not applied
  *
- * A profile at PROCESSING with no readable request still counts as under
- * review rather than "Not applied", so the screen never invites a second
- * application while one is open.
+ * Before this, a rejected teacher whose profile said REJECTED but whose newest
+ * request row was still queued read "Under review" everywhere.
  */
 
-export const VERIFY_STEPS = ['Not applied', 'Submitted', 'Under review', 'Changes requested', 'Approved'] as const;
+export const VERIFY_STEPS = ['Not applied', 'Submitted', 'Under review', 'Rejected', 'Approved'] as const;
 export type VerifyStep = (typeof VERIFY_STEPS)[number];
 
 export interface VerificationState {
@@ -44,10 +53,10 @@ export function verifyStep(v: VerificationState | null): VerifyStep {
       case 'REJECTED':
       case 'REVOKED':
       case 'REVERIFICATION_REQUIRED':
-        return 'Changes requested';
+        return 'Rejected';
       case 'IN_PROGRESS':
         // Sent back by the reviewer with a reason = "needs more info".
-        return v.v2.reason ? 'Changes requested' : 'Not applied';
+        return v.v2.reason ? 'Rejected' : 'Not applied';
       default:
         return 'Not applied';
     }
@@ -55,7 +64,7 @@ export function verifyStep(v: VerificationState | null): VerifyStep {
   const profile = (v.verificationStatus ?? '').toUpperCase();
   const req = (v.latestRequest?.status ?? '').toUpperCase();
   if (profile === 'VERIFIED' || req === 'APPROVED') return 'Approved';
-  if (req === 'REJECTED') return 'Changes requested';
+  if (profile === 'REJECTED' || profile === 'REVOKED' || req === 'REJECTED') return 'Rejected';
   if (req === 'PROCESSING' || req === 'READY_FOR_REVIEW') return 'Under review';
   if (req === 'SUBMITTED') return 'Submitted';
   if (profile === 'PROCESSING' || profile === 'PENDING') return 'Under review';
@@ -65,7 +74,7 @@ export function verifyStep(v: VerificationState | null): VerifyStep {
 /** Tag tone for the step, matching Tag's tones. */
 export function verifyTone(step: VerifyStep): 'brand' | 'warning' | 'danger' | 'outline' {
   if (step === 'Approved') return 'brand';
-  if (step === 'Changes requested') return 'danger';
+  if (step === 'Rejected') return 'danger';
   if (step === 'Submitted' || step === 'Under review') return 'warning';
   return 'outline';
 }
@@ -74,7 +83,7 @@ export function verifyTone(step: VerifyStep): 'brand' | 'warning' | 'danger' | '
 export function verifyChip(step: VerifyStep): string {
   if (step === 'Approved') return 'Verified';
   if (step === 'Submitted' || step === 'Under review') return 'Verification under review';
-  if (step === 'Changes requested') return 'Verification needs changes';
+  if (step === 'Rejected') return 'Verification rejected';
   return 'Not verified';
 }
 
@@ -102,12 +111,16 @@ export function verifyLabel(v: VerificationState | null): string {
     }
   }
   const step = verifyStep(v);
-  return step === 'Changes requested' ? 'Rejected' : step === 'Submitted' || step === 'Under review' ? 'Pending review' : step;
+  if (step === 'Rejected' && (v?.verificationStatus ?? '').toUpperCase() === 'REVOKED') return 'Verification removed';
+  return step === 'Submitted' || step === 'Under review' ? 'Pending review' : step;
 }
 
 /** The reviewer's reason, when there is one to show. */
 export function verifyReason(v: VerificationState | null): string | null {
   if (v?.v2) return v.v2.reason ?? null;
+  // Only a REJECTED request's reason explains a rejection; a pending request's
+  // system note is not a reason to show the teacher.
+  if ((v?.latestRequest?.status ?? '').toUpperCase() !== 'REJECTED') return null;
   return v?.latestRequest?.reviewer_reason || v?.latestRequest?.system_reason || null;
 }
 

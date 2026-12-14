@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import MessageThread from '@/components/messaging/MessageThread';
 import { useReadOnlyThread } from '@/components/messaging/useReadOnlyThread';
+import { useStickToBottom } from '@/components/messaging/useStickToBottom';
 import { useParams, useRouter } from 'next/navigation';
 import { Button, NavRow, SubjectTile, Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -260,7 +261,7 @@ export default function ParentChildV2() {
               return (
                 <NavRow
                   key={e.groupId}
-                  href={`/parent/classes/${e.groupId}`}
+                  href={`/parent/classes/${e.groupId}?child=${encodeURIComponent(childId)}`}
                   tile={<SubjectTile code={subjectCode(label)} color={subjectColor(label)} size={44} />}
                   title={e.name}
                   meta={
@@ -308,7 +309,7 @@ export default function ParentChildV2() {
               {past.map((e) => (
                 <NavRow
                   key={e.groupId}
-                  href={`/parent/classes/${e.groupId}`}
+                  href={`/parent/classes/${e.groupId}?child=${encodeURIComponent(childId)}`}
                   title={e.name}
                   meta={
                     <>
@@ -409,11 +410,27 @@ type Thread = {
  */
 function ChildThreadV2({ thread, childId, first }: { thread: Thread; childId: string; first: string }) {
   const { messages, hasMore, loading, loadingOlder, error, loadOlder } = useReadOnlyThread(thread.conversationId);
-  const lastId = messages[messages.length - 1]?.id;
-  const endRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end' });
-  }, [lastId]);
+  const lastId = messages[messages.length - 1]?.id ?? null;
+  // Opens AT the newest message, with no animated scroll (the shared hook the
+  // three inboxes use). scrollIntoView animated under <html>'s scroll-smooth
+  // and stopped short as attachments loaded. The thread sits in the Sheet's
+  // scrolling body, so that body is the pane, found from the thread's own node
+  // when it mounts (refs attach before the hook's layout effect jumps).
+  const paneRef = useRef<HTMLElement | null>(null);
+  const stick = useStickToBottom({
+    paneRef,
+    threadKey: thread.conversationId,
+    ready: !loading,
+    lastId,
+  });
+  const contentRef = stick.contentRef;
+  const threadRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      paneRef.current = el ? scrollParentOf(el) : null;
+      contentRef(el);
+    },
+    [contentRef]
+  );
 
   if (!thread.conversationId) {
     return <p className="font-body text-[14px] text-ink-muted">Nothing since you were linked.</p>;
@@ -427,24 +444,46 @@ function ChildThreadV2({ thread, childId, first }: { thread: Thread; childId: st
         </p>
       ) : null}
       {hasMore ? (
-        <Button size="sm" variant="outline" className="self-center" disabled={loadingOlder} onClick={() => void loadOlder()}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="self-center"
+          disabled={loadingOlder}
+          onClick={() => {
+            // Older messages go on top: do not yank the reader to the bottom.
+            stick.unpin();
+            void loadOlder();
+          }}
+        >
           {loadingOlder ? 'Loading…' : 'Load older messages'}
         </Button>
       ) : null}
-      {messages.length === 0 ? (
-        <p className="font-body text-[14px] text-ink-muted">Nothing since you were linked.</p>
-      ) : (
-        <MessageThread
-          messages={messages}
-          isMine={(m) => m.sender_id === childId}
-          otherTone="sunken"
-          showDelivery={false}
-          metaPrefix={(m) => (m.sender_id === childId ? first : thread.tutorName)}
-        />
-      )}
-      <div ref={endRef} />
+      <div ref={threadRef} className="flex flex-col">
+        {messages.length === 0 ? (
+          <p className="font-body text-[14px] text-ink-muted">Nothing since you were linked.</p>
+        ) : (
+          <MessageThread
+            messages={messages}
+            isMine={(m) => m.sender_id === childId}
+            otherTone="sunken"
+            showDelivery={false}
+            metaPrefix={(m) => (m.sender_id === childId ? first : thread.tutorName)}
+          />
+        )}
+      </div>
     </>
   );
+}
+
+/** The nearest ancestor that scrolls vertically (the Sheet's body), if any. */
+function scrollParentOf(el: HTMLElement): HTMLElement | null {
+  let node = el.parentElement;
+  while (node && node !== document.body) {
+    const oy = getComputedStyle(node).overflowY;
+    if (oy === 'auto' || oy === 'scroll') return node;
+    node = node.parentElement;
+  }
+  return null;
 }
 
 function ChildMessagesV2({ childId, first }: { childId: string; first: string }) {

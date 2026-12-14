@@ -4,16 +4,17 @@
  * StudentV2Shell — the new student app's chrome (Figma `rwytRx6xmRHf4AMzpxAznd`,
  * 25 Oct core screens, section 2:2705).
  *
- * Four tabs, as every core frame draws them: Home · Explore · Classes ·
- * Billing. The old StudentShell had six (My Bookings, Subscriptions and
- * Rewards on top); the approved student SCREEN_MAP folds My Bookings into
- * Classes, makes Subscriptions the Billing tab, and moves Rewards to the
- * credits pill in the header.
+ * Three tabs: Home · Explore · Classes. The core frames drew a fourth,
+ * Billing; the owner moved it into Settings on 13 Dec 2026 (the route,
+ * /student/subscriptions, is unchanged). The old StudentShell had six (My
+ * Bookings, Subscriptions and Rewards on top); the approved student
+ * SCREEN_MAP folds My Bookings into Classes and moves Rewards to the credits
+ * pill in the header.
  *
  * TABS ARE ROUTES, as in ParentV2Shell: `active` comes from the pathname, so a
  * deep link highlights the right tab without the page saying so.
  *
- * Header: search (→ Explore), bell (→ Notifications, red dot when anything is
+ * Header: search (→ Explore; not drawn on Explore itself), bell (→ Notifications, red dot when anything is
  * unread), and the avatar (→ Settings, the frames have no account sheet for
  * students). The gift icon (→ Rewards) is permanent since the 21 Nov 2026
  * sprint and shows the balance when there is one; see CreditsGiftButton.
@@ -43,12 +44,20 @@ const PushTokenRegistrar = dynamic(() => import('@/components/push/PushTokenRegi
   ssr: false,
 });
 
+// Billing left the tab bar (owner, 13 Dec 2026): it is a row in Settings now,
+// still at /student/subscriptions. That route keeps working; on it no tab is
+// highlighted, as on any other Settings screen.
 const TABS: Array<NavItem & { href: string }> = [
   { id: 'home', label: 'Home', icon: 'home', href: '/student/dashboard' },
   { id: 'explore', label: 'Explore', icon: 'explore', href: '/student/find-tutors' },
   { id: 'classes', label: 'Classes', icon: 'classes', href: '/student/classes' },
-  { id: 'billing', label: 'Billing', icon: 'billing', href: '/student/subscriptions' },
 ];
+
+/** Explore has its own "Subject or tutor" search field, so the header's search
+ *  icon (which only leads to Explore) is dropped there (owner, 13 Dec 2026). */
+function headerActionsFor(pathname: string | null): Array<'search' | 'chat' | 'bell'> {
+  return pathname === '/student/find-tutors' ? ['chat', 'bell'] : ['search', 'chat', 'bell'];
+}
 
 function activeFromPath(pathname: string | null): string | undefined {
   if (!pathname) return undefined;
@@ -129,7 +138,7 @@ export default function StudentV2Shell({
         // Inbox between search and the bell (owner, 2026-11-30), with a dot
         // while any message is unread (get_unread_count, mig 293).
         chatUnread={unreadMessages > 0}
-        headerActions={['search', 'chat', 'bell']}
+        headerActions={headerActionsFor(pathname)}
         headerExtra={<CreditsGiftButton href="/student/rewards" enabled={Boolean(profile?.id)} />}
         onHeaderAction={(action) => {
           if (action === 'bell') {

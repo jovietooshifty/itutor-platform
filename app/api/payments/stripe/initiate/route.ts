@@ -347,7 +347,9 @@ export async function POST(request: NextRequest) {
           currency: 'ttd',
           description,
           receipt_email: customerEmail,
-          automatic_payment_methods: { enabled: true },
+          // Card only (13 Dec): automatic methods let the Payment Element
+          // offer Stripe Link and its US bank-payment promo on a TT$ charge.
+          payment_method_types: ['card'],
           metadata: {
             booking_id: bookingId,
             payment_id: payment.id,

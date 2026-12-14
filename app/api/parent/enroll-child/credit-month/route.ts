@@ -1,6 +1,8 @@
 // POST /api/parent/enroll-child/credit-month
 // A parent buys ONE month of a class for a linked child with the PARENT's
-// credits (scenario B). Body: { childId, groupId, useCreditsTtd?, seatType? }
+// credits (scenario B). Body: { childId, groupId, useCreditsTtd?, seatType?, couponCode? }
+// couponCode: the class share link's coupon, priced in as the subscribe route
+// does, so the credits charged match the quote the parent saw.
 //
 // The child is the student (roster, schedule, attendance); the parent's wallet
 // pays, and the parent's card covers any remainder. Same authorisation proof as
@@ -21,6 +23,7 @@ export async function POST(request: NextRequest) {
       groupId?: string;
       seatType?: string;
       useCreditsTtd?: unknown;
+      couponCode?: unknown;
     };
     const { childId, groupId } = body;
     if (!childId || !groupId) {
@@ -41,6 +44,7 @@ export async function POST(request: NextRequest) {
       payerEmail: (payer as { email: string | null } | null)?.email ?? null,
       seatType,
       useCreditsTtd,
+      couponCode: typeof body.couponCode === 'string' && body.couponCode.trim() ? body.couponCode.trim() : null,
     });
     return NextResponse.json(result.body, { status: result.status });
   } catch (err) {

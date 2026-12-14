@@ -51,7 +51,9 @@ export function BottomNav({
     <nav
       aria-label="Main"
       className={cn(
-        'flex items-start justify-around gap-ds-1h bg-ink px-1 pt-[10px] pb-3',
+        // The bottom safe area (home indicator) is added under the 12px, so
+        // labels never sit on it. 0 without viewport-fit=cover.
+        'flex items-start justify-around gap-ds-1h bg-ink px-1 pt-[10px] pb-[calc(12px+env(safe-area-inset-bottom,0px))]',
         className
       )}
     >

@@ -18,12 +18,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { PAUSE_NOTICE_DAYS, earliestPauseStartDate, scheduleTutorPause } from '@/lib/payments/tutorPause';
 import { announceBreakToRoster, fanOutPauseNotice } from '@/lib/server/tutorPauseNotify';
-import {
-  cancelOccurrencesInBreak,
-  loadClassBreak,
-  loadClassBreaks,
-  notifyBreakSessions,
-} from '@/lib/server/classBreak';
+import { cancelOccurrencesInBreak, notifyBreakSessions } from '@/lib/server/classBreak';
+import { loadTutorClasses } from '@/lib/tutor/classSummaries';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,42 +56,13 @@ export async function GET(_request: NextRequest) {
       return NextResponse.json({ classes: [], anyPaused: false, noticeDays: PAUSE_NOTICE_DAYS });
     }
 
-    const ids = classes.map((c) => c.id);
-
-    // Which classes already have a break, and the window, so the banner can name
-    // dates rather than just saying "some classes are paused".
-    const { data: paused } = await admin
-      .from('group_enrollments')
-      .select('group_id, pause_start, pause_end, paused_at')
-      .in('group_id', ids)
-      .eq('pause_reason', 'tutor_break')
-      .limit(500);
-
-    const byGroup = new Map<
-      string,
-      { start: string | null; end: string | null; active: boolean }
-    >();
-    for (const r of (paused ?? []) as unknown as Array<{
-      group_id: string;
-      pause_start: string | null;
-      pause_end: string | null;
-      paused_at: string | null;
-    }>) {
-      if (!byGroup.has(r.group_id)) {
-        byGroup.set(r.group_id, {
-          start: r.pause_start,
-          end: r.pause_end,
-          active: Boolean(r.paused_at),
-        });
-      }
-    }
-
-    // A class with no paying families has no enrolment rows to carry its break:
-    // it lives on the class itself (enrolment_closed_until / paused_*).
-    const onClass = await loadClassBreaks(admin, ids);
-    for (const [gid, b] of onClass) {
-      if (!byGroup.has(gid)) byGroup.set(gid, { start: b.from, end: b.until, active: b.state === 'active' });
-    }
+    // The same break reading the class list and Home use (loadTutorClasses), so
+    // the banner, the button count and each class card can never disagree about
+    // which classes are on a break: they used to be computed three ways, and
+    // the form offered to "Pause 5 classes" under five cards that said Paused.
+    const { summaries } = await loadTutorClasses(admin, user.id);
+    const byGroup = new Map<string, { start: string | null; end: string | null; active: boolean }>();
+    for (const s of summaries) if (s.pause) byGroup.set(s.id, s.pause);
 
     const rows = classes.map((c) => {
       const p = byGroup.get(c.id);
@@ -113,6 +80,8 @@ export async function GET(_request: NextRequest) {
       classes: rows,
       anyPaused: rows.some((r) => r.paused),
       pausedCount: rows.filter((r) => r.paused).length,
+      // Started breaks vs booked ones, so the banner can say which.
+      activeCount: rows.filter((r) => r.paused && r.active).length,
       noticeDays: PAUSE_NOTICE_DAYS,
       earliestStart: earliestPauseStartDate(),
     });
@@ -152,6 +121,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'You have no classes to pause' }, { status: 409 });
     }
 
+    const { summaries } = await loadTutorClasses(admin, user.id);
+    const onBreak = new Set(summaries.filter((s) => s.pause).map((s) => s.id));
+
     const applied: string[] = [];
     const skipped: string[] = [];
     const failed: Array<{ id: string; name: string; reason: string }> = [];
@@ -163,20 +135,11 @@ export async function POST(request: NextRequest) {
     for (const c of classes) {
       const name = c.name || c.subject || 'Class';
 
-      // Already on a break: skipping keeps Pause All idempotent and stops two
-      // breaks stacking on one class.
-      const { data: existing } = await admin
-        .from('group_enrollments')
-        .select('id')
-        .eq('group_id', c.id)
-        .eq('pause_reason', 'tutor_break')
-        .limit(1);
-
-      // A class with no paying families has no enrolment row carrying its break,
-      // so its class-level record counts too: without this, pressing Pause All a
-      // second time re-scheduled it and overwrote the dates families were given.
-      const onClassBreak = await loadClassBreak(admin, c.id);
-      if ((existing && existing.length > 0) || onClassBreak.state !== 'none') {
+      // Already on a break (booked or running): skipping keeps Pause All
+      // idempotent and stops two breaks stacking on one class. Read from the
+      // same summary the list shows; a break that has ENDED no longer counts
+      // (the old enrolment check skipped any class that had ever had one).
+      if (onBreak.has(c.id)) {
         skipped.push(name);
         continue;
       }
@@ -244,6 +207,10 @@ export async function POST(request: NextRequest) {
         familiesAffected,
         familiesNotified,
         othersNotified,
+        // Everyone told, paying or not: a FREE class has no payment rows, so
+        // familiesNotified alone read "0 families notified" for a class whose
+        // members were all told (Dec 2026).
+        studentsTold: familiesNotified + othersNotified,
         sessionsCancelled,
       },
       { status }

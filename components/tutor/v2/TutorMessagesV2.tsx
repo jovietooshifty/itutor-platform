@@ -66,18 +66,22 @@ import { onLiveMessage } from '@/lib/messaging/live';
 import { uploadMessageAttachment } from '@/lib/utils/messageAttachments';
 import MessageThread from '@/components/messaging/MessageThread';
 import { useChatSafety } from '@/components/messaging/Safety';
-import { compressImage } from '@/lib/messaging/media';
+import { compressPhotoSafely } from '@/components/messaging/safePhoto';
+import { scrollWindowInstant, useStickToBottom } from '@/components/messaging/useStickToBottom';
 import {
   ChatAvatar,
+  ColourKey,
   Composer,
   FilterChips,
   InboxList,
   InboxRow,
   InboxSearch,
-  PrivacyNote,
+  LoadMoreRows,
+  PinnedThreadBar,
   ThreadTop,
   inboxTime,
   roleKey,
+  useInboxPaging,
   type Outgoing,
 } from '@/components/messaging/kit';
 import OfferPicker, { offerIntro, type OfferChoice } from '@/components/messaging/OfferPicker';
@@ -108,6 +112,19 @@ function roleLine(p: MessagePerson | undefined): string | null {
   if (!p?.role) return null;
   const role = p.role.charAt(0).toUpperCase() + p.role.slice(1);
   return p.child && p.role === 'parent' ? `${role} · ${p.child}` : role;
+}
+
+/**
+ * Inbox rows are conversations with at least one message (X12, 13 Dec 2026):
+ * an empty thread still opens from a profile or class Message button, it just
+ * does not sit in the list saying "No messages yet". last_message_at is null
+ * until the first message (migration 291's trigger sets it). A conversation
+ * with yourself cannot exist (conversations.different_participants), but a
+ * row whose other side is you is dropped anyway rather than shown.
+ */
+function listable(c: Conv, me: string | null): boolean {
+  if (me && c.other_participant?.id === me) return false;
+  return Boolean(c.last_message_at || c.last_message_preview || c.unread_count > 0);
 }
 
 function nameOf(c: Conv | undefined): string {
@@ -185,7 +202,6 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   const [searching, setSearching] = useState(false);
   const [picker, setPicker] = useState(false);
   const [rewardsOpen, setRewardsOpen] = useState(false);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
   const paneRef = useRef<HTMLDivElement | null>(null);
   const threadReq = useRef(0);
 
@@ -273,13 +289,15 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     void openThread(initialConversationId);
   }, [initialConversationId, loading, me, openThread]);
 
+  const inbox = useMemo(() => conversations.filter((c) => listable(c, me)), [conversations, me]);
+
   // From 1024px, open the newest thread so the right pane is not blank (the old
   // page also selected the first conversation).
   useEffect(() => {
-    if (wide && !openId && !initialConversationId && !loading && conversations.length > 0) {
-      void openThread(conversations[0].id);
+    if (wide && !openId && !initialConversationId && !loading && inbox.length > 0) {
+      void openThread(inbox[0].id);
     }
-  }, [wide, openId, initialConversationId, loading, conversations, openThread]);
+  }, [wide, openId, initialConversationId, loading, inbox, openThread]);
 
   // Live inbox: new messages arrive on this user's own channel
   // (lib/messaging/live) and update the list from the payload — preview, time,
@@ -336,21 +354,24 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     };
   }, [openId, me]);
 
-  // Only a NEW last message scrolls to the bottom; loading older ones keeps
-  // the reader where they are (see loadOlder).
+  // T19: a thread opens already at its newest message, no animated scroll.
+  // Wide: the thread pane scrolls; phone: the page does. A new message keeps
+  // you at the bottom only if you were there; loading older ones never moves
+  // you (see loadOlder).
   const lastMessageId = messages[messages.length - 1]?.id ?? null;
-  // Wide: scroll the thread pane only, so the page itself does not jump.
-  // Phone: the thread is the page, so scroll the window to the last message.
-  useEffect(() => {
-    const pane = paneRef.current;
-    if (pane) pane.scrollTop = pane.scrollHeight;
-    else bottomRef.current?.scrollIntoView({ block: 'end' });
-  }, [lastMessageId, openId, threadLoading]);
+  const stick = useStickToBottom({
+    paneRef,
+    threadKey: openId,
+    ready: !threadLoading,
+    lastId: lastMessageId,
+    layoutKey: wide,
+  });
 
   const loadOlder = async () => {
     const id = openId;
     const oldest = messages[0];
     if (!id || !me || !oldest || loadingOlder) return;
+    stick.unpin();
     setLoadingOlder(true);
     const pane = paneRef.current;
     const fromBottom = pane ? pane.scrollHeight - pane.scrollTop : document.documentElement.scrollHeight - window.scrollY;
@@ -361,7 +382,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
       setHasMore(page.hasMore);
       requestAnimationFrame(() => {
         if (pane) pane.scrollTop = pane.scrollHeight - fromBottom;
-        else window.scrollTo(0, document.documentElement.scrollHeight - fromBottom);
+        else scrollWindowInstant(document.documentElement.scrollHeight - fromBottom);
       });
     } catch {
       setThreadError('Older messages did not load. Try again.');
@@ -380,13 +401,15 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     const id = openId;
     setSending(true);
     setSendError(null);
+    stick.pin();
     try {
       let opts: Parameters<typeof sendMessage>[3];
       if (attachment) {
-        // Photos are shrunk (≤1600 px, WebP/JPEG 80%) before upload.
+        // Photos are shrunk (≤1600 px, WebP/JPEG 80%) before upload, unless
+        // shrinking blanked them (safePhoto.ts).
         const blob =
           attachment.kind === 'image' && attachment.blob instanceof File
-            ? await compressImage(attachment.blob)
+            ? await compressPhotoSafely(attachment.blob)
             : attachment.blob;
         const up = await uploadMessageAttachment(
           me,
@@ -471,18 +494,21 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
 
   const counts = useMemo(() => {
     const out = {} as Record<Filter, number>;
-    for (const f of FILTERS) out[f.id] = conversations.filter((c) => inFilter(c, f.id)).length;
+    for (const f of FILTERS) out[f.id] = inbox.filter((c) => inFilter(c, f.id)).length;
     return out;
-  }, [conversations, inFilter]);
+  }, [inbox, inFilter]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return conversations.filter(
+    return inbox.filter(
       (c) =>
         inFilter(c, filter) &&
         (!q || nameOf(c).toLowerCase().includes(q) || (c.last_message_preview || '').toLowerCase().includes(q))
     );
-  }, [conversations, query, filter, inFilter]);
+  }, [inbox, query, filter, inFilter]);
+  const roleOf = useCallback((c: Conv) => personOf(c)?.role ?? c.other_participant?.role ?? null, [personOf]);
+  // X8: a long inbox renders 30 rows at a time.
+  const paging = useInboxPaging(filtered, `${filter}|${query.trim()}`);
 
   const openConv = conversations.find((c) => c.id === openId);
   const openPerson = personOf(openConv);
@@ -552,16 +578,21 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     </div>
   );
 
-  const filterPills = searching ? (
-    <InboxSearch value={query} onChange={setQuery} />
-  ) : (
-    <FilterChips<Filter>
-      value={filter}
-      onChange={setFilter}
-      options={FILTERS.map((f) => ({ ...f, count: f.id === 'unread' ? counts.unread || null : null }))}
-    />
+  // X7: chips, then the colour key for the roles in this view, then the list.
+  const filterPills = (
+    <div className="flex min-w-0 flex-col gap-ds-3">
+      {searching ? (
+        <InboxSearch value={query} onChange={setQuery} />
+      ) : (
+        <FilterChips<Filter>
+          value={filter}
+          onChange={setFilter}
+          options={FILTERS.map((f) => ({ ...f, count: f.id === 'unread' ? counts.unread || null : null }))}
+        />
+      )}
+      <ColourKey roles={filtered.map(roleOf)} />
+    </div>
   );
-  const searchBox = null;
 
   const emptyFilter =
     filter === 'unread'
@@ -578,21 +609,24 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
         {query.trim() ? <>No conversations match “{query.trim()}”.</> : emptyFilter}
       </p>
     ) : (
-      <InboxList>
-        {filtered.map((c) => (
-          <InboxRow
-            key={c.id}
-            name={nameOf(c)}
-            role={personOf(c)?.role ?? c.other_participant?.role}
-            avatar={c.other_participant?.avatar_url}
-            preview={offerPreview(c.last_message_preview) ?? (c.last_message_preview || (c.unread_count > 0 ? 'New message' : 'No messages yet'))}
-            time={inboxTime(c.last_message_at)}
-            unread={c.unread_count}
-            active={wide && c.id === openId}
-            onClick={() => void openThread(c.id)}
-          />
-        ))}
-      </InboxList>
+      <>
+        <InboxList>
+          {paging.visible.map((c) => (
+            <InboxRow
+              key={c.id}
+              name={nameOf(c)}
+              role={roleOf(c)}
+              avatar={c.other_participant?.avatar_url}
+              preview={offerPreview(c.last_message_preview) ?? (c.last_message_preview || 'New message')}
+              time={inboxTime(c.last_message_at)}
+              unread={c.unread_count}
+              active={wide && c.id === openId}
+              onClick={() => void openThread(c.id)}
+            />
+          ))}
+        </InboxList>
+        <LoadMoreRows remaining={paging.remaining} onMore={paging.more} />
+      </>
     );
 
   const noConversations = (
@@ -635,6 +669,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
             </Button>
           </div>
         ) : null}
+        <div ref={stick.contentRef}>
         <MessageThread
           messages={messages}
           isMine={(m) => m.sender_id === me}
@@ -643,9 +678,9 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
           personOf={() => ({ name: otherName, role: otherRoleRaw, avatar: openConv?.other_participant?.avatar_url })}
           onReport={safety.reportMessage}
         />
+        </div>
         </>
       )}
-      <div ref={bottomRef} className="scroll-mb-[96px]" />
     </>
   );
 
@@ -823,15 +858,16 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
   } else if (listError) {
     body = listError_;
   } else if (threadOnly) {
-    // Phone / tablet thread. The composer lives in the shell's bottomBar.
+    // Phone / tablet thread. The header is pinned to the top (T20; the shell's
+    // own top bar is off here) and the composer lives in the shell's bottomBar.
     body = (
       <div className="flex min-w-0 flex-col gap-ds-4">
-        {threadHeader}
+        {threadHeader ? <PinnedThreadBar>{threadHeader}</PinnedThreadBar> : null}
         {aboutNote}
         <div className="min-w-0">{bubbles}</div>
       </div>
     );
-  } else if (conversations.length === 0) {
+  } else if (inbox.length === 0 && !openId) {
     body = (
       <div className="flex flex-col gap-ds-4">
         <h1 className="ds-page-title">Messages</h1>
@@ -896,7 +932,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
     ) : undefined;
 
   return (
-    <TutorV2Shell width="wide" title="Messages" nav={!threadOnly} bottomBar={bottomBar}>
+    <TutorV2Shell width="wide" title="Messages" nav={!threadOnly} header={!threadOnly} bottomBar={bottomBar}>
       {body}
       {safety.sheets}
       <Sheet open={rewardsOpen && Boolean(rewardsPanel)} onClose={() => setRewardsOpen(false)} title={`For ${firstName(otherName)}`}>

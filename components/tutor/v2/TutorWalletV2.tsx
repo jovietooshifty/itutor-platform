@@ -245,6 +245,8 @@ export default function TutorWalletV2() {
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [sheet, setSheet] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  // T31: the tutor's own commission rate, as the money math resolves it.
+  const [commission, setCommission] = useState<{ ratePercent: number; source: string } | null>(null);
 
   // Profile and Settings link here with ?payout=1 to open the account sheet.
   useEffect(() => {
@@ -273,6 +275,21 @@ export default function TutorWalletV2() {
   useEffect(() => {
     if (profile?.id) void load();
   }, [profile?.id, load]);
+
+  // Separate and non-fatal: a wallet without the rate still works.
+  useEffect(() => {
+    if (!profile?.id) return;
+    let cancelled = false;
+    fetch('/api/tutor/wallet/commission', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!cancelled && j && typeof j.ratePercent === 'number') setCommission({ ratePercent: j.ratePercent, source: j.source });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.id]);
 
   const history = useMemo(() => wallet?.history ?? [], [wallet]);
   const b = wallet?.balances;
@@ -397,6 +414,15 @@ export default function TutorWalletV2() {
           </p>
         ))}
       </Stat>
+      {commission ? (
+        <Stat
+          label="Your commission"
+          value={`${Number.isInteger(commission.ratePercent) ? commission.ratePercent : commission.ratePercent.toFixed(2)}%`}
+          hint={commission.ratePercent === 0 ? 'iTutor keeps nothing from your payments' : 'iTutor’s share of each payment'}
+        >
+          <p className="m-0 text-[12px] leading-[16px] text-ink-muted">We’ll notify you if it changes.</p>
+        </Stat>
+      ) : null}
       {refundedView ? (
         <Stat
           label="Refunded"

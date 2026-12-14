@@ -33,8 +33,12 @@ export const JOIN_WINDOW_CLOSES_MINUTES = 15;
  * `late` as a join click "after session start"; a bare zero-second boundary
  * would make a student who joined as the tutor said hello permanently late, so
  * the product tolerance is stated once, here.
+ *
+ * 15 minutes (owner, 13 Dec 2026): "late = joined more than 15 min after
+ * start". Was 5. Only affects joins recorded from now on; a stored status is
+ * never re-derived (see recordStudentJoin).
  */
-export const ON_TIME_GRACE_MINUTES = 5;
+export const ON_TIME_GRACE_MINUTES = 15;
 
 const MINUTE_MS = 60_000;
 

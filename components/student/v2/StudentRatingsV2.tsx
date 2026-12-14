@@ -24,11 +24,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChalkboardTeacher, ChatCircleText, Star, UsersThree } from '@phosphor-icons/react';
 import { Button, Segmented, Tag } from '@/components/ui';
-import { Sheet } from '@/components/parent/v2/Sheet';
+import { RatingSheet } from '@/components/ratings/v2/RatingSheet';
+import { relativeTime } from '@/lib/utils/relativeTime';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
-import { CATEGORIES, Stars, StarPicker, type CatKey } from '@/components/ratings/v2/ClassRating';
+import { CATEGORIES, ClassRatingFlow, Stars, StarPicker } from '@/components/ratings/v2/ClassRating';
 
 type Person = { id: string; name: string; avatar: string | null };
 
@@ -205,7 +206,7 @@ export default function StudentRatingsV2() {
         toRate.length === 0 ? (
           <Empty
             title="Nobody to rate right now"
-            body="After a 1:1 session ends, or once you've been in a class for 30 days, your tutor shows up here."
+            body="After a 1:1 session ends, or after your first class in a group, your tutor shows up here."
           />
         ) : (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-ds-3 lg:grid-cols-2">
@@ -320,7 +321,7 @@ function RatedCard({ item, onEdit }: { item: SessionRated | ClassRated; onEdit: 
           ) : null}
           <span className="flex flex-wrap items-center gap-x-ds-2 gap-y-ds-1">
             <Stars value={score} />
-            <span className="font-body text-[13px] text-ink-muted">{fmtDate(item.createdAt)}</span>
+            <time dateTime={item.createdAt} className="font-body text-[13px] text-ink-muted">{relativeTime(item.createdAt)}</time>
           </span>
         </div>
       </div>
@@ -372,66 +373,77 @@ function RatedCard({ item, onEdit }: { item: SessionRated | ClassRated; onEdit: 
 
 function RateSheet({ target, onClose, onDone }: { target: Target; onClose: () => void; onDone: (msg: string) => void }) {
   const { mode, item } = target;
-  const isGroup = item.kind === 'group';
   const editing = mode === 'edit';
+  const title = editing ? 'Edit your rating' : item.kind === 'group' ? 'Review this class' : `Rate ${item.tutor.name.split(' ')[0]}`;
 
-  const [stars, setStars] = useState(editing && item.kind === 'session' ? (item as SessionRated).stars : 0);
-  const [cats, setCats] = useState<Record<CatKey, number>>(() => {
-    if (editing && item.kind === 'group') {
-      const r = item as ClassRated;
-      // Legacy single-score reviews have no categories: start them at the overall.
-      return {
-        patience: r.patience ?? r.rating,
-        explanation: r.explanation ?? r.rating,
-        classMaterial: r.classMaterial ?? r.rating,
-      };
-    }
-    return { patience: 0, explanation: 0, classMaterial: 0 };
-  });
-  const [comment, setComment] = useState(editing ? ((item as SessionRated | ClassRated).comment ?? '') : '');
+  return (
+    <RatingSheet open onClose={onClose} title={title}>
+      <div className="flex min-w-0 items-center gap-ds-3">
+        <Avatar person={item.tutor} />
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate font-body text-[16px] font-extrabold text-ink">{item.kind === 'group' ? item.className : item.tutor.name}</span>
+          <span className="truncate font-body text-[14px] text-ink-muted">
+            {item.kind === 'group' ? `with ${item.tutor.name}` : '1:1 sessions'}
+          </span>
+        </div>
+      </div>
+      {item.kind === 'group' ? (
+        // The stepped flow: one category at a time, then the comment (ST15).
+        <ClassRatingFlow
+          groupId={item.groupId}
+          tutorFirstName={item.tutor.name.split(' ')[0]}
+          existing={
+            editing
+              ? {
+                  id: (item as ClassRated).id,
+                  patience: (item as ClassRated).patience,
+                  explanation: (item as ClassRated).explanation,
+                  classMaterial: (item as ClassRated).classMaterial,
+                  rating: (item as ClassRated).rating,
+                  comment: (item as ClassRated).comment,
+                }
+              : null
+          }
+          onDone={onDone}
+          onCancel={onClose}
+        />
+      ) : (
+        <SessionRateForm target={target as Extract<Target, { item: SessionToRate | SessionRated }>} onClose={onClose} onDone={onDone} />
+      )}
+    </RatingSheet>
+  );
+}
+
+/** 1:1 ratings keep their single score: stars (empty for a new rating), then words. */
+function SessionRateForm({
+  target,
+  onClose,
+  onDone,
+}: {
+  target: { mode: 'create'; item: SessionToRate } | { mode: 'edit'; item: SessionRated };
+  onClose: () => void;
+  onDone: (msg: string) => void;
+}) {
+  const editing = target.mode === 'edit';
+  const [stars, setStars] = useState(target.mode === 'edit' ? target.item.stars : 0);
+  const [comment, setComment] = useState(target.mode === 'edit' ? target.item.comment ?? '' : '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const ready = isGroup ? cats.patience > 0 && cats.explanation > 0 && cats.classMaterial > 0 : stars > 0;
-  const name = item.kind === 'group' ? item.className : item.tutor.name;
-
   const submit = async () => {
-    if (!ready || busy) return;
+    if (stars < 1 || busy) return;
     setBusy(true);
     setErr(null);
     const text = comment.trim();
-    let url: string;
-    let method: 'POST' | 'PATCH';
-    let body: Record<string, unknown>;
-    if (isGroup) {
-      body = {
-        patience_rating: cats.patience,
-        explanation_rating: cats.explanation,
-        class_material_rating: cats.classMaterial,
-      };
-      if (editing) {
-        url = `/api/student/ratings/group/${(item as ClassRated).id}`;
-        method = 'PATCH';
-        body.comment = text || null;
-      } else {
-        url = `/api/groups/${(item as ClassToRate).groupId}/reviews`;
-        method = 'POST';
-        if (text) body.comment = text; // the create route takes a string or nothing
-      }
-    } else if (editing) {
-      url = `/api/student/ratings/session/${(item as SessionRated).id}`;
-      method = 'PATCH';
-      body = { stars, comment: text || null };
-    } else {
-      url = '/api/feedback/student';
-      method = 'POST';
-      body = { sessionId: (item as SessionToRate).sessionId, stars, comment: text || null };
-    }
+    const [url, method, body] =
+      target.mode === 'edit'
+        ? [`/api/student/ratings/session/${target.item.id}`, 'PATCH', { stars, comment: text || null }]
+        : ['/api/feedback/student', 'POST', { sessionId: target.item.sessionId, stars, comment: text || null }];
     try {
       const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json?.error ?? 'Something went wrong. Try again.');
-      onDone(editing ? 'Rating updated.' : `Thanks — your rating for ${name} is in.`);
+      onDone(editing ? 'Rating updated.' : `Thanks — your rating for ${target.item.tutor.name} is in.`);
     } catch (e: any) {
       setErr(e?.message ?? 'Something went wrong. Try again.');
       setBusy(false);
@@ -439,48 +451,11 @@ function RateSheet({ target, onClose, onDone }: { target: Target; onClose: () =>
   };
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      title={editing ? 'Edit your rating' : isGroup ? 'Review this class' : `Rate ${item.tutor.name.split(' ')[0]}`}
-      footer={
-        <>
-          <Button variant="outline" size="lg" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" size="lg" disabled={!ready || busy} onClick={() => void submit()}>
-            {busy ? 'Saving…' : editing ? 'Save changes' : 'Submit rating'}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex min-w-0 items-center gap-ds-3">
-        <Avatar person={item.tutor} />
-        <div className="flex min-w-0 flex-col">
-          <span className="truncate font-body text-[16px] font-extrabold text-ink">{name}</span>
-          <span className="truncate font-body text-[14px] text-ink-muted">
-            {isGroup ? `with ${item.tutor.name}` : '1:1 sessions'}
-          </span>
-        </div>
+    <div className="flex flex-col gap-ds-3">
+      <div className="flex flex-col gap-ds-1">
+        <span className="font-body text-[15px] font-extrabold text-ink">How were your sessions?</span>
+        <StarPicker label="Your rating" value={stars} onChange={setStars} />
       </div>
-
-      {isGroup ? (
-        <div className="flex flex-col">
-          {CATEGORIES.map((c, i) => (
-            <div key={c.key} className={cn('flex flex-col gap-ds-1 py-ds-2', i > 0 && 'bw-t-hair border-line-soft')}>
-              <span className="font-body text-[15px] font-extrabold text-ink">{c.label}</span>
-              <span className="font-body text-[13px] text-ink-muted">{c.hint}</span>
-              <StarPicker label={c.label} value={cats[c.key]} onChange={(n) => setCats((p) => ({ ...p, [c.key]: n }))} />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-ds-1">
-          <span className="font-body text-[15px] font-extrabold text-ink">How were your sessions?</span>
-          <StarPicker label="Your rating" value={stars} onChange={setStars} />
-        </div>
-      )}
-
       <label className="flex flex-col gap-ds-1">
         <span className="font-body text-[15px] font-extrabold text-ink">
           Comment <span className="font-bold text-ink-muted">(optional)</span>
@@ -494,12 +469,19 @@ function RateSheet({ target, onClose, onDone }: { target: Target; onClose: () =>
           className="min-h-[104px] w-full resize-y rounded-ds-sm bw-hair border-border-strong bg-surface-card p-[12px] font-body text-[16px] text-ink placeholder:text-[#757575]"
         />
       </label>
-
       {err ? (
         <p role="alert" className="m-0 font-body text-[14px] font-bold text-danger">
           {err}
         </p>
       ) : null}
-    </Sheet>
+      <div className="flex gap-ds-2">
+        <Button variant="outline" size="lg" className="flex-1" disabled={busy} onClick={onClose}>
+          Cancel
+        </Button>
+        <Button variant="primary" size="lg" className="flex-1" disabled={stars < 1 || busy} onClick={() => void submit()}>
+          {busy ? 'Saving…' : editing ? 'Save changes' : 'Submit rating'}
+        </Button>
+      </div>
+    </div>
   );
 }

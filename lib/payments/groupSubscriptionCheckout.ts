@@ -588,7 +588,8 @@ export async function createGroupSubscriptionCheckout(params: {
         // Don't activate until the first invoice is actually paid; the
         // enrollment stays PENDING_PAYMENT until the webhook says so.
         payment_behavior: 'default_incomplete',
-        payment_settings: { save_default_payment_method: 'on_subscription' },
+        // Card only (13 Dec): no Stripe Link / US bank promo on a TT$ charge.
+        payment_settings: { save_default_payment_method: 'on_subscription', payment_method_types: ['card'] },
         // NOT 'latest_invoice.payment_intent' — Stripe removed
         // Invoice.payment_intent in recent API versions (we pin
         // 2026-07-29.dahlia). That expand is accepted silently but

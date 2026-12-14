@@ -8,14 +8,19 @@
  *
  * Status is derived, not stored. `groups.status` only knows PUBLISHED / DRAFT /
  * ARCHIVED, so:
- *   - draft   — status DRAFT
+ *   - draft   — status DRAFT on a PUBLIC class. A private class is stored as
+ *               DRAFT by the Settings save and is in fact running
+ *               (isEnrollableStatus), so it is not a draft here.
  *   - paused  — a tutor break covers today: the class's own window
  *               (`groups.paused_from/paused_until`, migration 281, written by
  *               Pause class) or `group_enrollments.pause_reason = 'tutor_break'`
  *               (what /api/tutor/pause-all writes). An announced break that
  *               has not started yet is reported in `pause` with active=false.
- *   - fix     — published, but no upcoming, uncancelled occurrence. Families
- *               could pay for a class that isn't running.
+ *               A break that is booked but not started also reads as paused
+ *               when it has taken every upcoming session (they are cancelled
+ *               for the break), instead of 'fix' ("No upcoming session").
+ *   - fix     — published, no upcoming uncancelled occurrence AND no break.
+ *               Families could pay for a class that isn't running.
  *   - full    — published, upcoming, every seat taken
  *   - live    — published, upcoming, seats left (or no cap)
  */
@@ -23,6 +28,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sessionPatternsToDisplay } from '@/lib/utils/scheduleFormat';
 import { classBreakState } from '@/lib/classes/classBreak';
+import { isEnrollableStatus } from '@/lib/payments/groupPricing';
 
 /** Enrolments that count as a student actually in the class. */
 export const SEATED_STATES = ['ACTIVE', 'SECURED', 'GRACE', 'COMPLETED'];
@@ -63,6 +69,8 @@ export interface ClassSummary {
   priceUnit: 'month' | 'session' | null;
   /** A tutor break that is on now or booked for later. */
   pause: { start: string | null; end: string | null; active: boolean } | null;
+  /** When the class's last break ended, if within the last 14 days ("back from a break"). */
+  breakEndedAt?: string | null;
   createdAt: string;
 }
 
@@ -130,6 +138,29 @@ export async function loadTutorClasses(
     const gid = (o as any).session?.group_id;
     if (gid && !nextByGroup.has(gid)) nextByGroup.set(gid, o);
   }
+  // The shared read stops at 500 rows. A tutor with a busy class (a daily
+  // series generated months ahead) could fill it before another class's first
+  // session, and that class then read "No upcoming session" on Home while its
+  // own Sessions tab listed dozens (Dec 2026). Look those up one by one.
+  if ((upcoming ?? []).length >= 500) {
+    const missing = groupIds.filter((gid) => !nextByGroup.has(gid));
+    const found = await Promise.all(
+      missing.map((gid) =>
+        db
+          .from('group_session_occurrences')
+          .select('id, scheduled_start_at, scheduled_end_at, session:group_sessions!inner(group_id, title)')
+          .eq('session.group_id', gid)
+          .is('cancelled_at', null)
+          .gte('scheduled_end_at', nowIso)
+          .order('scheduled_start_at', { ascending: true })
+          .limit(1)
+          .then(({ data }) => (data ?? [])[0] ?? null)
+      )
+    );
+    missing.forEach((gid, i) => {
+      if (found[i]) nextByGroup.set(gid, found[i]);
+    });
+  }
 
   const enrolments = (enrolRows ?? []) as any[];
   const seated = enrolments.filter((e) => SEATED_STATES.includes(e.status));
@@ -165,10 +196,19 @@ export async function loadTutorClasses(
   // The class's own break record (migration 281; enrolment_closed_until from
   // 228). Read on its own and tiered, so a schema without the newer columns
   // degrades to the enrolment-based break above instead of losing the list.
+  const breakEndedByGroup = new Map<string, string>();
+  const RECENT_MS = 14 * 86_400_000;
   for (const cols of ['id, paused_from, paused_until, enrolment_closed_until', 'id, enrolment_closed_until']) {
     const { data, error } = await db.from('groups').select(cols).in('id', ids);
     if (error) continue;
     for (const row of (data ?? []) as any[]) {
+      // A break that ended lately: the class says it is back, rather than the
+      // "paused" line silently disappearing with nothing in its place.
+      const endedAt: string | null = row.paused_until ?? null;
+      if (endedAt) {
+        const t = new Date(endedAt).getTime();
+        if (Number.isFinite(t) && t <= now.getTime() && now.getTime() - t <= RECENT_MS) breakEndedByGroup.set(row.id, endedAt);
+      }
       const b = classBreakState(row, now);
       if (b.state === 'none') continue;
       const existing = pauseByGroup.get(row.id);
@@ -187,8 +227,11 @@ export async function loadTutorClasses(
     const next = nextByGroup.get(g.id);
     const pause = pauseByGroup.get(g.id) ?? null;
     let state: ClassState;
-    if (g.status === 'DRAFT') state = 'draft';
+    if (g.status === 'DRAFT' && !isEnrollableStatus(g)) state = 'draft';
     else if (pause?.active) state = 'paused';
+    // Booked break that has taken every upcoming session: on a break in all
+    // but the date, and certainly not "missing a session".
+    else if (pause && !next) state = 'paused';
     else if (!next) state = 'fix';
     else if (seats && students >= seats) state = 'full';
     else state = 'live';
@@ -213,6 +256,7 @@ export async function loadTutorClasses(
       price: Number(g.price_monthly ?? g.price_per_session ?? 0),
       priceUnit: g.price_monthly != null ? 'month' : g.price_per_session != null ? 'session' : null,
       pause,
+      breakEndedAt: pause ? null : breakEndedByGroup.get(g.id) ?? null,
       createdAt: g.created_at,
     };
   });

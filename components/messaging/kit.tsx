@@ -19,6 +19,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import {
   ArrowLeft,
   Camera,
@@ -83,10 +84,87 @@ export function UnreadCount({ n }: { n: number }) {
   return (
     <span
       aria-label={`${n} unread`}
-      className="inline-flex h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-[4px] bg-accent-orange px-[5px] font-body text-[11px] font-extrabold tabular-nums text-white"
+      style={{ background: UNREAD_ORANGE }}
+      className="inline-flex h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-[4px] px-[5px] font-body text-[11px] font-extrabold tabular-nums text-white"
     >
       {n > 9 ? '9+' : n}
     </span>
+  );
+}
+
+/* ─── role colour key (owner-approved, 13 Dec 2026) ──── */
+//
+// One mark per role, the same everywhere: Student = green circle, Parent =
+// navy rounded square, Teacher = yellow diamond. It sits as a 17 px badge on
+// a 48 px avatar (scaled for other sizes), stroked in the page colour so it
+// reads as cut out of the avatar, and in the key row above an inbox.
+
+export const UNREAD_ORANGE = '#e8613a';
+const PAGE_BG = '#f2f4ef'; // surface-page
+
+type MarkRole = 'student' | 'parent' | 'tutor';
+
+export const ROLE_MARK: Record<MarkRole, { color: string; label: string; ink: string }> = {
+  student: { color: '#32cc6e', label: 'Student', ink: 'text-ink' },
+  parent: { color: PARENT_NAVY, label: 'Parent', ink: 'text-white' },
+  tutor: { color: '#f5b81c', label: 'Teacher', ink: 'text-ink' },
+};
+
+function markRole(role: string | null | undefined): MarkRole | null {
+  const k = roleKey(role);
+  return k === 'student' || k === 'parent' || k === 'tutor' ? k : null;
+}
+
+/** The bare shape: circle, rounded square or diamond. `stroke` adds the page-colour cut-out ring. */
+export function RoleMark({ role, size = 14, stroke = false }: { role: MarkRole; size?: number; stroke?: boolean }) {
+  const { color } = ROLE_MARK[role];
+  // Drawn on a 17-unit grid; a 2.5-unit stroke sits half inside the shape, so
+  // shapes are inset by 1.25 to keep the ring inside the box.
+  const ring = stroke ? { stroke: PAGE_BG, strokeWidth: 2.5, strokeLinejoin: 'round' as const } : {};
+  const inset = stroke ? 1.25 : 0;
+  return (
+    <svg width={size} height={size} viewBox="0 0 17 17" aria-hidden focusable="false" className="block shrink-0">
+      {role === 'student' ? (
+        <circle cx="8.5" cy="8.5" r={8.5 - inset} fill={color} {...ring} />
+      ) : role === 'parent' ? (
+        <rect x={inset} y={inset} width={17 - inset * 2} height={17 - inset * 2} rx="4" fill={color} {...ring} />
+      ) : (
+        <polygon
+          points={stroke ? '8.5,1.6 15.4,8.5 8.5,15.4 1.6,8.5' : '8.5,0 17,8.5 8.5,17 0,8.5'}
+          fill={color}
+          {...ring}
+        />
+      )}
+    </svg>
+  );
+}
+
+/** The role badge at an avatar's bottom-right. Announced as the role. */
+export function RoleBadge({ role, size = 17 }: { role: string | null | undefined; size?: number }) {
+  const r = markRole(role);
+  if (!r) return null;
+  return (
+    <span role="img" aria-label={ROLE_MARK[r].label} className="absolute bottom-[-3px] right-[-3px] block leading-none">
+      <RoleMark role={r} size={size} stroke />
+    </span>
+  );
+}
+
+/** "Colour key" row above a list: only the roles present in that view. */
+export function ColourKey({ roles }: { roles: Array<string | null | undefined> }) {
+  const present = new Set(roles.map(markRole).filter(Boolean) as MarkRole[]);
+  const order: MarkRole[] = ['student', 'parent', 'tutor'];
+  const shown = order.filter((r) => present.has(r));
+  if (shown.length === 0) return null;
+  return (
+    <ul aria-label="Colour key" className="m-0 flex list-none flex-wrap items-center gap-x-ds-4 gap-y-ds-1 p-0 px-ds-1">
+      {shown.map((r) => (
+        <li key={r} className="flex items-center gap-[6px] font-body text-[13px] font-extrabold text-ink-muted">
+          <RoleMark role={r} size={14} />
+          {ROLE_MARK[r].label}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -105,47 +183,69 @@ export function initialsOf(name: string): string {
   );
 }
 
+/**
+ * A person's avatar: their photo, or their initials (people, never subject
+ * codes). Colour key: no photo = filled in the role colour; photo = a 3 px
+ * role-colour border. `badge` adds the role mark at the bottom-right.
+ */
 export function ChatAvatar({
   name,
   src,
   role,
-  size = 44,
+  size = 48,
+  badge = false,
 }: {
   name: string;
   src?: string | null;
   role?: string | null;
   size?: number;
+  badge?: boolean;
 }) {
   const k = roleKey(role);
-  const safe = src && /^https:\/\//i.test(src) ? src : null;
-  return (
+  const mark = markRole(role);
+  const tone = mark ? ROLE_MARK[mark] : null;
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  const safe = src && /^https:\/\//i.test(src) && !failed ? src : null;
+  // 48 → radius 12, badge 17 (the approved spec); other sizes scale.
+  const radius = Math.max(6, Math.round(size / 4));
+  const badgeSize = Math.max(12, Math.round((size * 17) / 48));
+  const face = (
     <span
       aria-hidden
       style={{
         width: size,
         height: size,
-        ...(k === 'parent' && !safe ? { background: PARENT_NAVY } : null),
+        borderRadius: radius,
+        // Inline, not classes: tailwind-merge drops custom border widths.
+        ...(safe && tone ? { border: `3px solid ${tone.color}` } : null),
+        ...(!safe && tone ? { background: tone.color } : null),
       }}
       className={cn(
         'flex shrink-0 items-center justify-center overflow-hidden font-body font-extrabold',
-        size >= 40 ? 'rounded-[10px] text-[13px]' : 'rounded-[8px] text-[11px]',
+        size >= 40 ? 'text-[14px]' : 'text-[11px]',
         safe
           ? 'bg-surface-sunken'
-          : k === 'student'
-            ? 'bg-brand text-ink'
-            : k === 'parent'
-              ? 'text-white'
-              : k === 'support'
-                ? 'bg-ink text-brand'
-                : 'bg-ink text-white'
+          : tone
+            ? tone.ink
+            : k === 'support'
+              ? 'bg-ink text-brand'
+              : 'bg-ink text-white'
       )}
     >
       {safe ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={safe} alt="" className="h-full w-full object-cover" />
+        <img src={safe} alt="" onError={() => setFailed(true)} className="h-full w-full object-cover" />
       ) : (
         initialsOf(name)
       )}
+    </span>
+  );
+  if (!badge || !mark) return face;
+  return (
+    <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
+      {face}
+      <RoleBadge role={role} size={badgeSize} />
     </span>
   );
 }
@@ -177,7 +277,7 @@ export function FilterChips<T extends string>({
             className={cn(
               'ds-press inline-flex h-[38px] shrink-0 items-center gap-[6px] rounded-full border-0 px-[16px] font-body text-[14px] font-extrabold cursor-pointer',
               'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
-              on ? 'bg-ink text-white' : 'bg-surface-sunken text-ink'
+              on ? 'bg-ink text-on-ink' : 'bg-surface-sunken text-ink'
             )}
           >
             {o.label}
@@ -214,6 +314,7 @@ export function InboxRow({
   name,
   role,
   avatar,
+  sub,
   preview,
   time,
   unread = 0,
@@ -225,6 +326,8 @@ export function InboxRow({
   name: string;
   role?: string | null;
   avatar?: string | null;
+  /** A short line under the name, e.g. "About Liam" on a parent's row. */
+  sub?: ReactNode;
   preview: ReactNode;
   time?: string | null;
   unread?: number;
@@ -247,13 +350,14 @@ export function InboxRow({
           active && 'bg-surface-sunken'
         )}
       >
-        <ChatAvatar name={name} src={avatar} role={role} />
+        {/* The role reads from the badge and the colour key above the list. */}
+        <ChatAvatar name={name} src={avatar} role={role} size={48} badge />
         <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
           <span className="flex min-w-0 items-center gap-[6px]">
             <span className="min-w-0 truncate font-display text-[16px] font-extrabold text-ink">{name}</span>
-            <RoleLabel role={role} />
             {readOnly ? <RoleLabel readOnly /> : null}
           </span>
+          {sub ? <span className="min-w-0 truncate font-body text-[13px] font-extrabold text-ink-muted">{sub}</span> : null}
           <span className={cn('min-w-0 truncate font-body text-[14px]', bold ? 'font-extrabold text-ink' : 'text-ink-muted')}>
             {preview}
           </span>
@@ -271,6 +375,38 @@ export function InboxList({ children }: { children: ReactNode }) {
   return <ul className="m-0 flex list-none flex-col p-0">{children}</ul>;
 }
 
+/** How many inbox rows render before "Load more". */
+export const INBOX_PAGE = 30;
+
+/**
+ * Renders a long inbox a page at a time. `resetKey` (filter + search) starts
+ * over at one page whenever it changes.
+ */
+export function useInboxPaging<T>(items: T[], resetKey: string) {
+  const [limit, setLimit] = useState(INBOX_PAGE);
+  useEffect(() => setLimit(INBOX_PAGE), [resetKey]);
+  return {
+    visible: items.length > limit ? items.slice(0, limit) : items,
+    remaining: Math.max(0, items.length - limit),
+    more: () => setLimit((n) => n + INBOX_PAGE),
+  };
+}
+
+export function LoadMoreRows({ remaining, onMore }: { remaining: number; onMore: () => void }) {
+  if (remaining <= 0) return null;
+  return (
+    <div className="flex justify-center pt-ds-3">
+      <button
+        type="button"
+        onClick={onMore}
+        className="ds-press inline-flex h-11 items-center rounded-full border-0 bg-surface-sunken px-[18px] font-body text-[14px] font-extrabold text-ink cursor-pointer focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      >
+        Load more ({remaining})
+      </button>
+    </div>
+  );
+}
+
 /* ─── thread ─────────────────────────────────────────── */
 
 export function ThreadTop({
@@ -281,6 +417,7 @@ export function ThreadTop({
   onBack,
   backLabel = 'Back to Messages',
   right,
+  profileHref,
 }: {
   name: string;
   sub?: ReactNode;
@@ -289,27 +426,57 @@ export function ThreadTop({
   onBack?: () => void;
   backLabel?: string;
   right?: ReactNode;
+  /** Makes the photo and name one link to the person's profile. */
+  profileHref?: string | null;
 }) {
+  const who = (
+    <>
+      <ChatAvatar name={name} src={avatar} role={role} size={40} badge />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-display text-[17px] font-extrabold text-ink">{name}</span>
+        {sub ? <span className="truncate font-body text-[13px] text-ink-muted">{sub}</span> : null}
+      </span>
+    </>
+  );
   return (
-    <div className="flex min-w-0 items-center gap-ds-3">
+    <div className="flex min-w-0 items-center gap-ds-2">
       {onBack ? (
         <button
           type="button"
           onClick={onBack}
           aria-label={backLabel}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-ds-full border-0 bg-transparent text-ink cursor-pointer hover:bg-surface-sunken"
+          className="-ml-ds-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-ds-full border-0 bg-transparent text-ink cursor-pointer hover:bg-surface-sunken"
         >
           <ArrowLeft size={22} weight="bold" aria-hidden />
         </button>
       ) : null}
-      <ChatAvatar name={name} src={avatar} role={role} size={40} />
-      <div className="min-w-0 flex-1">
-        <p className="m-0 flex min-w-0 items-center gap-[6px]">
-          <span className="truncate font-display text-[17px] font-extrabold text-ink">{name}</span>
-        </p>
-        {sub ? <p className="m-0 truncate font-body text-[13px] text-ink-muted">{sub}</p> : null}
-      </div>
-      {right}
+      {profileHref ? (
+        <Link
+          href={profileHref}
+          aria-label={`${name}, view profile`}
+          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-ds-3 rounded-ds-sm text-left no-underline focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        >
+          {who}
+        </Link>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-ds-3">{who}</div>
+      )}
+      {right ? <div className="flex shrink-0 items-center">{right}</div> : null}
+    </div>
+  );
+}
+
+/**
+ * The chat header pinned to the top of the screen on a phone while the
+ * conversation scrolls under it (WhatsApp). Sticky to the viewport: the shell
+ * hides its own top bar in a phone thread, and html/body clip rather than
+ * hide overflow, so nothing above turns into a scroll box. The negative
+ * margins cancel the shell's <main> padding so the bar runs edge to edge.
+ */
+export function PinnedThreadBar({ children }: { children: ReactNode }) {
+  return (
+    <div className="sticky top-0 z-10 -mx-ds-4 -mt-ds-4 bw-b-hair border-line-soft bg-surface-page px-ds-4 py-ds-2 md:-mx-ds-8 md:-mt-ds-5 md:px-ds-8">
+      {children}
     </div>
   );
 }

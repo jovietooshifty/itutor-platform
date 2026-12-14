@@ -3,15 +3,15 @@
 /**
  * ParentV2Shell — the new parent app's chrome.
  *
- * Wraps `NewUiShell` with the five tabs SCREEN_MAP's logic row 2 approved
- * (Home · Explore · Classes · Billing · Account, down from eight) and wires
- * them to routes. It does not touch `ParentShell`, which still renders the old
+ * Wraps `NewUiShell` with five tabs (Home · Explore · Classes · Messages ·
+ * Account; Billing became half of Classes on 13 Dec 2026) and wires them to
+ * routes. It does not touch `ParentShell`, which still renders the old
  * dark app for everyone the flag is off for.
  *
  * TABS ARE ROUTES, NOT STATE. Each tab pushes a URL, so the back button, a
  * refresh and a shared link all behave. `active` is derived from the pathname
  * rather than held in state, which means a deep link into /parent/billing
- * highlights Billing without the page having to say so.
+ * highlights Classes (Billing is half of that tab) without the page saying so.
  *
  * THE BILLING DOT. SCREEN_MAP logic row 5 makes the bottom-nav badge one of the
  * two entry points into Fix failed payment, so it is driven by the real
@@ -40,10 +40,14 @@ const ParentNotificationsV2 = dynamic(() => import('./ParentNotificationsV2'), {
 const TABS: Array<NavItem & { href: string }> = [
   { id: 'home', label: 'Home', icon: 'home', href: '/parent/dashboard' },
   { id: 'explore', label: 'Explore', icon: 'explore', href: '/parent/classes' },
-  // The merged Upcoming/Past Classes tab (SCREEN_MAP logic row 1). The old
-  // /parent/subscriptions and /parent/approvals both redirect to it.
+  // Classes and Billing are ONE tab now (owner, 12 Dec 2026 sprint, P8): a
+  // class row and its billing row were the same class twice. The tab lands on
+  // the class list; Billing is the second half of the switch at the top of
+  // both screens (ClassesBillingSwitch), so /parent/billing keeps this tab lit.
+  // The old /parent/subscriptions and /parent/approvals both redirect here.
   { id: 'classes', label: 'Classes', icon: 'classes', href: '/parent/my-classes' },
-  { id: 'billing', label: 'Billing', icon: 'billing', href: '/parent/billing' },
+  // The slot Billing freed. Same icon as the tutor's Messages tab.
+  { id: 'messages', label: 'Messages', icon: 'messages', href: '/parent/messages' },
   // QA handoff §1: the fifth tab is ACCOUNT and it lands on Settings, which
   // is now a tab root (nav shown, no back link). Profile is one row inside
   // it. The person icon is the Figma tab bar's.
@@ -63,7 +67,6 @@ const ACCOUNT_PREFIXES = [
   '/parent/calendar',
   '/parent/feedback',
   '/parent/rewards',
-  '/parent/messages',
 ];
 
 const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
@@ -73,6 +76,8 @@ function activeFromPath(pathname: string | null): string | undefined {
   if (ACCOUNT_PREFIXES.some((p) => under(pathname, p))) return 'account';
   // A tutor is opened from Explore (class page or the 1:1 tutors list).
   if (under(pathname, '/parent/tutors')) return 'explore';
+  // Billing is the second half of the Classes tab (see TABS).
+  if (under(pathname, '/parent/billing') || under(pathname, '/parent/transactions')) return 'classes';
   // Longest href first, so /parent/classes does not shadow a future
   // /parent/classes/[groupId] belonging to another tab.
   const match = [...TABS]
@@ -140,8 +145,14 @@ export default function ParentV2Shell({
     };
   }, [pathname]);
 
+  // The failed-payment dot moved with Billing onto the Classes tab; Messages
+  // carries the unread-message dot the header inbox shows.
   const items: NavItem[] = TABS.map((t) =>
-    t.id === 'billing' ? { ...t, badge: needsPayment } : { ...t }
+    t.id === 'classes'
+      ? { ...t, badge: needsPayment }
+      : t.id === 'messages'
+        ? { ...t, badge: unreadMessages > 0 }
+        : { ...t }
   );
 
   const active = activeFromPath(pathname);
@@ -182,12 +193,14 @@ export default function ParentV2Shell({
       }}
       logo={
         /* eslint-disable-next-line @next/next/no-img-element */
+        // The mark alone, as on the student and tutor bars: the "itutor"
+        // wordmark beside it was the parent bar's alone (owner, 13 Dec, X5).
         <img
-          src="/brand/itutor-logo.svg"
+          src="/brand/itutor-mark.svg"
           alt="iTutor"
-          width={97}
-          height={24}
-          className="block h-6 w-auto"
+          width={30}
+          height={26}
+          className="block h-[26px] w-[30px]"
         />
       }
       sideLogo={

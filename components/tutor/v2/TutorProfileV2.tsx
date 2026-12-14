@@ -11,7 +11,8 @@
  * - GET /api/tutor/payout-account -> payout account row
  * - useTutorCompletion -> photo, bio, 1:1 times and rate
  * - groups (status PUBLISHED) -> the "Group class" step
- * - ratings -> the Reviews row (Reviews lost its sidebar item in the new nav)
+ * - GET /api/tutor/reviews?summary=1 -> the Reviews row: every live group review
+ *   and 1:1 rating, the same total the Reviews page and the marketplace ranking use
  *
  * Left out, per the 2026-11-14 decisions: "Coupons & scholarships" and
  * "Invite a teacher" (Grow is Insights only). The d11 step table's "You can
@@ -86,7 +87,7 @@ function ProfileBody() {
   const [verification, setVerification] = useState<VerificationState | null | undefined>(undefined);
   const [account, setAccount] = useState<Account | undefined>(undefined);
   const [published, setPublished] = useState<number | null>(null);
-  const [reviews, setReviews] = useState<{ count: number; avg: number } | null>(null);
+  const [reviews, setReviews] = useState<{ count: number; avg: number } | null | undefined>(undefined);
   // The same server-computed checklist Home uses (lib/tutor/setupChecklist.ts).
   const [setup, setSetup] = useState<TutorSetup | null>(null);
 
@@ -104,7 +105,10 @@ function ProfileBody() {
         supabase.from('tutor_subjects').select('subjects(name, label)').eq('tutor_id', id).limit(1),
         supabase.auth.getUser(),
         supabase.from('groups').select('id', { count: 'exact', head: true }).eq('tutor_id', id).eq('status', 'PUBLISHED'),
-        supabase.from('ratings').select('stars').eq('tutor_id', id),
+        // Server total: group reviews + 1:1 ratings, deleted ones excluded (T28).
+        fetch('/api/tutor/reviews?summary=1', { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
         fetchVerification(),
         fetch('/api/tutor/payout-account', { cache: 'no-store' })
           .then((r) => (r.ok ? r.json() : null))
@@ -120,8 +124,8 @@ function ProfileBody() {
       setSubject(one?.label || one?.name || null);
       setEmailConfirmed(Boolean(user.data.user?.email_confirmed_at));
       setPublished(groups.count ?? 0);
-      const stars = ((ratings.data ?? []) as { stars: number }[]).map((r) => r.stars);
-      setReviews({ count: stars.length, avg: stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : 0 });
+      const sum = ratings?.summary as { count: number; average: number | null } | undefined;
+      setReviews(sum ? { count: sum.count, avg: sum.average ?? 0 } : null);
       setVerification(v);
       setAccount(acct ? (acct.account ?? null) : null);
     })();
@@ -300,12 +304,12 @@ function ProfileBody() {
         href="/tutor/reviews"
         icon={<Star size={20} weight="bold" />}
         title="Reviews"
-        detail={reviews ? (reviews.count ? `${reviews.avg.toFixed(1)} from ${reviews.count} review${reviews.count === 1 ? '' : 's'}` : 'No reviews yet') : '…'}
+        detail={reviews === undefined ? '…' : reviews === null ? 'See what students say' : reviews.count ? `${reviews.avg.toFixed(1)} from ${reviews.count} review${reviews.count === 1 ? '' : 's'}` : 'No reviews yet'}
       />
-      {/* The phone's way in to Clients (students and feedback) and to Coupons
+      {/* The phone's way in to Feedback (students, parents and feedback) and to Coupons
           & promotions; both are sidebar items on desktop. */}
       {desktop ? null : (
-        <Row href="/tutor/clients" icon={<UsersThree size={20} weight="bold" />} title="Clients" detail="Students, parents and feedback" />
+        <Row href="/tutor/clients" icon={<UsersThree size={20} weight="bold" />} title="Feedback" detail="Students, parents and feedback" />
       )}
       {desktop ? null : (
         <Row href="/tutor/coupons" icon={<Ticket size={20} weight="bold" />} title="Coupons & promotions" detail="Coupons, scholarships and class offers" />
@@ -444,11 +448,11 @@ function ProfileBody() {
               </div>
             ) : null}
             {step ? <StepList current={step} /> : <div className="mt-ds-3 h-[150px] animate-pulse rounded-ds-card bg-surface-sunken" />}
-            {step === 'Not applied' || step === 'Changes requested' ? (
+            {step === 'Not applied' || step === 'Rejected' ? (
               <div className="mt-ds-4">
                 {/* /tutor/verification goes to the v2 flow when it is on (middleware). */}
                 <Button onClick={() => router.push('/tutor/verification')}>
-                  {verification?.v2?.status === 'IN_PROGRESS' && !verification.v2.reason ? 'Continue verification' : 'Apply for verification'}
+                  {step === 'Rejected' ? 'Reapply' : verification?.v2?.status === 'IN_PROGRESS' && !verification.v2.reason ? 'Continue verification' : 'Apply for verification'}
                 </Button>
               </div>
             ) : null}

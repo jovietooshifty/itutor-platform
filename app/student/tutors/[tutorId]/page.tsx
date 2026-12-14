@@ -1,5 +1,6 @@
 'use client';
 
+import { relativeTime } from '@/lib/utils/relativeTime';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, useParams, usePathname } from 'next/navigation';
@@ -576,7 +577,8 @@ export default function TutorProfilePage() {
             stars: r.stars,
             comment: r.comment,
             who: (r.student?.full_name || 'A student').split(' ')[0],
-            when: new Date(r.created_at).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+            // Relative, as on every student-facing review (owner, 13 Dec 2026).
+            when: relativeTime(r.created_at),
           }))}
           rateLabel={v2Rate}
           showBook={tutor.subjects.length > 0}

@@ -95,6 +95,8 @@ export function RosterTab({ members, setMembers, group, isOneOnOne, atCapacity, 
   group: GroupDetail; isOneOnOne: boolean; atCapacity: boolean; onRefresh?: () => void;
 }) {
   const [inviteOpen, setInviteOpen] = useState<null | 'link' | 'user'>(null);
+  // Long rosters show 10 at a time, then "Show more" (owner, Dec 2026).
+  const [rosterLimit, setRosterLimit] = useState(10);
   const [inviteQuery, setInviteQuery] = useState('');
   const [inviteSending, setInviteSending] = useState(false);
   const [inviteError, setInviteError] = useState('');
@@ -276,11 +278,18 @@ export function RosterTab({ members, setMembers, group, isOneOnOne, atCapacity, 
               </tr>
             </thead>
             <tbody>
-              {visible.map((m) => (
+              {visible.slice(0, rosterLimit).map((m) => (
                 <RosterRow key={m.studentId} m={m} groupId={group.id} showSeat={showSeat} onUpdate={(p) => updateMember(m.studentId, p)} onRemoved={onRefresh} externalChannels={[group.whatsappLink && 'WhatsApp', group.googleClassroomLink && 'Google Classroom'].filter(Boolean).join(' and ') || undefined} />
               ))}
             </tbody>
           </table>
+          {visible.length > rosterLimit ? (
+            <div className="flex justify-center p-ds-3">
+              <Button variant="outline" size="md" onClick={() => setRosterLimit((n) => n + 10)}>
+                Show {Math.min(10, visible.length - rosterLimit)} more
+              </Button>
+            </div>
+          ) : null}
         </div>
       )}
 

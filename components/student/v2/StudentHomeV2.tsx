@@ -32,6 +32,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { isRatePromptDismissed } from '@/components/ratings/v2/RatePrompt';
 import { useRouter } from 'next/navigation';
 import {
   BookOpen,
@@ -51,7 +52,8 @@ import EditSubjectsSheetV2 from './EditSubjectsSheetV2';
 import ApprovedAwaitingPaymentCard from '@/components/classes/ApprovedAwaitingPaymentCard';
 import CampaignDashboardBanner from '@/components/classMatchWeek/CampaignDashboardBanner';
 import CampaignJoinCard from '@/components/classMatchWeek/CampaignJoinCard';
-import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
+import { subjectColor } from '@/components/parent/v2/subjectTile';
+import { RatePrompt } from '@/components/ratings/v2/RatePrompt';
 
 const TZ = 'America/Port_of_Spain';
 /** Trinidad is UTC-4 all year (no DST), so a fixed offset gives its calendar. */
@@ -71,9 +73,13 @@ type NextClass = {
 
 type HomePayload = {
   next: NextClass | null;
+  /** Subjects of the classes the student is in (may be absent on an older API). */
+  classSubjects?: string[];
   quests: { subjects: boolean; joinedClass: boolean; bookedTutor: boolean; invitedFriend?: boolean };
   finder: boolean;
 };
+
+type RateCandidate = { groupId: string; className: string; tutorName: string; tutorAvatar: string | null };
 
 type AttendanceRow = {
   start: string;
@@ -121,6 +127,23 @@ export function computeStreak(rows: AttendanceRow[], now = Date.now()) {
 
 function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+/** "CSEC History" and "History" are one subject: compare without the curriculum. */
+function subjectKey(s: string) {
+  return s.toLowerCase().replace(/\b(csec|cape|sea|cxc)\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+export function mergeSubjects(profile: string[], fromClasses: string[]): string[] {
+  const out = [...profile];
+  const keys = profile.map(subjectKey).filter(Boolean);
+  for (const s of fromClasses) {
+    const k = subjectKey(s);
+    if (!k || keys.some((p) => p === k || p.includes(k) || k.includes(p))) continue;
+    keys.push(k);
+    out.push(s);
+  }
+  return out;
 }
 
 function weekday(iso: string) {
@@ -183,15 +206,14 @@ function NextClassCard({ next, subjects }: { next: NextClass | null; subjects: s
   const startMs = new Date(next.start).getTime();
   const left = Math.max(0, startMs - now);
   const live = left === 0;
-  const code = subjectCode(next.subject || next.title);
 
   return (
     <section className="flex flex-col gap-ds-card rounded-ds-card bg-ink p-[18px] text-on-ink">
       <div className="flex items-center justify-between">
+        {/* The subject-code chip ("HI") is gone (owner, 13 Dec 2026). */}
         <span className="text-[12px] font-extrabold uppercase tracking-[1.2px] text-brand">
           {live ? 'Live now' : 'Next class'}
         </span>
-        <Tag tone="orange">{code}</Tag>
       </div>
       <div className="flex min-w-0 items-center gap-ds-3">
         {next.tutorAvatarUrl ? (
@@ -449,6 +471,8 @@ export default function StudentHomeV2() {
   const [attLoaded, setAttLoaded] = useState(false);
   const [error, setError] = useState(false);
   const [editSubjects, setEditSubjects] = useState(false);
+  const [toRate, setToRate] = useState<RateCandidate | null>(null);
+  const promptNow = useNow();
 
   // The same gates as the old dashboard: wrong role out, an unfinished
   // self-paying signup back to complete-role.
@@ -490,7 +514,41 @@ export default function StudentHomeV2() {
     if (profile?.role === 'student') void load();
   }, [profile?.role, load]);
 
+  // The rate-your-class nudge (owner, 13 Dec 2026): the first class the student
+  // may rate (they have joined a session of it) and has not dismissed.
+  useEffect(() => {
+    if (profile?.role !== 'student') return;
+    let cancelled = false;
+    fetch('/api/student/ratings', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (cancelled) return;
+        const list: Array<{ groupId: string; className: string; tutor: { name: string; avatar: string | null }; needsFirstSession?: boolean }> =
+          j?.data?.toRate?.classes ?? [];
+        const c = list.find((x) => !x.needsFirstSession && !isRatePromptDismissed(x.groupId));
+        setToRate(c ? { groupId: c.groupId, className: c.className, tutorName: c.tutor?.name ?? 'your tutor', tutorAvatar: c.tutor?.avatar ?? null } : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.role]);
+
+  // Never while that class is live or about to start: a prompt one minute
+  // into a session is exactly what the owner reported.
+  const next = home?.next ?? null;
+  const rateSuppressed =
+    !!toRate &&
+    !!next &&
+    next.kind === 'group' &&
+    next.href.endsWith(`/${toRate.groupId}`) &&
+    promptNow >= new Date(next.start).getTime() - 15 * 60_000 &&
+    promptNow <= (next.end ? new Date(next.end).getTime() : new Date(next.start).getTime() + 2 * 3_600_000);
+
   const subjects: string[] = profile?.subjects_of_study ?? [];
+  // Profile subjects plus the subjects of the classes the student is in, so a
+  // student in a History class sees History (owner, 13 Dec 2026).
+  const shownSubjects = useMemo(() => mergeSubjects(subjects, home?.classSubjects ?? []), [subjects, home?.classSubjects]);
   const firstName =
     profile?.display_name?.split(' ')[0] || profile?.full_name?.split(' ')[0] || 'there';
   // Quests read the profile live, so adding subjects ticks the first one off
@@ -501,12 +559,17 @@ export default function StudentHomeV2() {
 
   return (
     <div className="flex flex-col gap-ds-5 pb-ds-2">
-      <div className="flex items-center justify-between gap-ds-3">
-        <h1 className="ds-page-title m-0 min-w-0 truncate font-display font-extrabold text-ink">
+      {/* Owner, 13 Dec 2026: the greeting and the Form chip looked cut off
+          under the header. `truncate` clipped the display font's ascenders and
+          descenders (overflow hidden on a 1.08 line box) and pinned the chip
+          to a clipped baseline. The title now wraps with room above it, and
+          the chip sits on the first line. */}
+      <div className="flex items-start justify-between gap-ds-3 pt-ds-2">
+        <h1 className="ds-page-title m-0 min-w-0 break-words py-[2px] font-display font-extrabold leading-[1.2] text-ink">
           {`Hey ${firstName}`}
         </h1>
         {profile?.form_level ? (
-          <span className="shrink-0 rounded-[6px] bw-hair border-ink px-[11px] py-[7px] text-[13px] font-bold text-ink">
+          <span className="mt-[4px] shrink-0 rounded-[6px] bw-hair border-ink px-[11px] py-[7px] text-[13px] font-bold leading-[18px] text-ink">
             {profile.form_level}
           </span>
         ) : null}
@@ -524,6 +587,17 @@ export default function StudentHomeV2() {
       {/* Approved for a paid class and not paid yet: the Pay now card. Renders
           nothing otherwise. */}
       <ApprovedAwaitingPaymentCard variant="student" />
+
+      {toRate ? (
+        <RatePrompt
+          groupId={toRate.groupId}
+          className={toRate.className}
+          tutorName={toRate.tutorName}
+          tutorAvatar={toRate.tutorAvatar}
+          suppressed={rateSuppressed}
+          onRated={() => setToRate(null)}
+        />
+      ) : null}
 
       {/* Phone: one column in the frame's order (next, streak, quests,
           subjects). lg: the two wrappers become columns. */}
@@ -552,7 +626,7 @@ export default function StudentHomeV2() {
             <StreakCard rows={attendance} next={home?.next ?? null} loaded={attLoaded && !!home} />
           </div>
           <div className="order-4 lg:order-none">
-            <SubjectsBlock subjects={subjects} onEdit={() => setEditSubjects(true)} />
+            <SubjectsBlock subjects={shownSubjects} onEdit={() => setEditSubjects(true)} />
           </div>
           {/* lg and up only (approved 2026-11-07). PROVISIONAL: no frame. */}
           {home?.finder ? (

@@ -7,8 +7,9 @@
  *
  * Figma "iTutor Messages", Every state at a glance → Bubbles (1 Dec 2026):
  * - mine are dark green (ink) on the right, white text;
- * - others are white on the left with the name and avatar, and the role label
- *   (TEACHER / STUDENT / PARENT) next to the name;
+ * - others are white on the left with the name above the bubble and the
+ *   avatar carrying the role badge (colour key, 13 Dec 2026: green circle
+ *   student, navy square parent, yellow diamond teacher);
  * - a centred day divider ("TODAY") with rules either side;
  * - delivery under my newest message: "Delivered", then "Read";
  * - a message carrying a class link (lib/messaging/offerLink) renders as a
@@ -26,7 +27,7 @@ import { Flag } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
 import MessageAttachment, { type AttachmentMessage } from '@/components/messaging/MessageAttachment';
 import OfferCard from '@/components/messaging/OfferCard';
-import { ChatAvatar, RoleLabel } from '@/components/messaging/kit';
+import { ChatAvatar } from '@/components/messaging/kit';
 import { parseOfferLink } from '@/lib/messaging/offerLink';
 
 const TZ = 'America/Port_of_Spain';
@@ -145,8 +146,8 @@ export default function MessageThread({
             ) : null}
             {person && !sameRunAsPrev ? (
               <p className={cn('m-0 mb-[4px] flex items-center gap-[6px] pl-[42px]', newDay ? '' : 'mt-ds-3')}>
-                <span className="font-body text-[13px] font-extrabold text-ink">{person.name}</span>
-                <RoleLabel role={person.role} />
+                {/* The role is the badge on the avatar (colour key, 13 Dec 2026). */}
+                <span className="min-w-0 truncate font-body text-[13px] font-extrabold text-ink">{person.name}</span>
               </p>
             ) : null}
             <div
@@ -158,7 +159,7 @@ export default function MessageThread({
             >
               {person ? (
                 endsRun ? (
-                  <ChatAvatar name={person.name} src={person.avatar} role={person.role} size={34} />
+                  <ChatAvatar name={person.name} src={person.avatar} role={person.role} size={34} badge />
                 ) : (
                   <span className="w-[34px] shrink-0" aria-hidden />
                 )

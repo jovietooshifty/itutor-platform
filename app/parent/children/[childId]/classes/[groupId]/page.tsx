@@ -6,7 +6,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import { ArrowLeft, Calendar, Clock, Check, X, BookOpen, Eye, Loader2, MessageSquare, Users, Pin, Ban } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -41,7 +42,22 @@ type Data = {
 };
 
 export default function ParentViewClassPage() {
+  // New UI: this old dark page is not used. The parent's class view lives at
+  // /parent/classes/[groupId] (the student's own class page, read-only, about
+  // the chosen child, with the class's billing under it), so old links land
+  // there. isNewUiEnabled() is a build-time constant: no hook-order hazard.
+  if (isNewUiEnabled()) return <RedirectToClassView />;
   return <ParentShell><Content /></ParentShell>;
+}
+
+function RedirectToClassView() {
+  const { childId, groupId } = useParams<{ childId: string; groupId: string }>();
+  const router = useRouter();
+  useEffect(() => {
+    if (!groupId) return;
+    router.replace(`/parent/classes/${groupId}${childId ? `?child=${encodeURIComponent(childId)}` : ''}`);
+  }, [childId, groupId, router]);
+  return null;
 }
 
 function Content() {

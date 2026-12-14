@@ -30,7 +30,7 @@ import { Button, Card, QuestProgress, SectionHeader, Tag } from '@/components/ui
 import { ClassCardSlim } from '@/components/ui/ClassCardSlim';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
 import { cn } from '@/lib/utils';
-import { classSubline, type ClassItem } from './classState';
+import { breakLine, type ClassItem } from './classState';
 import type { TutorSetup, SetupItem } from '@/lib/tutor/setupChecklist';
 import { useTutorPayoutCurrency } from '@/lib/hooks/useTutorPayoutCurrency';
 
@@ -331,13 +331,14 @@ function AttentionCard({
 }
 
 function ClassLine({ c }: { c: ClassRowData }) {
+  // A class on a break (running, or booked and holding every upcoming
+  // session) says so instead of "No upcoming session": its sessions were
+  // cancelled for the break, which is not the same as missing (Dec 2026).
   const status =
     c.state === 'draft'
       ? 'Draft · not published'
-      : c.state === 'paused'
-        ? c.pause?.end
-          ? `On a break until ${new Date(c.pause.end).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: AST_TIME_ZONE })}`
-          : 'On a break'
+      : c.state === 'paused' || (!c.hasUpcoming && c.pause)
+        ? breakLine(c) ?? 'On a break'
         : null;
   return (
     <ClassCardSlim

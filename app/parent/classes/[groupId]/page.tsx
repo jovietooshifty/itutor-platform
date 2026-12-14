@@ -34,6 +34,7 @@ import { ParentClassDetailV2, type ChildEnrolment } from '@/components/parent/v2
 import ParentV2Shell from '@/components/parent/v2/ParentV2Shell';
 import { parentInitials } from '@/components/parent/v2/initials';
 import StudentEnrolledClassV2 from '@/components/student/v2/StudentEnrolledClassV2';
+import ParentClassBillingV2 from '@/components/parent/v2/ParentClassBillingV2';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui';
@@ -165,6 +166,14 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
     attendance: Record<string, Record<string, 'attended' | 'late' | 'missed'>>;
   } | null>(null);
   const [viewChildId, setViewChildId] = useState<string | null>(null);
+  // Billing opens a class for one child (`?child=`), at its billing section.
+  // Read once from the URL rather than useSearchParams, which would need a
+  // Suspense boundary around the whole page.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const child = new URLSearchParams(window.location.search).get('child');
+    if (child) setViewChildId(child);
+  }, []);
   useEffect(() => {
     if (!v2) return;
     let cancelled = false;
@@ -271,8 +280,12 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
           body: JSON.stringify({
             childId,
             groupId: group.id,
-            // Only the monthly subscribe reads a coupon.
-            ...(endpoint === '/api/parent/enroll-child/subscribe' && couponCode ? { couponCode } : {}),
+            // The monthly subscribe and the credit month both price the coupon
+            // in (the credit quote shown in the sheet already does).
+            ...((endpoint === '/api/parent/enroll-child/subscribe' || endpoint === '/api/parent/enroll-child/credit-month') &&
+            couponCode
+              ? { couponCode }
+              : {}),
           }),
         }
       );
@@ -377,7 +390,14 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
                   scholarship, or the class promotion. */}
               {isPaid && !isPreorder && readyChildId ? <CouponPriceNote quote={childQuote} /> : null}
               {isPaid && !isPreorder && !childFree && !isCrashCourse(group) ? (
-                <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} variant="ds" />
+                <CheckoutCreditsChoice
+                  groupId={group.id}
+                  value={creditChoice}
+                  onChange={setCreditChoice}
+                  variant="ds"
+                  childId={readyChildId}
+                  couponCode={couponCode}
+                />
               ) : null}
               {/* Securing a spot: the terms again at the point of choosing,
                   before the parent is sent to the card form. */}
@@ -440,6 +460,10 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
                     : undefined,
               }}
             />
+            {/* The class's billing for this child: next payment, history,
+                credits, pause or cancel. It used to be its own page under
+                Billing (removed 13 Dec 2026). Nothing for a free class. */}
+            <ParentClassBillingV2 key={`billing:${active.id}`} groupId={groupId} childId={active.id} />
           </div>
           {pickerSheet}
         </ParentV2Shell>
@@ -541,7 +565,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
                 <ChildPickerCheck groupId={group.id} onReady={setReadyChildId} showHeading={false}/>
 
                 {isPaid && !isPreorder && !isCrashCourse(group) ? (
-                  <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} />
+                  <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} childId={readyChildId} couponCode={couponCode} />
                 ) : null}
 
                 <button

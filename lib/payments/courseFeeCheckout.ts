@@ -248,7 +248,7 @@ export async function createCourseFeeCheckout(params: {
         currency: 'ttd',
         customer: customerId,
         description: `Crash course — ${group.name ?? 'class'} (one-time payment)`,
-        automatic_payment_methods: { enabled: true },
+        payment_method_types: ['card'], // card only (13 Dec): no Stripe Link / US bank promo on a TT$ charge
         metadata: {
           // The webhook routes 'course_fee' through handleSubscriptionPayment.
           kind: 'course_fee',

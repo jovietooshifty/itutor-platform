@@ -59,6 +59,7 @@ import { cn } from '@/lib/utils';
 import { ClassPreviewPane } from './ClassPreviewPane';
 import { useWide } from './useWide';
 import { subjectCode, subjectColor } from './subjectTile';
+import { fmtTTD } from '@/lib/utils/formatCurrency';
 
 type Subscription = {
   id: string;
@@ -85,6 +86,8 @@ type ChildClass = {
   className: string;
   tutorName: string | null;
   billed: boolean;
+  /** Approved for a paid class, not paid yet: no seat held (13 Dec, P3). */
+  awaitingPayment?: boolean;
 };
 
 /** A 1:1 session a child asked for. */
@@ -94,6 +97,8 @@ type SessionRequest = {
   tutorId?: string;
   minutes?: number;
   tutorName: string;
+  /** The session's subject, when the booking names one. */
+  subject?: string | null;
   when: string;
   priceWhenRequested: number;
   isFree: boolean;
@@ -114,8 +119,7 @@ type ClassRequest = {
   requiresTutorApproval?: boolean;
 };
 
-const TT = new Intl.NumberFormat('en-TT', { maximumFractionDigits: 0 });
-const money = (n: number) => `TT$${TT.format(Math.round(n))}`;
+const money = (n: number) => fmtTTD(Math.round(n));
 
 /**
  * Has this enrolment ended?
@@ -290,8 +294,10 @@ export default function ParentClassesV2() {
   // membership alone — a free class — shown as a Free row.
   const billedUpcoming = subs.filter((s) => !isPast(s));
   const billedKeys = new Set(billedUpcoming.map((s) => `${s.childId}:${s.groupId}`));
+  // An approved-but-unpaid paid class is not a Free class the child has: it is
+  // left out here and asked for on Home's "Pay now" card.
   const freeRows: Subscription[] = childClasses
-    .filter((c) => !billedKeys.has(`${c.childId}:${c.groupId}`))
+    .filter((c) => !c.awaitingPayment && !billedKeys.has(`${c.childId}:${c.groupId}`))
     .map((c) => ({
       id: `member:${c.childId}:${c.groupId}`,
       groupId: c.groupId,
@@ -405,8 +411,8 @@ export default function ParentClassesV2() {
               onClick={() => setOpenRequest({ kind: 'session', ...r })}
               tile={
                 <SubjectTile
-                  code={subjectCode(r.tutorName)}
-                  color={subjectColor(r.tutorName)}
+                  code={subjectCode(r.subject || '1:1 session')}
+                  color={subjectColor(r.subject || '1:1 session')}
                 />
               }
               title={`${r.childName.split(' ')[0]} asked for a session with ${r.tutorName}`}

@@ -1,7 +1,12 @@
 'use client';
 import { useState } from 'react';
-import MarketingShell from '@/components/landing/MarketingShell';
-import { ChevronRight, ChevronDown, Search } from 'lucide-react';
+import { PublicDocShell, DocTitle } from '@/components/ui/PublicDocShell';
+import { CaretDown, CaretRight, MagnifyingGlass } from '@phosphor-icons/react';
+
+// Help and support. Opened from the app's "Help and support" rows, so it uses
+// the design system's light page (PublicDocShell: signed-in header with a way
+// back to the dashboard, bottom safe-area padding) rather than the marketing
+// shell (owner, 13 Dec 2026). The article text is unchanged.
 
 const CATS=[
   {id:'getting-started',label:'Getting Started',desc:'Create your account, verify as a tutor, link a child\'s profile',articles:[
@@ -47,12 +52,17 @@ const slug=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-');
 function Article({title,body}:{title:string;body:string}){
   const[open,setOpen]=useState(false);
   return(
-    <div className="border-b border-black/10">
-      <button onClick={()=>setOpen(v=>!v)} className="flex w-full items-center justify-between py-4 text-left hover:text-[#199356] transition-colors">
-        <span className="font-medium text-black">{title}</span>
-        <ChevronDown className={`h-4 w-4 text-black/50 transition-transform ${open?'rotate-180':''}`}/>
+    <div className="bw-b-hair border-line-soft last:border-b-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={()=>setOpen(v=>!v)}
+        className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-ds-3 border-0 bg-transparent px-0 py-ds-3 text-left font-body text-[15px] font-bold leading-[21px] text-ink"
+      >
+        <span>{title}</span>
+        <CaretDown size={16} weight="bold" aria-hidden className={`shrink-0 text-ink-muted transition-transform ${open?'rotate-180':''}`}/>
       </button>
-      {open&&<div className="pb-6 text-[#555555] leading-relaxed whitespace-pre-line">{body}</div>}
+      {open&&<div className="whitespace-pre-line pb-ds-4 text-[15px] leading-[23px] text-ink-muted">{body}</div>}
     </div>
   );
 }
@@ -63,45 +73,55 @@ export default function HelpPage(){
   const filtered=lower?CATS.filter(c=>c.label.toLowerCase().includes(lower)||c.articles.some(a=>a.title.toLowerCase().includes(lower)||a.body.toLowerCase().includes(lower))):CATS;
 
   return(
-    <MarketingShell>
-      <section className="mx-auto max-w-5xl px-6 py-24 text-center sm:py-32">
-        <h1 className="text-5xl font-bold leading-tight tracking-tight sm:text-6xl">How can we help you?</h1>
-        <p className="mt-4 text-[#555555] max-w-xl mx-auto">Browse articles or search for answers. Can&apos;t find what you need? Email us directly.</p>
-        <div className="mx-auto mt-8 flex max-w-2xl items-center gap-3 rounded-full border border-black/15 bg-[#F5F5F5] px-5 py-4">
-          <Search className="h-5 w-5 text-black/50 shrink-0"/>
-          <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder='Search for answers… (e.g. "how do I book a session", "refund policy")' className="w-full bg-transparent text-base text-black placeholder:text-black/40 focus:outline-none"/>
-        </div>
-      </section>
+    <PublicDocShell width="wide">
+      <DocTitle title="How can we help?">
+        <p className="m-0">Browse the topics or search the articles. Can&apos;t find it? Email us.</p>
+      </DocTitle>
 
-      <section className="mx-auto max-w-6xl px-6 pb-16">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <label className="flex min-h-12 items-center gap-ds-2 rounded-ds-btn bw-hair border-ink bg-surface-card px-ds-3">
+        <MagnifyingGlass size={20} aria-hidden className="shrink-0 text-ink-muted"/>
+        <span className="sr-only">Search help articles</span>
+        <input
+          type="search"
+          value={search}
+          onChange={e=>setSearch(e.target.value)}
+          placeholder="Search help, e.g. refunds"
+          className="h-11 w-full min-w-0 border-0 bg-transparent font-body text-[16px] text-ink placeholder:text-ink-muted focus:outline-none"
+        />
+      </label>
+
+      {!lower&&(
+        <nav aria-label="Help topics" className="mt-ds-4 grid gap-ds-2 sm:grid-cols-2">
           {CATS.map(c=>(
-            <a key={c.id} href={`#${slug(c.label)}`} className="group flex items-start justify-between gap-3 rounded-2xl border border-black/10 bg-[#F5F5F5] p-6 transition-colors hover:border-[#199356]">
-              <div><p className="font-semibold text-black">{c.label}</p><p className="mt-1 text-sm text-[#555555]">{c.desc}</p></div>
-              <ChevronRight className="h-5 w-5 shrink-0 text-black/40 transition-transform group-hover:translate-x-1 group-hover:text-[#199356]"/>
+            <a key={c.id} href={`#${slug(c.label)}`} className="ds-press flex min-h-11 items-center justify-between gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-4 no-underline">
+              <span className="min-w-0">
+                <span className="block font-body text-[15px] font-extrabold text-ink">{c.label}</span>
+                <span className="mt-[2px] block text-[13px] leading-[18px] text-ink-muted">{c.desc}</span>
+              </span>
+              <CaretRight size={18} weight="bold" aria-hidden className="shrink-0 text-ink-muted"/>
             </a>
           ))}
-        </div>
-      </section>
+        </nav>
+      )}
 
-      <div className="mx-auto max-w-4xl px-6 pb-24">
-        {filtered.length===0&&<p className="py-12 text-center text-[#555555]">No articles match your search.</p>}
+      <div className="mt-ds-5 flex flex-col gap-ds-3">
+        {filtered.length===0&&<p className="m-0 rounded-ds-card bg-surface-sunken p-ds-4 text-center text-[15px] text-ink-muted">No articles match your search.</p>}
         {filtered.map(c=>(
-          <section key={c.id} id={slug(c.label)} className="pt-16 first:pt-0">
-            <h2 className="text-2xl font-bold sm:text-3xl">{c.label}</h2>
-            <p className="mt-1 text-sm text-[#555555]">{c.desc}</p>
-            <div className="mt-6">
+          <section key={c.id} id={slug(c.label)} className="scroll-mt-[72px] rounded-ds-card bw-hair border-border bg-surface-card px-ds-4 pt-ds-4 pb-ds-1">
+            <h2 className="m-0 font-display text-[20px] font-extrabold leading-[24px] text-ink">{c.label}</h2>
+            <p className="m-0 mt-[2px] text-[13px] leading-[18px] text-ink-muted">{c.desc}</p>
+            <div className="mt-ds-2">
               {c.articles.filter(a=>!lower||a.title.toLowerCase().includes(lower)||a.body.toLowerCase().includes(lower)).map((a,i)=><Article key={i} title={a.title} body={a.body}/>)}
             </div>
           </section>
         ))}
       </div>
 
-      <section className="border-t border-black/5 bg-[#F5F5F5] py-20 text-center">
-        <h2 className="text-2xl font-bold sm:text-3xl">Still need help?</h2>
-        <p className="mt-3 text-[#555555]">Our support team is available Monday – Friday, 8 AM – 6 PM AST.</p>
-        <a href="mailto:support@myitutor.com" className="mt-6 inline-block text-lg font-semibold text-[#199356] hover:underline">support@myitutor.com</a>
+      <section className="mt-ds-5 rounded-ds-card bg-ink p-ds-4 text-on-ink">
+        <h2 className="m-0 font-display text-[20px] font-extrabold leading-[24px]">Still need help?</h2>
+        <p className="m-0 mt-ds-1 text-[15px] leading-[22px] text-on-ink-muted">Our support team is available Monday to Friday, 8 AM to 6 PM AST.</p>
+        <a href="mailto:support@myitutor.com" className="mt-ds-3 inline-flex min-h-11 items-center rounded-ds-btn bg-brand px-ds-4 font-body text-[15px] font-extrabold text-ink no-underline">support@myitutor.com</a>
       </section>
-    </MarketingShell>
+    </PublicDocShell>
   );
 }

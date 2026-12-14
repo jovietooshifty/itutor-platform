@@ -50,6 +50,7 @@ import { scheduleLine } from './ParentClassDetailV2';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
 import { initials } from '@/lib/utils/initials';
 import { classTypeLine } from '@/lib/classes/classTypeLine';
+import { relativeTime } from '@/lib/utils/relativeTime';
 
 type Tutor = {
   id: string;
@@ -242,7 +243,7 @@ export default function ParentTutorProfileV2() {
               stars: r.stars,
               comment: r.comment,
               who: (r.student?.full_name || 'A student').split(' ')[0],
-              when: new Date(r.created_at).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+              when: relativeTime(r.created_at),
             }))
           );
         }

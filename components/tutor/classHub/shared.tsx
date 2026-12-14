@@ -113,7 +113,10 @@ export type GroupSession = {
   date: string;
   durationMin: number;
   status: 'upcoming' | 'past';
+  /** 'cancelled' when the occurrence is cancelled (cancelled_at / status). */
   attendanceStatus?: string;
+  /** Why it was cancelled, e.g. "Class break". */
+  cancellationNote?: string | null;
   paymentStatus?: string;
   /** Per-session relocation (242). NULL means the class venue. */
   venueId?: string | null;

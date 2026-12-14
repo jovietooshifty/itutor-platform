@@ -36,7 +36,6 @@ import { formatOffersSeat, CLASS_SEAT_MINIMUM } from '@/lib/utils/seatCapacity';
 import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/InPersonSection';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import { LessonCard } from '@/components/parent/v2/ParentExploreV2';
-import ScrollRow from '@/components/ui/ScrollRow';
 import { Button, Tag } from '@/components/ui';
 import { Sheet } from '@/components/parent/v2/Sheet';
 import { ClassCover } from '@/components/parent/v2/ClassCover';
@@ -45,6 +44,8 @@ import {
   DS_CARD, DS_INPUT, DS_LABEL, DS_PILL, DS_PILL_ON,
 } from './shared';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
+import { classNameError } from '@/lib/classes/classNameRule';
+import { resolveScheduleEntries, withRemainingSessions } from '@/lib/utils/scheduleFormat';
 
 export const SETTINGS_SECTIONS = [
   { id: 'basics',    label: 'Display',           icon: Info },
@@ -193,6 +194,11 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
   const [deleteError, setDeleteError] = useState('');
   const [saveError, setSaveError] = useState('');
   const [saveOk, setSaveOk] = useState(false);
+  // Shown under the title only once the tutor has changed it, so an existing
+  // short name (a class called "n") is flagged as soon as they touch it.
+  const titleError = draft.title !== (JSON.parse(savedRef.current) as GroupDetail).title || saveError
+    ? classNameError(draft.title)
+    : null;
 
   useEffect(() => {
     supabase
@@ -222,6 +228,14 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
   };
 
   const handleSave = async () => {
+    // Same rule as the server (lib/classes/classNameRule), said before the
+    // round trip. Sends the tutor to the field when it is on another section.
+    const nameProblem = classNameError(draft.title);
+    if (nameProblem) {
+      setSaveError(nameProblem);
+      setSection('basics');
+      return;
+    }
     setSaving(true);
     setSaveError('');
     setSaveOk(false);
@@ -434,11 +448,11 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
       }
       if (res.status === 409 && json.error === 'has_future_sessions') {
         const count = json.count ?? 'upcoming';
-        setDeleteError(`This class has ${count} upcoming session${count === 1 ? '' : 's'}. Click "Delete anyway" to cancel them all and delete the class.`);
+        setDeleteError(`This class has ${count} upcoming session${count === 1 ? '' : 's'}. Press "Archive anyway" to cancel them all and archive the class.`);
       } else if (res.status === 409) {
-        setDeleteError(json.message ?? 'Cannot delete class — resolve outstanding items first.');
+        setDeleteError(json.message ?? 'This class can’t be archived yet. Resolve the outstanding items first.');
       } else {
-        setDeleteError(json.error ?? 'Failed to delete. Please try again.');
+        setDeleteError(json.error ?? 'Couldn’t archive the class. Please try again.');
       }
     } catch {
       setDeleteError('Network error. Please try again.');
@@ -468,7 +482,9 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
       <div className="grid gap-ds-4 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-ds-5">
         {/* Section nav. Phones: a scrolling pill row. Wide: a column of rows. */}
         <nav aria-label="Settings sections" className="min-w-0">
-          <ScrollRow className="lg:hidden">
+          {/* Wraps on phones: in a scroll row the › button covered the last
+              pill (owner, Dec 2026). */}
+          <div className="flex flex-wrap gap-ds-2 lg:hidden">
             {visibleSections.map((s) => {
               const Icon = s.icon;
               const active = section === s.id;
@@ -490,7 +506,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                 </button>
               );
             })}
-          </ScrollRow>
+          </div>
 
           <div className="hidden flex-col gap-[2px] lg:flex">
             {visibleSections.map((s) => {
@@ -526,7 +542,17 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
             <>
               <SettingsHead title="Display" desc="Control how your class appears to students in the marketplace." />
               <SetField label="Class title">
-                <input value={draft.title} onChange={(e) => d('title', e.target.value)} maxLength={NAME_MAX_LENGTH} className={DS_INPUT} />
+                <input
+                  value={draft.title}
+                  onChange={(e) => d('title', e.target.value)}
+                  maxLength={NAME_MAX_LENGTH}
+                  aria-invalid={Boolean(titleError)}
+                  aria-describedby={titleError ? 'class-title-error' : undefined}
+                  className={DS_INPUT}
+                />
+                {titleError ? (
+                  <p id="class-title-error" role="alert" className="m-0 mt-ds-1 text-[13px] font-bold text-danger [text-wrap:pretty]">{titleError}</p>
+                ) : null}
               </SetField>
               <div className="grid gap-ds-3 sm:grid-cols-2">
                 <SetField label="Subject">
@@ -893,8 +919,10 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                     <Trash2 className="size-5" />
                   </span>
                   <div className="min-w-0 flex-1 basis-[200px]">
-                    <div className="text-[15px] font-extrabold text-ink">Delete class</div>
-                    <div className="text-[13px] leading-[18px] text-ink-muted">Permanently archive this class and all its data.</div>
+                    <div className="text-[15px] font-extrabold text-ink">Archive class</div>
+                    <div className="text-[13px] leading-[18px] text-ink-muted [text-wrap:pretty]">
+                      Takes it off your list and the marketplace and cancels its sessions. Nothing is deleted: you can reactivate it under Archived.
+                    </div>
                   </div>
                   <Button
                     variant="outline"
@@ -902,7 +930,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                     className="text-danger"
                     onClick={() => { setDeleteOpen(true); setDeleteConfirmText(''); setDeleteReason(''); setDeleteError(''); }}
                   >
-                    Delete class
+                    Archive class
                   </Button>
                 </div>
               </div>
@@ -915,14 +943,14 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
       <Sheet
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
-        title={<>Delete &ldquo;{group.title}&rdquo;?</>}
-        label={`Delete ${group.title}?`}
+        title={<>Archive &ldquo;{group.title}&rdquo;?</>}
+        label={`Archive ${group.title}?`}
         footer={
           <div className="flex flex-wrap justify-end gap-ds-2">
             <Button variant="outline" size="sm" onClick={() => setDeleteOpen(false)}>Cancel</Button>
-            {deleteError.includes('Delete anyway') && (
+            {deleteError.includes('Archive anyway') && (
               <Button variant="danger" size="sm" onClick={() => handleDelete(true)} disabled={deleting}>
-                {deleting ? <><span className={SPINNER} />Deleting…</> : 'Delete anyway'}
+                {deleting ? <><span className={SPINNER} />Archiving…</> : 'Archive anyway'}
               </Button>
             )}
             <Button
@@ -931,15 +959,18 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
               onClick={() => handleDelete(false)}
               disabled={deleteConfirmText.trim() !== group.title.trim() || deleting}
             >
-              {deleting ? <><span className={SPINNER} />Deleting…</> : 'Delete class'}
+              {deleting ? <><span className={SPINNER} />Archiving…</> : 'Archive class'}
             </Button>
           </div>
         }
       >
         <div className="flex flex-col gap-ds-4">
-          <p className="m-0 text-[14px] font-extrabold text-danger">This action cannot be undone.</p>
-          <div className="rounded-ds-card bw-hair border-danger/40 bg-danger/10 px-ds-3 py-ds-2 text-[14px] leading-5 text-ink">
-            All sessions, roster data, and stream posts will be archived. Past earnings and payment records are preserved.
+          {/* What DELETE /api/classes/[id] actually does: archives the class
+              (archived_at + status ARCHIVED), cancels its sessions and refunds
+              secured places. Nothing is deleted, and Classes → Archived can
+              reactivate it. "Permanently archive" said two things at once. */}
+          <div className="rounded-ds-card bw-hair border-danger bg-danger-soft px-ds-3 py-ds-2 text-[14px] leading-5 text-ink [text-wrap:pretty]">
+            Upcoming sessions are cancelled, students lose access, and anyone who secured a place is refunded. Roster, posts and payment records are kept, and you can reactivate the class later.
           </div>
           <label className="flex flex-col gap-ds-1">
             <span className={DS_LABEL}>Type <span className="normal-case tracking-normal text-ink [overflow-wrap:anywhere]">{group.title}</span> to confirm</span>
@@ -957,7 +988,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
         </div>
       </Sheet>
 
-      <UnsavedBar dirty={dirty} onSave={handleSave} onDiscard={handleDiscard} saveLabel="Save class settings" saving={saving} />
+      <UnsavedBar dirty={dirty} onSave={handleSave} onDiscard={handleDiscard} saving={saving} />
     </div>
   );
 }
@@ -1071,7 +1102,30 @@ export function ClassPreviewCard({ draft, enrolledCount }: { draft: any; enrolle
   // The Explore card students see in the new UI (LessonCard), fed the draft.
   // It is the same component, so the preview cannot drift from the real thing.
   const { profile } = useProfile();
-  const firstLine = typeof draft.scheduleDisplay === 'string' ? draft.scheduleDisplay.split(/\r?\n/)[0] : '';
+  // The schedule comes from the class's real sessions, the way the
+  // marketplace reads it (app/api/groups: resolveScheduleEntries over the
+  // series that still have a session ahead). It used to read the old echo
+  // columns schedule_display / schedule_data, which nothing writes any more,
+  // so a class with 40 sessions previewed as "Schedule to be announced".
+  const [entries, setEntries] = useState<ReturnType<typeof resolveScheduleEntries>>([]);
+  useEffect(() => {
+    if (!draft?.id) return;
+    let alive = true;
+    fetch(`/api/groups/${draft.id}/sessions`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!alive || !j) return;
+        const rows = withRemainingSessions((j.sessions ?? []) as any[]);
+        setEntries(
+          resolveScheduleEntries({
+            sessionRows: rows,
+            occurrences: rows.flatMap((r: any) => r.occurrences ?? []),
+          })
+        );
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [draft?.id]);
   const monthly = draft.billingModel === 'per-month' ? Number(draft.pricePerSession) || 0 : 0;
   return (
     <div className="pointer-events-none w-full max-w-sm select-none" aria-hidden>
@@ -1085,10 +1139,10 @@ export function ClassPreviewCard({ draft, enrolledCount }: { draft: any; enrolle
           tutorAvatar: profile?.avatar_url ?? null,
           subject: draft.subject || 'General',
           level: draft.level ? formatLevel(draft.level) : '',
-          day: firstLine,
+          day: '',
           time: '',
-          hasCompactSchedule: false,
-          scheduleEntries: Array.isArray(draft.scheduleData) ? draft.scheduleData : [],
+          hasCompactSchedule: entries.length > 0,
+          scheduleEntries: entries,
           monthlyPrice: monthly,
           coursePrice: draft.isCrashCourse ? Number(draft.coursePrice) || null : null,
           seats: { taken: enrolledCount },

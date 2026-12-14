@@ -24,13 +24,27 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     if (!actor.authorized) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     // Try deleting as an occurrence first
+    // Scoped to THIS class: the ownership check above is on groupId, so an
+    // occurrence id from another tutor's class must not be deletable through
+    // it. The !inner join filters on the session's class.
     const { data: occurrence } = await service
       .from('group_session_occurrences')
-      .select('id')
+      .select('id, scheduled_start_at, session:group_sessions!inner(group_id)')
       .eq('id', occurrenceId)
+      .eq('session.group_id', groupId)
       .maybeSingle();
 
     if (occurrence) {
+      // A session that has started is history: deleting it would also delete
+      // its attendance (ON DELETE CASCADE). The Sessions tab no longer offers
+      // Cancel on one; this holds for any other caller too.
+      const startMs = new Date((occurrence as any).scheduled_start_at ?? '').getTime();
+      if (Number.isFinite(startMs) && startMs <= Date.now()) {
+        return NextResponse.json(
+          { error: 'This session has already started, so it can’t be cancelled.' },
+          { status: 409 }
+        );
+      }
       const { error } = await service
         .from('group_session_occurrences')
         .delete()

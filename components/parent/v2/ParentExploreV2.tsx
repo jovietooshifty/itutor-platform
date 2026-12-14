@@ -253,7 +253,8 @@ function ChipRow({ chips, activeChip, onChipChange }: Pick<ParentExploreV2Props,
     // Horizontally scrollable, and the scrollbar is hidden rather than styled:
     // the frame shows the row bleeding off the right edge as the affordance.
     <div className="-mx-ds-4 overflow-x-auto px-ds-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <div className="flex w-max gap-ds-2">
+      {/* pr-ds-4: the last chip stopped flush against the screen edge. */}
+      <div className="flex w-max gap-ds-2 pr-ds-4">
         {chips.map((c) => {
           const active = activeChip === c;
           return (
@@ -263,7 +264,7 @@ function ChipRow({ chips, activeChip, onChipChange }: Pick<ParentExploreV2Props,
               aria-pressed={active}
               onClick={() => onChipChange(c)}
               className={cn(
-                'ds-press rounded-ds-full bw-hair px-ds-3 py-[7px] font-body text-[13px] font-extrabold cursor-pointer',
+                'ds-press inline-flex min-h-[44px] items-center rounded-ds-full bw-hair px-ds-3 py-[7px] font-body text-[13px] font-extrabold cursor-pointer',
                 'whitespace-nowrap focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink',
                 active ? 'bg-ink border-ink text-on-ink' : 'bg-surface-card border-border text-ink'
               )}

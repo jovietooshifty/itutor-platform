@@ -43,24 +43,52 @@ export function isLongPause(start: string | Date, end: string | Date): boolean {
   return pauseLengthDays(start, end) >= LONG_PAUSE_WEEKS * 7;
 }
 
-/**
- * The first calendar day (YYYY-MM-DD) a break can start on and still pass
- * hasSufficientNotice. The forms send a picked day as 12:00 UTC, so a day only
- * counts when its noon is at least PAUSE_NOTICE_DAYS away: the date of "now + 7
- * days" is often one day too early (picked at 14:00, its noon is already past).
- */
-export function earliestPauseStartDate(now: Date = new Date()): string {
-  const limit = now.getTime() + PAUSE_NOTICE_DAYS * DAY_MS;
-  const day = new Date(limit).toISOString().slice(0, 10);
-  const noon = new Date(`${day}T12:00:00Z`).getTime();
-  return noon >= limit ? day : new Date(noon + DAY_MS).toISOString().slice(0, 10);
+/** The time zone the notice rule counts calendar days in (classes are scheduled in Trinidad). */
+export const PAUSE_NOTICE_TIME_ZONE = 'America/Port_of_Spain';
+
+/** The calendar date (YYYY-MM-DD) of an instant, in `timeZone`. */
+export function calendarDateIn(when: string | Date, timeZone: string = PAUSE_NOTICE_TIME_ZONE): string | null {
+  const d = new Date(when);
+  if (!Number.isFinite(d.getTime())) return null;
+  // en-CA formats as YYYY-MM-DD.
+  return d.toLocaleDateString('en-CA', { timeZone });
 }
 
-/** Has the caller given enough notice for a change taking effect at `when`? */
-export function hasSufficientNotice(when: string | Date, now: Date = new Date()): boolean {
-  const t = new Date(when).getTime();
-  if (!Number.isFinite(t)) return false;
-  return t - now.getTime() >= PAUSE_NOTICE_DAYS * DAY_MS;
+function addDaysToDate(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/**
+ * The first calendar day (YYYY-MM-DD) a break can start on: today in Trinidad
+ * plus PAUSE_NOTICE_DAYS calendar days.
+ *
+ * Notice is counted in CALENDAR DAYS in the class's time zone, not in 7 x 24
+ * hours from this instant. The forms send a picked day as 12:00 UTC (8 AM in
+ * Trinidad), so the old instant-based rule refused "today + 7" whenever it was
+ * picked after 8 AM, and it took "today" from the UTC date: at 8 PM on 11 Dec
+ * in Trinidad (already 12 Dec in UTC) it offered 19 Dec instead of 18 Dec
+ * (owner, 11 Dec 2026). The rule is still seven days' notice; only the counting
+ * is now the way a family reads a calendar.
+ */
+export function earliestPauseStartDate(now: Date = new Date(), timeZone: string = PAUSE_NOTICE_TIME_ZONE): string {
+  const today = calendarDateIn(now, timeZone) ?? now.toISOString().slice(0, 10);
+  return addDaysToDate(today, PAUSE_NOTICE_DAYS);
+}
+
+/**
+ * Has the caller given enough notice for a change taking effect at `when`?
+ * True when `when` falls on or after earliestPauseStartDate(now), both read as
+ * calendar dates in Trinidad.
+ */
+export function hasSufficientNotice(
+  when: string | Date,
+  now: Date = new Date(),
+  timeZone: string = PAUSE_NOTICE_TIME_ZONE
+): boolean {
+  const day = calendarDateIn(when, timeZone);
+  if (!day) return false;
+  return day >= earliestPauseStartDate(now, timeZone);
 }
 
 /**
@@ -191,7 +219,7 @@ export async function scheduleTutorPause(
         })
       : null;
 
-    await admin
+    const { error: rowErr } = await admin
       .from('group_enrollments')
       .update({
         pause_reason: 'tutor_break',
@@ -205,19 +233,33 @@ export async function scheduleTutorPause(
         pause_notified_at: null,
       })
       .eq('id', row.id);
+    if (rowErr) {
+      // Said, not swallowed: a family whose row did not take the break would
+      // still be billed through it (Dec 2026: "Break saved" with nothing stored).
+      console.error(`[tutorPause] could not record the break on enrolment ${row.id}:`, rowErr.message);
+      return { ok: false, reason: 'could_not_record_break' };
+    }
 
     adjusted[row.id] = adjustedRenewal;
   }
 
   // Seats held: new enrolment shut until the class comes back.
-  await admin
+  const { error: closeErr } = await admin
     .from('groups')
     .update({ enrolment_closed_until: params.pauseEnd })
     .eq('id', params.groupId);
+  if (closeErr) console.error('[tutorPause] could not close enrolment for the break:', closeErr.message);
   // The break itself, on the class (migration 281), so the class reads as
   // paused with or without paying families. Separate write: a missing column
   // must not undo the enrolment closure above.
-  await writeClassBreakWindow(admin, params.groupId, { paused_from: params.pauseStart, paused_until: params.pauseEnd });
+  const windowSaved = await writeClassBreakWindow(admin, params.groupId, { paused_from: params.pauseStart, paused_until: params.pauseEnd });
+
+  // Neither class-level record took and no family row carries it: nothing
+  // anywhere says this class has a break, so reporting success would be a lie
+  // the tutor finds out about later (the "5 classes paused" line that vanished).
+  if (closeErr && !windowSaved && enrolments.length === 0) {
+    return { ok: false, reason: 'could_not_record_break' };
+  }
 
   return { ok: true, affected: enrolments.length, adjustedRenewalByEnrolment: adjusted };
 }

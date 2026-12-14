@@ -10,6 +10,7 @@ import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import ParentV2Shell from '@/components/parent/v2/ParentV2Shell';
 import { parentInitials } from '@/components/parent/v2/initials';
 import ParentBillingV2 from '@/components/parent/v2/ParentBillingV2';
+import { ClassesBillingSwitch } from '@/components/parent/v2/ClassesBillingSwitch';
 
 type NotifRow = { id: string; title: string; message: string; type: string; created_at: string; is_read: boolean };
 
@@ -25,7 +26,8 @@ function BillingV2Route() {
   const initials = parentInitials(profile);
 
   return (
-    <ParentV2Shell initials={initials} width="wide">
+    <ParentV2Shell initials={initials} width="wide" title="Billing">
+      <ClassesBillingSwitch value="billing" />
       <ParentBillingV2 />
     </ParentV2Shell>
   );

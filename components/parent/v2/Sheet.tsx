@@ -10,6 +10,13 @@
  *
  * Portalled through DsPortal, so it keeps the design-system tokens after
  * leaving .ds-root in the DOM.
+ *
+ * FULL-SCREEN SCRIM (13 Dec 2026). The scrim used to fill only the panel's
+ * container, which follows the visual viewport, so on phones a bright strip
+ * stayed at the top under the status bar. It is now its own fixed layer that
+ * reaches past every edge (into the safe areas, at least the large viewport
+ * tall), and while a sheet is open the browser's theme colour is dimmed to
+ * match, for browsers that paint the status bar from it.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -29,7 +36,36 @@ export interface SheetProps {
   footer?: ReactNode;
 }
 
+// The page colour (#f2f4ef) under the 40% ink scrim (#0d2318): what the
+// status-bar strip should look like while a sheet is open.
+const SCRIM_THEME = '#96a099';
+
+/**
+ * Dims <meta name="theme-color"> while a sheet is open and puts it back after.
+ * Nested sheets restore in reverse order because each keeps what it replaced.
+ */
+function useScrimThemeColor(open: boolean) {
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return;
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not([media])');
+    const created = !meta;
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      document.head.appendChild(meta);
+    }
+    const previous = meta.content;
+    meta.content = SCRIM_THEME;
+    return () => {
+      if (!meta) return;
+      if (created) meta.remove();
+      else meta.content = previous;
+    };
+  }, [open]);
+}
+
 export function Sheet({ open, onClose, title, label, children, footer }: SheetProps) {
+  useScrimThemeColor(open);
   // Swipe down on the handle / title row to dismiss (phones). The panel follows
   // the finger; past 90px, or a quick flick, it closes, otherwise it springs back.
   const [dragY, setDragY] = useState(0);
@@ -73,11 +109,19 @@ export function Sheet({ open, onClose, title, label, children, footer }: SheetPr
         className="fixed inset-x-0 z-50 flex items-end justify-center overscroll-contain md:items-center md:p-ds-8"
         style={{ top: 'var(--vv-t, 0px)', height: 'var(--vv-h, 100dvh)' }}
       >
+        {/* Fixed, not absolute: the container above follows the visual
+            viewport and stops short of the status bar. The scrim reaches past
+            all four edges instead, so no strip of page shows round it. */}
         <button
           type="button"
           aria-label="Close"
           onClick={onClose}
-          className="absolute inset-0 cursor-default touch-none border-0 bg-ink/40"
+          className="fixed inset-x-0 cursor-default touch-none border-0 bg-ink/40"
+          style={{
+            top: 'calc(-1 * env(safe-area-inset-top, 0px) - 1px)',
+            bottom: 'calc(-1 * env(safe-area-inset-bottom, 0px) - 1px)',
+            minHeight: 'calc(100lvh + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px) + 2px)',
+          }}
         />
         <div
           role="dialog"
@@ -113,7 +157,7 @@ export function Sheet({ open, onClose, title, label, children, footer }: SheetPr
             </button>
           </div>
           </div>
-          <div className="flex flex-col gap-ds-3 overflow-y-auto overscroll-contain px-ds-card pb-ds-card">{children}</div>
+          <div className="flex flex-col gap-ds-3 overflow-y-auto overscroll-contain bw-t-hair border-line-soft px-ds-card pb-ds-card pt-ds-3">{children}</div>
           {footer ? (
             // Full-width actions, stacked on a phone and side by side from md.
             // The old lg:items-end shrank every button to its label and left

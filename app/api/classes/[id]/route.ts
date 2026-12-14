@@ -40,12 +40,23 @@ export async function DELETE(req: NextRequest, { params }: Params) {
       const admin = getServiceClient();
       const now = new Date().toISOString();
 
-      // Cancel all upcoming session occurrences
-      await admin
-        .from('group_session_occurrences')
-        .update({ status: 'cancelled' })
-        .eq('group_id', classId)
-        .neq('status', 'cancelled');
+      // Cancel the upcoming session occurrences. Occurrences have no group_id
+      // column (they hang off group_sessions), so the old .eq('group_id') matched
+      // nothing and an archived class kept its future sessions. Past ones are
+      // left alone: their attendance stays as it was.
+      const { data: sessionRows } = await admin
+        .from('group_sessions')
+        .select('id')
+        .eq('group_id', classId);
+      const sessionIds = (sessionRows ?? []).map((r: { id: string }) => r.id);
+      if (sessionIds.length) {
+        await admin
+          .from('group_session_occurrences')
+          .update({ status: 'cancelled', cancelled_at: now })
+          .in('group_session_id', sessionIds)
+          .gte('scheduled_start_at', now)
+          .neq('status', 'cancelled');
+      }
 
       // Cancel all recurring session templates
       await admin

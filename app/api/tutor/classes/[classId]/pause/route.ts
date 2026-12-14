@@ -220,6 +220,8 @@ export async function POST(request: NextRequest, { params }: Params) {
         familiesAffected: result.affected,
         familiesNotified: notified,
         othersNotified: roster.notified,
+        // Every student whose household heard, paying or not.
+        studentsTold: notified + roster.notified,
         sessionsCancelled: cancelled.length,
         enrolmentClosedUntil: body.pauseEnd,
       });
@@ -267,6 +269,8 @@ export async function POST(request: NextRequest, { params }: Params) {
         familiesAffected: result.affected,
         familiesNotified: notified,
         othersNotified: roster.notified,
+        // Every student whose household heard, paying or not.
+        studentsTold: notified + roster.notified,
         sessionsCancelled: cancelled.length,
       });
     }
@@ -312,6 +316,8 @@ export async function POST(request: NextRequest, { params }: Params) {
         familiesAffected: result.affected,
         familiesNotified: notified,
         othersNotified: roster.notified,
+        // Every student whose household heard, paying or not.
+        studentsTold: notified + roster.notified,
         resumesOn: body.newResumeAt,
       });
     }
@@ -337,7 +343,9 @@ function failure(reason: string) {
           ? 'That is not earlier than the date families were already given.'
           : reason === 'no_active_tutor_pause'
             ? 'This class does not have a break to change.'
-            : reason;
+            : reason === 'could_not_record_break'
+              ? 'The break could not be saved, so nobody was told. Try again in a minute.'
+              : reason;
 
   return NextResponse.json({ error: reason, message }, { status });
 }

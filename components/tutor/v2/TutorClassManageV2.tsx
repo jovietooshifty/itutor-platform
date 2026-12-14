@@ -29,15 +29,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Button, Card, NavRow, SubjectTile, Tag } from '@/components/ui';
+import { Button, Card, NavRow, ShareLinkButton, SubjectTile, Tag } from '@/components/ui';
 import { Sheet } from '@/components/parent/v2/Sheet';
-import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
+import { subjectColor } from '@/components/parent/v2/subjectTile';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { parentInitials } from '@/components/parent/v2/initials';
 import { STATE_TAG, money, shortDate, type ClassItem } from './classState';
-import { shareOrCopy } from '@/components/tutor/classHub/shared';
 import { liveClassLink } from '@/lib/utils/meetingLink';
 import { markClassJoin } from '@/lib/attendance/markClassJoin';
 import ClassPausePanel from '@/components/tutor/ClassPausePanel';
@@ -132,7 +131,7 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
    * rendered full width under the overview. When absent the overview falls back
    * to its own roster table and a list of links into the hub.
    */
-  renderTabs?: (tab: ClassTab, setTab: (t: ClassTab) => void) => ReactNode;
+  renderTabs?: (tab: ClassTab, setTab: (t: ClassTab) => void, refresh: () => void) => ReactNode;
 }) {
   const router = useRouter();
   const [data, setData] = useState<Overview | null>(null);
@@ -183,23 +182,32 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
   const [keepState, setKeepState] = useState<'idle' | 'saving' | 'kept' | 'failed'>('idle');
   const keepRef = useRef<HTMLDivElement>(null);
   const wantKeep = searchParams?.get('keepActive') === '1';
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch('/api/tutor/class-activity', { cache: 'no-store' });
-        const json = await res.json();
-        if (cancelled || !res.ok || !json?.success) return;
-        const w = (json.data.warnings ?? []).find((x: any) => x.groupId === classId);
-        setWarning(w ? { rule: w.rule, archiveOn: w.archiveOn } : null);
-      } catch {
-        /* the banner is an extra */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const loadWarning = useCallback(async () => {
+    try {
+      const res = await fetch('/api/tutor/class-activity', { cache: 'no-store' });
+      const json = await res.json();
+      if (!res.ok || !json?.success) return;
+      const w = (json.data.warnings ?? []).find((x: any) => x.groupId === classId);
+      setWarning(w ? { rule: w.rule, archiveOn: w.archiveOn } : null);
+    } catch {
+      /* the banner is an extra */
+    }
   }, [classId]);
+  useEffect(() => {
+    void loadWarning();
+  }, [loadWarning]);
+  // The embedded hub calls this after sessions or the roster change, so the
+  // cards above it ("missing a session", "add sessions…", next session) update
+  // at once instead of after a refresh (owner, Dec 2026).
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshOverview = useCallback(() => {
+    if (refreshTimer.current) clearTimeout(refreshTimer.current);
+    refreshTimer.current = setTimeout(() => {
+      void load();
+      void loadWarning();
+    }, 300);
+  }, [load, loadWarning]);
+  useEffect(() => () => { if (refreshTimer.current) clearTimeout(refreshTimer.current); }, []);
   useEffect(() => {
     if (wantKeep && (warning || keepState === 'kept')) keepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [wantKeep, warning, keepState]);
@@ -291,6 +299,12 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
     .filter(Boolean)
     .join(' · ');
 
+  // A break pauses sessions, so with no schedule there is nothing to pause.
+  // A break already on the books stays manageable (come back sooner, extend).
+  const onBreak = Boolean(data.class.enrolmentClosedUntil || c.pause || c.state === 'paused');
+  const hasSchedule = Boolean(c.schedule || c.hasUpcoming || data.next);
+  const canBreak = onBreak || hasSchedule;
+
   // Join is live from ten minutes before a session starts until it ends.
   const isLive = Boolean(
     data.next &&
@@ -310,8 +324,10 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
     else hub('sessions');
   };
 
+  // Not during a break (its sessions are cancelled on purpose), and never
+  // while a session is actually scheduled.
   const fixCard =
-    c.state === 'fix' ? (
+    c.state === 'fix' && !c.pause && !data.next && !data.class.enrolmentClosedUntil ? (
       <Card tone="alert" tag={<Tag tone="warning">Fix this class</Tag>} title={`${c.name} is missing a session`}
         body={
           data.lastEnded
@@ -388,10 +404,15 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
               >
                 Join session
               </Button>
-              <Button variant="outline" size="md" onClick={() => setPauseOpen(true)}>
-                {data.class.enrolmentClosedUntil || c.pause || c.state === 'paused' ? 'Manage break' : 'Pause'}
+              <Button variant="outline" size="md" disabled={!canBreak} onClick={() => setPauseOpen(true)}>
+                {onBreak ? 'Manage break' : 'Pause'}
               </Button>
             </div>
+            {!canBreak ? (
+              <p className="m-0 text-center text-[13px] leading-[18px] text-ink-muted [text-wrap:balance]">
+                A break pauses scheduled sessions. Add a schedule first.
+              </p>
+            ) : null}
           </Card>
 
           {warning || keepState === 'kept' ? (
@@ -530,7 +551,7 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
       {/* The class hub's sections, full width — the old page's lower layout. */}
       {renderTabs ? (
         <div ref={tabsRef} className="scroll-mt-ds-4">
-          {renderTabs(tab, setTab)}
+          {renderTabs(tab, setTab, refreshOverview)}
         </div>
       ) : null}
 
@@ -545,7 +566,7 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
           <Tag tone="brand">Published</Tag>
         </div>
         <div className="flex items-center gap-ds-3 rounded-ds-card bw-hair border-border p-ds-3">
-          <SubjectTile code={subjectCode(label)} color={subjectColor(label)} size={48} className="text-[15px] font-black" />
+          <SubjectTile color={subjectColor(label)} size={48} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-[15px] font-extrabold">{c.name}</div>
             <div className="flex items-center gap-[6px] text-[13px] text-ink-muted">
@@ -568,7 +589,7 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
         <ShareCard message={share.message} url={share.url} bare />
       </Sheet>
 
-      <Sheet open={pauseOpen} onClose={() => setPauseOpen(false)} title={c.pause || c.state === 'paused' ? 'Class break' : 'Pause class'}>
+      <Sheet open={pauseOpen} onClose={() => setPauseOpen(false)} title={onBreak ? 'Class break' : 'Pause class'}>
         <ClassPausePanel classId={classId} onChanged={() => void load()} />
       </Sheet>
 
@@ -646,37 +667,14 @@ function Avatar({ label }: { label: string }) {
   );
 }
 
-export function ShareCard({ message, url, bare }: { message: string; url: string; bare?: boolean }) {
-  // The device's share menu (WhatsApp, Messages, Mail…) where the browser has
-  // one, the clipboard elsewhere. Owner, 2026-11-16.
-  const [canShare, setCanShare] = useState(false);
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  useEffect(() => setCanShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function'), []);
-  const share = async () => {
-    const r = await shareOrCopy({ title: 'Join my class on iTutor', text: message, url });
-    if (r === 'copied' || r === 'failed') {
-      setState(r);
-      setTimeout(() => setState('idle'), 2500);
-    }
-  };
-  const body = (
-    <>
-      <p className="m-0 rounded-ds-sm bg-surface-sunken p-ds-3 text-[14px] leading-5 text-ink [overflow-wrap:anywhere]">{message}</p>
-      <div className="flex flex-col gap-ds-2">
-        <Button
-          variant="primary"
-          size="md"
-          block
-          onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer')}
-        >
-          Share on WhatsApp
-        </Button>
-        <Button variant="outline" size="md" block onClick={share}>
-          {state === 'copied' ? 'Message copied' : state === 'failed' ? "Couldn't copy: copy it above" : canShare ? 'Share…' : 'Copy message'}
-        </Button>
-      </div>
-    </>
-  );
+/**
+ * Share a class: one button that opens the phone's own share sheet (WhatsApp,
+ * Messages and the rest are in it), with the link shown underneath to copy by
+ * hand. No pre-written message to edit (owner, 13 Dec 2026). `message` is
+ * accepted for the callers that still pass one and is not shown.
+ */
+export function ShareCard({ url, bare }: { message?: string; url: string; bare?: boolean }) {
+  const body = <ShareLinkButton url={url} title="Join my class on iTutor" showLink />;
   if (bare) return <div className="flex flex-col gap-ds-3">{body}</div>;
   return (
     <Card title="Share this class" className="gap-ds-3">

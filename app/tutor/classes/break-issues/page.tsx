@@ -117,6 +117,8 @@ function Body() {
         ? { title: 'The break starts too soon', body: `Families need at least ${issues.noticeDays} days' notice before billing stops. You picked ${day(issues.start)}; the earliest start is ${day(issues.earliest)}.` }
         : reason === 'pause_end_must_be_after_start'
           ? { title: 'The break ends before it starts', body: 'Pick an end date after the start date.' }
+          : reason === 'could_not_record_break'
+            ? { title: 'The break didn’t save', body: 'Nothing was changed for these classes and nobody was told. Try again in a minute.' }
           : { title: 'This class needs a look', body: 'The break could not be applied to it. Open the class and schedule its break from Settings.' };
     return (
       <Card key={reason} className="gap-ds-3" tag={<Tag tone="warning">{rows.length} {rows.length === 1 ? 'class' : 'classes'}</Tag>} title={copy.title} body={copy.body}>

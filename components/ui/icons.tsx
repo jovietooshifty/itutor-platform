@@ -23,10 +23,12 @@ import {
   Gear,
   GraduationCap,
   House,
+  LinkSimple,
   Lifebuoy,
   Lock,
   MagnifyingGlass,
   Play,
+  ShareNetwork,
   SlidersHorizontal,
   Ticket,
   User,
@@ -56,7 +58,9 @@ export type IconName =
   | 'wallet'
   | 'insights'
   | 'settings'
-  | 'coupon';
+  | 'coupon'
+  | 'share'
+  | 'link';
 
 const ICONS: Record<IconName, PhosphorIcon> = {
   home: House,
@@ -80,6 +84,9 @@ const ICONS: Record<IconName, PhosphorIcon> = {
   insights: ChartLine,
   settings: Gear,
   coupon: Ticket,
+  // Share sheet (lib/ui/nativeShare) and its copy-link fallback.
+  share: ShareNetwork,
+  link: LinkSimple,
 };
 
 export interface DsIconProps {

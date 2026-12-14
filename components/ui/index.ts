@@ -27,5 +27,6 @@ export { SummaryRow, type SummaryRowProps } from './SummaryRow';
 export { NewUiShell, type NewUiShellProps } from './NewUiShell';
 export { QuestProgress, type QuestProgressProps } from './QuestProgress';
 export { SectionHeader, type SectionHeaderProps } from './SectionHeader';
+export { ShareLinkButton, type ShareLinkButtonProps } from './ShareLinkButton';
 export { SubjectTile, type SubjectColor, type SubjectTileProps } from './SubjectTile';
 export { Tag, type TagProps } from './Tag';

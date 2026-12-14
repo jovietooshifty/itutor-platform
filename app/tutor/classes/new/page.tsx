@@ -28,6 +28,7 @@ import {
   formatSchoolDate,
   MAX_CLASS_YEARS,
 } from '@/lib/classes/academicCalendar';
+import { classNameError } from '@/lib/classes/classNameRule';
 
 type DbSubject = { id: string; name: string; label: string; curriculum: string };
 
@@ -208,6 +209,14 @@ function CreateClassContent() {
    */
   const handleSubmit = async (status: 'PUBLISHED' | 'DRAFT') => {
     if (!profile?.id || !title.trim() || !endDate) return;
+    {
+      // At least 3 letters (lib/classes/classNameRule), as the API requires.
+      const nameProblem = classNameError(title);
+      if (nameProblem) {
+        setSaveError(nameProblem);
+        return;
+      }
+    }
     // The date input's min/max only shape the picker — a typed date, or one
     // left in the box overnight, can still fall outside them, and nothing here
     // is a <form> for the browser to validate. The API refuses the same

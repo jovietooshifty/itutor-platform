@@ -32,7 +32,7 @@ import { useTeacherCampaignEntry } from '@/lib/hooks/useTeacherCampaignEntry';
 import PauseAllClasses from '@/components/tutor/PauseAllClasses';
 import TeacherCampaignPanel from '@/components/classMatchWeek/teacher/TeacherCampaignPanel';
 import { cn } from '@/lib/utils';
-import { STATE_TAG, money, shortDate, type ClassItem } from './classState';
+import { breakLine, money, shortDate, stateTagLabel, type ClassItem } from './classState';
 import { ClassCover } from '@/components/parent/v2/ClassCover';
 import { Sheet } from '@/components/parent/v2/Sheet';
 import { ShareNetwork } from '@phosphor-icons/react';
@@ -44,9 +44,11 @@ type Filter = 'all' | 'live' | 'draft' | 'paused';
 
 const FILTERS: { id: Filter; label: string; match: (c: ClassItem) => boolean }[] = [
   { id: 'all', label: 'All', match: () => true },
-  { id: 'live', label: 'Live', match: (c) => c.state === 'live' || c.state === 'full' || c.state === 'fix' },
+  { id: 'live', label: 'Live', match: (c) => (c.state === 'live' || c.state === 'full' || c.state === 'fix') && !c.pause },
   { id: 'draft', label: 'Draft', match: (c) => c.state === 'draft' },
-  { id: 'paused', label: 'Paused', match: (c) => c.state === 'paused' },
+  // Booked breaks count here too: the tutor looking for "my paused classes"
+  // means the ones with a break, started or not.
+  { id: 'paused', label: 'On a break', match: (c) => c.state === 'paused' || Boolean(c.pause) },
 ];
 
 /**
@@ -119,6 +121,18 @@ export default function TutorClassesV2() {
   useEffect(() => {
     loadActivity();
   }, [loadActivity]);
+  // Class ratings for the cards (GET /api/tutor/class-ratings). An extra: a
+  // failure leaves every card on its "New" state rather than blocking the list.
+  const [ratings, setRatings] = useState<Record<string, ClassRating> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/tutor/class-ratings', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (alive && j?.success) setRatings(j.data.classes ?? {}); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
   const warningFor = useMemo(() => new Map((activity?.warnings ?? []).map((w) => [w.groupId, w])), [activity]);
   const wantArchived = searchParams.get('archived') === '1';
 
@@ -226,11 +240,13 @@ export default function TutorClassesV2() {
             })}
           </div>
           {shown.length === 0 ? (
-            <p className="m-0 py-ds-4 text-[14px] text-ink-muted">No {filter} classes.</p>
+            <p className="m-0 py-ds-4 text-[14px] text-ink-muted">
+              {filter === 'paused' ? 'No class is on a break.' : `No ${filter} classes.`}
+            </p>
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-ds-3 lg:gap-ds-4">
               {shown.map((c) => (
-                <ClassTile key={c.id} c={c} warning={warningFor.get(c.id)} />
+                <ClassTile key={c.id} c={c} warning={warningFor.get(c.id)} rating={ratings ? ratings[c.id] ?? null : undefined} />
               ))}
             </div>
           )}
@@ -253,7 +269,7 @@ export default function TutorClassesV2() {
 
       {half === 'classes' && classes && classes.length > 0 ? (
         <section aria-label="Take a break" className="mt-ds-2">
-          <PauseAllClasses />
+          <PauseAllClasses onChanged={() => load()} />
         </section>
       ) : null}
     </div>
@@ -360,16 +376,20 @@ function ArchivedSection({ items, open, onReactivated }: { items: ArchivedClass[
   );
 }
 
-function ClassTile({ c, warning }: { c: ClassItem; warning?: ActivityWarning }) {
+function ClassTile({ c, warning, rating }: { c: ClassItem; warning?: ActivityWarning; rating?: ClassRating | null }) {
   const router = useRouter();
-  const tag = STATE_TAG[c.state];
+  const tag = stateTagLabel(c);
   const draft = c.state === 'draft';
+  const [ratingOpen, setRatingOpen] = useState(false);
+  const panelId = `class-rating-${c.id}`;
 
   let next: ReactNode;
   if (draft) next = '—';
-  else if (c.state === 'paused') next = c.pause?.end ? `Until ${shortDate(c.pause.end)}` : 'Paused';
   else if (c.nextStart) next = shortDate(c.nextStart);
+  else if (c.pause?.active) next = c.pause.end ? `Until ${shortDate(c.pause.end)}` : 'On a break';
+  else if (c.pause) next = 'Break';
   else next = <span className="text-danger">None</span>;
+  const breakNote = breakLine(c);
 
   const seats = draft ? '—' : c.seats ? `${c.students}/${c.seats}` : String(c.students);
   const price = c.price > 0 ? `${money(c.price)}${c.priceUnit === 'month' ? '/mo' : c.priceUnit === 'session' ? '/session' : ''}` : 'Free';
@@ -383,13 +403,7 @@ function ClassTile({ c, warning }: { c: ClassItem; warning?: ActivityWarning }) 
       <Link href={`/tutor/classes/${c.id}`} className="relative block no-underline" aria-label={c.name}>
         <ClassCover image={c.coverImage} subject={c.subject || c.name} className="h-32" />
         <span className="absolute right-ds-2 top-ds-2">
-          {c.state === 'paused' ? (
-            <Tag tone={tag.tone}>{c.pause?.end ? `Paused until ${shortDate(c.pause.end)}` : 'Paused'}</Tag>
-          ) : c.pause && !c.pause.active ? (
-            <Tag tone="warning">{c.pause.start ? `Break from ${shortDate(c.pause.start)}` : 'Break booked'}</Tag>
-          ) : (
-            <Tag tone={tag.tone}>{tag.short}</Tag>
-          )}
+          <Tag tone={tag.tone}>{tag.label}</Tag>
         </span>
       </Link>
 
@@ -400,7 +414,8 @@ function ClassTile({ c, warning }: { c: ClassItem; warning?: ActivityWarning }) 
           </div>
         ) : null}
 
-        <div className="min-w-0">
+        <div className="flex items-start gap-ds-2">
+        <div className="min-w-0 flex-1">
           <h3 className="m-0 truncate font-display text-[17px] font-extrabold leading-tight text-ink">{c.name}</h3>
           {/* Level and type, one plain line (no subject / form / group badges). */}
           <p className="m-0 mt-[2px] text-[13px] font-bold leading-[18px] text-ink-muted">
@@ -409,7 +424,17 @@ function ClassTile({ c, warning }: { c: ClassItem; warning?: ActivityWarning }) 
           <p className="m-0 mt-[2px] line-clamp-2 text-[13px] leading-[18px] text-ink-muted">
             {draft ? 'Not published yet' : c.schedule ?? 'No schedule set'}
           </p>
+          {!draft && breakNote ? (
+            <p className="m-0 mt-[2px] text-[13px] font-bold leading-[18px] text-ink [text-wrap:pretty]">{breakNote}</p>
+          ) : null}
         </div>
+        {!draft && rating !== undefined ? (
+          <RatingPill rating={rating} open={ratingOpen} panelId={panelId} onToggle={() => setRatingOpen((o) => !o)} />
+        ) : null}
+        </div>
+        {!draft && rating && rating.count > 0 ? (
+          <RatingPanel id={panelId} rating={rating} open={ratingOpen} onHide={() => setRatingOpen(false)} />
+        ) : null}
 
         {/* Stat strip, as on the old card. */}
         {warning ? (
@@ -453,5 +478,160 @@ function ClassTile({ c, warning }: { c: ClassItem; warning?: ActivityWarning }) 
         <ShareCard message={shareMessage} url={shareUrl} bare />
       </Sheet>
     </article>
+  );
+}
+
+type ClassRating = {
+  average: number | null;
+  count: number;
+  categoryCount: number;
+  patience: number | null;
+  explanation: number | null;
+  material: number | null;
+};
+
+const STAR_PATH = 'M7 1.2l1.76 3.57 3.94.57-2.85 2.78.67 3.92L7 10.19l-3.52 1.85.67-3.92L1.3 5.34l3.94-.57L7 1.2z';
+
+/** Five 14px stars; the last lit one is filled by its fraction. Grey when unrated. */
+function Stars({ value }: { value: number | null }) {
+  return (
+    <span className="inline-flex items-center gap-[1px]" aria-hidden>
+      {[0, 1, 2, 3, 4].map((i) => {
+        const fill = value == null ? 0 : Math.max(0, Math.min(1, value - i));
+        return (
+          <span key={i} className="relative inline-block size-[14px]">
+            <svg viewBox="0 0 14 14" className="absolute inset-0 size-[14px] text-border" fill="currentColor">
+              <path d={STAR_PATH} />
+            </svg>
+            {fill > 0 ? (
+              <span className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${fill * 100}%` }}>
+                <svg viewBox="0 0 14 14" className="size-[14px] text-accent-yellow" fill="currentColor" stroke="#0d2318" strokeWidth={0.6}>
+                  <path d={STAR_PATH} />
+                </svg>
+              </span>
+            ) : null}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/**
+ * The rating pill beside a class name (owner design, 13 Dec 2026): five stars
+ * and "4.6 ▾"; tapping opens the breakdown. An unrated class shows grey stars
+ * and "New", and is not a button (there is nothing to open).
+ */
+function RatingPill({ rating, open, panelId, onToggle }: { rating: ClassRating | null; open: boolean; panelId: string; onToggle: () => void }) {
+  const rated = Boolean(rating && rating.count > 0 && rating.average != null);
+  const pill = (
+    <span className="inline-flex h-[28px] items-center gap-[6px] rounded-full bg-surface-sunken px-ds-2">
+      <Stars value={rated ? rating!.average : null} />
+      <span className="font-body text-[13px] font-extrabold tabular-nums text-ink">
+        {rated ? rating!.average!.toFixed(1) : 'New'}
+      </span>
+      {rated ? (
+        <span aria-hidden className={cn('text-[10px] leading-none text-ink transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')}>
+          ▾
+        </span>
+      ) : null}
+    </span>
+  );
+  if (!rated) {
+    return (
+      <span className="shrink-0" aria-label="No ratings yet">
+        {pill}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls={panelId}
+      aria-label={`Rated ${rating!.average!.toFixed(1)} out of 5 from ${rating!.count} review${rating!.count === 1 ? '' : 's'}. ${open ? 'Hide' : 'Show'} breakdown`}
+      className="-my-[8px] flex min-h-[44px] shrink-0 cursor-pointer items-center border-0 bg-transparent p-0"
+    >
+      {pill}
+    </button>
+  );
+}
+
+/**
+ * The breakdown under the class name: the average, the review count with a
+ * link to every review, and one yellow bar per category with the lowest
+ * flagged. Reviews written before categories existed have no breakdown, so
+ * the panel says when one will appear instead of drawing empty bars.
+ * Opens with a short height transition (none with reduced motion).
+ */
+function RatingPanel({ id, rating, open, onHide }: { id: string; rating: ClassRating; open: boolean; onHide: () => void }) {
+  const rows = [
+    { label: 'Patience', value: rating.patience },
+    { label: 'Explanation', value: rating.explanation },
+    { label: 'Material', value: rating.material },
+  ].filter((r): r is { label: string; value: number } => r.value != null);
+  const hasCats = rating.categoryCount > 0 && rows.length > 0;
+  const lowest = hasCats ? Math.min(...rows.map((r) => r.value)) : null;
+  // Flag the lowest only when the categories actually differ.
+  const flagLowest = hasCats && rows.some((r) => r.value !== lowest);
+  const tab = open ? 0 : -1;
+  return (
+    <div
+      id={id}
+      aria-hidden={!open}
+      className={cn(
+        'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+        open ? 'grid-rows-[1fr] opacity-100' : '-mt-ds-3 grid-rows-[0fr] opacity-0'
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <div className="flex flex-col gap-ds-2 rounded-ds-sm bg-surface-sunken p-ds-3">
+          <div className="flex items-end gap-ds-2">
+            <span className="font-display text-[28px] font-extrabold leading-none tabular-nums text-ink">
+              {rating.average != null ? rating.average.toFixed(1) : '—'}
+            </span>
+            <span className="min-w-0 flex-1 pb-[2px] text-[13px] text-ink-muted">
+              from {rating.count} review{rating.count === 1 ? '' : 's'}
+            </span>
+            <Link href="/tutor/reviews" tabIndex={tab} className="pb-[2px] text-[13px] font-extrabold text-ink underline">
+              See all
+            </Link>
+          </div>
+          {hasCats ? (
+            <ul className="m-0 flex list-none flex-col gap-ds-2 p-0">
+              {rows.map((r) => (
+                <li key={r.label} className="grid grid-cols-[88px_minmax(0,1fr)_28px] items-center gap-ds-2">
+                  <span className="flex min-w-0 items-center gap-[4px] text-[13px] font-bold text-ink">
+                    <span className="truncate">{r.label}</span>
+                  </span>
+                  <span className="relative h-2 overflow-hidden rounded-full bg-surface-card">
+                    <span className="absolute inset-y-0 left-0 rounded-full bg-accent-yellow" style={{ width: `${(r.value / 5) * 100}%` }} />
+                  </span>
+                  <span className="text-right text-[13px] font-extrabold tabular-nums text-ink">{r.value.toFixed(1)}</span>
+                  {flagLowest && r.value === lowest ? (
+                    <span className="col-start-2 -mt-[2px] w-fit rounded-full bg-accent-yellow px-[6px] py-[1px] text-[11px] font-extrabold leading-4 text-ink">
+                      Lowest
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="m-0 text-[13px] leading-[18px] text-ink-muted [text-wrap:pretty]">
+              Category scores appear after the next student rating.
+            </p>
+          )}
+          <button
+            type="button"
+            tabIndex={tab}
+            onClick={onHide}
+            className="min-h-[32px] w-fit cursor-pointer border-0 bg-transparent p-0 font-body text-[13px] font-extrabold text-ink underline"
+          >
+            Hide
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

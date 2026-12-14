@@ -611,7 +611,8 @@ async function redeemPromotionForPayment(
   admin: SupabaseClient,
   sp: { id: string; type: string; student_id: string }
 ): Promise<void> {
-  if (sp.type !== 'subscription_initial' && sp.type !== 'subscription_reactivation') return;
+  // credit_month: a coupon on a month part-paid by card is used once the card part clears.
+  if (sp.type !== 'subscription_initial' && sp.type !== 'subscription_reactivation' && sp.type !== 'credit_month') return;
   try {
     const { data } = await admin
       .from('subscription_payments')

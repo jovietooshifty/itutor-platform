@@ -43,6 +43,7 @@ import {
   Lock,
   PencilSimple,
   CreditCard,
+  Receipt,
   SignOut,
   Star,
   Student,
@@ -332,7 +333,13 @@ export default function StudentSettingsV2() {
     setBusy(true);
     setSheetError(null);
     try {
-      const res = await fetch('/api/delete-account', { method: 'DELETE' });
+      // The guarded endpoint: it refuses (409) up front when payment or payout
+      // records would block the delete, instead of failing half-way through.
+      const res = await fetch('/api/account/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'DELETE' }),
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setSheetError(data.error || 'Failed to delete account.');
@@ -506,6 +513,14 @@ export default function StudentSettingsV2() {
           <section className="flex flex-col gap-[10px]">
             <SectionTitle>Billing</SectionTitle>
             <Group>
+              {/* The Billing page (/student/subscriptions) left the nav (13 Dec);
+                  this row is now its way in. */}
+              <LinkRow
+                href="/student/subscriptions"
+                icon={<Receipt size={18} weight="bold" aria-hidden />}
+                label="Billing"
+                sub="Your class subscriptions and payments"
+              />
               <LinkRow
                 href="/student/settings/payment-methods"
                 icon={<CreditCard size={18} weight="bold" aria-hidden />}

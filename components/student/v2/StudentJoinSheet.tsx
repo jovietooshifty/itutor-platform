@@ -326,9 +326,12 @@ function JoinSheetBody({
         const res = await fetch(`/api/groups/${group.id}/credit-month`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ seatType: chosenSeat, useCreditsTtd: creditBalance }),
+          // The coupon prices the month as it prices the subscription (13 Dec):
+          // credits pay the discounted amount the sheet shows.
+          body: JSON.stringify({ seatType: chosenSeat, useCreditsTtd: creditBalance, couponCode: couponCode ?? undefined }),
         });
         const data = await res.json();
+        if (data.reason === 'coupon_unavailable') { onCouponRejected?.(); throw new Error(data.error); }
         if (data.parent_approval_required) { onSuccess('awaiting-parent'); return; }
         if (!res.ok) throw new Error(data.error || 'Could not use your credits. Please try again.');
         invalidateCredits();
@@ -490,7 +493,13 @@ function JoinSheetBody({
           ) : null}
 
           {creditsOffered ? (
-            <CheckoutCreditsChoice groupId={group.id} value={creditChoice} onChange={setCreditChoice} variant="ds" />
+            <CheckoutCreditsChoice
+              groupId={group.id}
+              couponCode={couponCode}
+              value={creditChoice}
+              onChange={setCreditChoice}
+              variant="ds"
+            />
           ) : null}
 
           {preorder && !isFull ? (

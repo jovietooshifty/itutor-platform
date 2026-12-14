@@ -66,7 +66,7 @@ const OUTLINE_LINK =
 
 const CHECKBOX = 'size-[18px] shrink-0 cursor-pointer accent-ink';
 
-export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode, classFormat, selected, onSelect, onCancel, venues, classVenueId, onEditLink, onLinkMinted }: {
+export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode, classFormat, selected, onSelect, onCancel, venues, classVenueId, onEditLink, onLinkMinted, selectable = true }: {
   s: GroupSession;
   groupId: string;
   meetingLink: string;
@@ -84,6 +84,8 @@ export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode,
   onEditLink?: () => void;
   /** Generate link succeeded here; lets the page show it without a reload. */
   onLinkMinted?: (url: string, mode: MeetingLinkMode, generatedAt: string | null) => void;
+  /** Show the select checkbox (bulk delete). Off in History. */
+  selectable?: boolean;
 }) {
   const d = new Date(s.date);
   const valid = !isNaN(d.getTime());
@@ -96,6 +98,9 @@ export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode,
   // Join is for a session that is on: from ten minutes before the start until
   // it ends. Any other time the button is there but inactive.
   const canJoin = valid && Date.now() >= d.getTime() - 10 * 60_000 && Date.now() <= d.getTime() + durationMin * 60_000;
+  // A session that is over offers neither Join nor Cancel: there is nothing to
+  // join, and cancelling would only delete its history (owner, Dec 2026).
+  const hasEnded = valid && Date.now() > d.getTime() + durationMin * 60_000;
   const [cancelling, setCancelling] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [joiningLink, setJoiningLink] = useState(false);
@@ -121,7 +126,7 @@ export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode,
   const isToday = valid && d.toDateString() === new Date(nowMs).toDateString();
   const isCancelled = s.attendanceStatus === 'cancelled';
   const statusTag: { tone: 'brand' | 'warning' | 'outline' | 'danger' | 'dark'; label: string } =
-    isCancelled ? { tone: 'danger', label: 'Cancelled' }
+    isCancelled ? { tone: 'danger', label: s.cancellationNote === 'Class break' ? 'Cancelled · class break' : 'Cancelled' }
     : isLive ? { tone: 'brand', label: 'Live now' }
     : s.status === 'upcoming' && isToday ? { tone: 'warning', label: 'Today' }
     : s.status === 'upcoming' ? { tone: 'outline', label: 'Upcoming' }
@@ -221,13 +226,15 @@ export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode,
         )}
       >
         <div className="flex min-w-0 flex-1 items-center gap-ds-2">
-          <input
-            type="checkbox"
-            checked={selected}
-            onChange={onSelect}
-            aria-label={valid ? `Select session on ${d.toLocaleDateString()}` : 'Select session'}
-            className={CHECKBOX}
-          />
+          {selectable && !isCancelled && !hasStarted ? (
+            <input
+              type="checkbox"
+              checked={selected}
+              onChange={onSelect}
+              aria-label={valid ? `Select session on ${d.toLocaleDateString()}` : 'Select session'}
+              className={CHECKBOX}
+            />
+          ) : null}
           {/* Date block, as on the student's enrolled-class page. */}
           <span
             className={cn(
@@ -288,20 +295,23 @@ export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode,
               )}
             </div>
           )}
-          {hasStarted && (
+          {hasStarted && !isCancelled && (
             <Link href={`/tutor/classes/${groupId}/sessions/${s.id}/attendance`} className={OUTLINE_LINK}>
               <ListChecks className="size-4" /> Attendance
             </Link>
           )}
-          {/* Nothing to join in a room. */}
-          {classFormat !== 'physical' && (
+          {/* Nothing to join in a room, in a cancelled session, or after the end. */}
+          {classFormat !== 'physical' && !isCancelled && !hasEnded && (
             <Button variant="dark" size="sm" onClick={handleJoin} disabled={joiningLink || !canJoin}>
               <Video className="size-4" /> {joiningLink ? 'Generating…' : 'Join'}
             </Button>
           )}
-          <Button variant="outline" size="sm" className="text-ink-muted" onClick={() => setConfirmCancel(true)}>
-            <X className="size-4" /> Cancel
-          </Button>
+          {/* Cancel only before it starts. */}
+          {!isCancelled && !hasStarted && (
+            <Button variant="outline" size="sm" className="text-ink-muted" onClick={() => setConfirmCancel(true)}>
+              <X className="size-4" /> Cancel
+            </Button>
+          )}
         </div>
       </div>
 
@@ -367,8 +377,14 @@ export function SessionsTab({ sessions, groupId, setSessions, reconnected, group
   const byTime = (s: GroupSession) => new Date(s.date).getTime();
   const upcoming = sessions.filter((s) => s.status === 'upcoming').sort((a, b) => byTime(a) - byTime(b));
   const history = sessions.filter((s) => s.status !== 'upcoming').sort((a, b) => byTime(b) - byTime(a));
+  // Cancelled sessions stay in the list (with a Cancelled tag) but are not
+  // counted as upcoming: they are not going ahead.
+  const goingAhead = upcoming.filter((s) => s.attendanceStatus !== 'cancelled');
+  const cancelledAhead = upcoming.length - goingAhead.length;
+  const breakCancelled = upcoming.some((s) => s.attendanceStatus === 'cancelled' && s.cancellationNote === 'Class break');
   const [view, setView] = useState<'upcoming' | 'history'>('upcoming');
-  const [limit, setLimit] = useState(5);
+  const PAGE = 10;
+  const [limit, setLimit] = useState(PAGE);
   const allShown = view === 'upcoming' ? upcoming : history;
   const shown = allShown.slice(0, limit);
   const physical = group.classFormat === 'physical';
@@ -391,8 +407,13 @@ export function SessionsTab({ sessions, groupId, setSessions, reconnected, group
 
   const toggleSelect = (id: string) =>
     setSelectedIds((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  // Only sessions that have not started and are not already cancelled can be
+  // picked for bulk delete; history is never deleted from here.
+  const selectableShown = view === 'upcoming'
+    ? shown.filter((s) => s.attendanceStatus !== 'cancelled' && new Date(s.date).getTime() > Date.now())
+    : [];
   const toggleAll = () =>
-    setSelectedIds(selectedIds.size === shown.length ? new Set() : new Set(shown.map((s) => s.id)));
+    setSelectedIds(selectedIds.size === selectableShown.length ? new Set() : new Set(selectableShown.map((s) => s.id)));
 
   const bulkDelete = async () => {
     if (!selectedIds.size) return;
@@ -436,7 +457,9 @@ export function SessionsTab({ sessions, groupId, setSessions, reconnected, group
         <div className="min-w-0">
           <h2 className="m-0 font-display text-[20px] font-extrabold leading-tight text-ink">Sessions</h2>
           <p className="m-0 mt-[2px] text-[14px] text-ink-muted">
-            <span className="font-extrabold text-ink tabular-nums">{upcoming.length}</span> upcoming · <span className="font-extrabold text-ink tabular-nums">{history.length}</span> in history · manage attendance and join links.
+            <span className="font-extrabold text-ink tabular-nums">{goingAhead.length}</span> upcoming
+            {cancelledAhead > 0 ? <> · <span className="font-extrabold text-ink tabular-nums">{cancelledAhead}</span> cancelled</> : null}
+            {' · '}<span className="font-extrabold text-ink tabular-nums">{history.length}</span> in history.
           </p>
         </div>
         <Button variant="primary" size="sm" onClick={() => onOpenSchedule(false)}>
@@ -447,15 +470,23 @@ export function SessionsTab({ sessions, groupId, setSessions, reconnected, group
       {/* The marketplace lists a class by its upcoming schedule (see the gate
           in GET /api/groups), and students join sessions, so a class with
           nothing ahead is invisible and unjoinable — say so where it's fixed. */}
-      {upcoming.length === 0 && (
+      {goingAhead.length === 0 && (
         <div role="status" className="flex flex-col gap-ds-3 rounded-ds-card bw-hair border-accent-yellow bg-accent-yellow/20 p-ds-card sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-1 items-start gap-ds-3">
             <CalendarIcon className="mt-[2px] size-5 shrink-0 text-ink" />
             <div className="min-w-0">
-              <div className="text-[15px] font-extrabold text-ink">
-                {history.length === 0 ? 'No schedule yet' : 'No upcoming sessions'} — students can&apos;t find or join this class until it has one.
+              <div className="text-[15px] font-extrabold text-ink [text-wrap:pretty]">
+                {cancelledAhead > 0
+                  ? breakCancelled
+                    ? 'Every upcoming session is cancelled for the class break.'
+                    : 'Every upcoming session is cancelled.'
+                  : `${history.length === 0 ? 'No schedule yet' : 'No upcoming sessions'}: students can’t find or join this class until it has one.`}
               </div>
-              <div className="text-[14px] leading-5 text-ink-muted">Set the days and times it meets, and how students join.</div>
+              <div className="text-[14px] leading-5 text-ink-muted [text-wrap:pretty]">
+                {breakCancelled
+                  ? 'They come back if you end the break sooner. To meet after the break, add sessions from its end date.'
+                  : 'Set the days and times it meets, and how students join.'}
+              </div>
             </div>
           </div>
           <Button variant="dark" size="sm" className="shrink-0" onClick={() => onOpenSchedule(false)}>
@@ -484,20 +515,20 @@ export function SessionsTab({ sessions, groupId, setSessions, reconnected, group
         label="Sessions view"
         className="w-full sm:max-w-[360px]"
         value={view}
-        onChange={(v) => { setView(v); setLimit(5); setSelectedIds(new Set()); }}
+        onChange={(v) => { setView(v); setLimit(PAGE); setSelectedIds(new Set()); }}
         options={[
-          { id: 'upcoming', label: `Upcoming (${upcoming.length})` },
+          { id: 'upcoming', label: `Upcoming (${goingAhead.length})` },
           { id: 'history', label: `History (${history.length})` },
         ]}
       />
 
       {/* Bulk action bar */}
-      {shown.length > 0 && (
+      {selectableShown.length > 0 && (
         <div className="flex min-h-[43px] flex-wrap items-center gap-ds-3">
           <label className="flex cursor-pointer select-none items-center gap-ds-2 text-[14px] font-extrabold text-ink">
             <input
               type="checkbox"
-              checked={selectedIds.size === shown.length && shown.length > 0}
+              checked={selectedIds.size === selectableShown.length && selectableShown.length > 0}
               onChange={toggleAll}
               className={CHECKBOX}
             />
@@ -532,6 +563,7 @@ export function SessionsTab({ sessions, groupId, setSessions, reconnected, group
             venues={venues}
             classVenueId={group.venueId}
             selected={selectedIds.has(s.id)}
+            selectable={view === 'upcoming'}
             onSelect={() => toggleSelect(s.id)}
             onCancel={() => { setSessions((prev) => prev.filter((x) => x.id !== s.id)); setSelectedIds((p) => { const n = new Set(p); n.delete(s.id); return n; }); }}
             reconnected={reconnected}
@@ -540,8 +572,8 @@ export function SessionsTab({ sessions, groupId, setSessions, reconnected, group
           />
         ))}
         {allShown.length > shown.length && (
-          <Button variant="outline" size="md" className="self-center" onClick={() => setLimit((n) => n + 5)}>
-            Load more ({allShown.length - shown.length} more)
+          <Button variant="outline" size="md" className="self-center" onClick={() => setLimit((n) => n + PAGE)}>
+            Show {Math.min(PAGE, allShown.length - shown.length)} more
           </Button>
         )}
       </div>

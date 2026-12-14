@@ -24,6 +24,7 @@
 // clash — is re-run below rather than skipped, because those protect the class
 // rather than the payment.
 
+import { isEnrollableStatus } from '@/lib/payments/groupPricing';
 import { NextRequest, NextResponse } from 'next/server';
 import { isPhysicalClassesEnabled, PHYSICAL_CLASSES_DISABLED_MESSAGE } from '@/lib/featureFlags/physicalClasses';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
@@ -96,7 +97,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (!group) return NextResponse.json({ error: 'Class not found' }, { status: 404 });
 
     const g = group as any;
-    if (g.status !== 'PUBLISHED') {
+    // A private class saved from Settings is stored as DRAFT but is running.
+    if (!isEnrollableStatus(g)) {
       return NextResponse.json({ error: 'This class is not open for enrolment.' }, { status: 404 });
     }
     // The tutor's own switch. Checked server-side rather than trusted from the

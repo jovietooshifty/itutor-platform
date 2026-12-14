@@ -39,12 +39,11 @@ function ParentHomeV2Route() {
 
   return (
     <ParentV2Shell initials={initials} width="wide">
-      {/* Same two cards as the old dashboard: a child the tutor approved for a
-          paid class (Pay now), and classes this parent account joined itself.
-          Both render nothing when empty. */}
+      {/* Classes this parent account joined itself, in the new UI's card.
+          Renders nothing when empty. The "access approved · Pay now" card is
+          drawn inside ParentHomeV2 now, under Needs your action (13 Dec). */}
       <div className="mb-ds-card flex w-full max-w-[720px] flex-col gap-ds-card empty:hidden">
-        <ApprovedAwaitingPaymentCard variant="parent" />
-        <ParentOwnClassesCard />
+        <ParentOwnClassesCard variant="ds" />
       </div>
       <ParentHomeV2 firstName={firstName} />
     </ParentV2Shell>

@@ -22,7 +22,7 @@
  * link is used so a student is never stuck outside a live class.
  *
  * Join opens 10 minutes before the start (C1 "Join opens at 6:20 PM"). Joining
- * more than 5 minutes after the start asks first (C3): it marks them late.
+ * more than 15 minutes after the start asks first (C3): it marks them late.
  *
  * PARENT VIEW. Rendered for a parent (parentView set) it is this same screen,
  * read-only, about one of their children: no Join (the class-link routes already
@@ -73,10 +73,13 @@ import { useClassLink } from '@/lib/hooks/useClassLink';
 import { supabase } from '@/lib/supabase/client';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
 import { CATEGORIES, ClassRatingFlow, ClassRatingsSection, Stars, type ExistingClassReview } from '@/components/ratings/v2/ClassRating';
+import { RatingSheet } from '@/components/ratings/v2/RatingSheet';
+import { RatePrompt } from '@/components/ratings/v2/RatePrompt';
 
 const TZ = 'America/Port_of_Spain';
 const JOIN_EARLY_MS = 10 * 60_000;
-const LATE_AFTER_MS = 5 * 60_000;
+/** Matches ON_TIME_GRACE_MINUTES in lib/server/attendance (15 min, owner 13 Dec 2026). */
+const LATE_AFTER_MS = 15 * 60_000;
 const RECENT_MS = 12 * 3_600_000;
 const SOON_MS = 24 * 3_600_000;
 
@@ -194,7 +197,8 @@ export default function StudentEnrolledClassV2({ groupId, parentView }: { groupI
   const [monthly, setMonthly] = useState<number | null>(null);
   const [initialLink, setInitialLink] = useState<string | null>(null);
   const [occs, setOccs] = useState<Occ[] | null>(null);
-  const [tab, setTab] = useState<'sessions' | 'stream' | 'members'>('sessions');
+  // Stream first, Sessions on the far right (owner, 13 Dec 2026).
+  const [tab, setTab] = useState<'stream' | 'members' | 'sessions'>('stream');
   const [members, setMembers] = useState<Member[] | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [menuOpen, setMenuOpen] = useState(false);
@@ -410,9 +414,15 @@ export default function StudentEnrolledClassV2({ groupId, parentView }: { groupI
 
   const blocked = memberState !== 'active';
   const inPerson = group.seat === 'physical' || (group.seat === null && group.classFormat === 'physical');
+  // The rate nudge waits until the student is BACK after a class they joined:
+  // never while a session is live or about to start (owner, 13 Dec 2026).
+  const sessionOn = (occsView ?? []).some((o) => !o.cancelled && now >= o.start - 15 * 60_000 && now <= o.end);
+  const attendedOne = (occsView ?? []).some((o) => o.end < now && (o.attendance === 'attended' || o.attendance === 'late'));
 
   return (
-    <div className="flex flex-col gap-ds-4">
+    // Bottom room for the phone tab bar + the home indicator, so the last
+    // card (a long pinned post) never ends under the nav (owner, 13 Dec 2026).
+    <div className="flex flex-col gap-ds-4 pb-[calc(env(safe-area-inset-bottom,0px)+88px)] md:pb-0">
       <div className="flex items-center justify-between gap-ds-3">
         <Link href={parentView ? parentView.backHref : '/student/classes'} className="ds-link inline-flex min-h-[44px] items-center gap-ds-2 text-[16px] font-extrabold text-ink">
           <ArrowLeft size={20} weight="bold" aria-hidden />
@@ -425,10 +435,16 @@ export default function StudentEnrolledClassV2({ groupId, parentView }: { groupI
             type="button"
             onClick={() => setRateOpen(true)}
             aria-label={myRating.state === 'open' ? `Rate ${group.tutorName.split(' ')[0]}` : 'Your rating'}
-            className="ds-press relative flex size-11 items-center justify-center rounded-ds-sm border-0 bg-transparent text-ink cursor-pointer lg:hidden"
+            className="ds-press flex size-11 items-center justify-center rounded-ds-sm border-0 bg-transparent text-ink cursor-pointer"
           >
-            <Star size={24} weight={myRating.state === 'rated' ? 'fill' : 'bold'} className={myRating.state === 'rated' ? 'text-accent-yellow' : undefined} aria-hidden />
-            {myRating.state === 'open' ? <span className="absolute right-[8px] top-[8px] size-2.5 rounded-ds-full bg-accent-orange" aria-hidden /> : null}
+            {/* The dot sits ON the star's top-right point, not in the button's
+                corner (owner: "the red dot is not on the star"). */}
+            <span className="relative inline-flex">
+              <Star size={24} weight={myRating.state === 'rated' ? 'fill' : 'bold'} className={myRating.state === 'rated' ? 'text-accent-yellow' : undefined} aria-hidden />
+              {myRating.state === 'open' ? (
+                <span className="absolute -right-[3px] -top-[2px] size-[10px] rounded-ds-full bg-danger bw-bold border-surface-page" aria-hidden />
+              ) : null}
+            </span>
           </button>
         ) : null}
         <button
@@ -462,8 +478,18 @@ export default function StudentEnrolledClassV2({ groupId, parentView }: { groupI
             onToast={setToast}
             parentChildName={parentView?.childName ?? null}
           />
-          {!blocked && (myRating.state === 'open' || myRating.state === 'rated') ? (
-            <RatingCard groupId={groupId} group={group} existing={myRating.existing} onDone={onRated} />
+          {!blocked && !isParent && myRating.state === 'open' && attendedOne ? (
+            <RatePrompt
+              groupId={groupId}
+              className={group.name}
+              tutorName={group.tutorName}
+              tutorAvatar={group.tutorAvatar}
+              suppressed={sessionOn}
+              onRated={onRated}
+            />
+          ) : null}
+          {!blocked && myRating.state === 'rated' && myRating.existing ? (
+            <RatingCard group={group} existing={myRating.existing} onEdit={() => setRateOpen(true)} />
           ) : null}
           {!blocked ? <ClassRatingsSection source={{ kind: 'group', id: groupId }} className="hidden lg:flex" /> : null}
           {blocked ? (
@@ -482,7 +508,7 @@ export default function StudentEnrolledClassV2({ groupId, parentView }: { groupI
         {!blocked ? (
           <div className="flex min-w-0 flex-col gap-ds-4">
             <div className="grid grid-cols-3 gap-ds-2" role="tablist" aria-label="Class sections">
-              {(['sessions', 'stream', 'members'] as const).map((t) => (
+              {(['stream', 'members', 'sessions'] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -527,7 +553,21 @@ export default function StudentEnrolledClassV2({ groupId, parentView }: { groupI
               Enrol another child
             </button>
           ) : null}
-          {isParent ? null : <MenuRow href="/student/ratings" icon={<Star size={20} weight="bold" aria-hidden />} label="Rate this class" />}
+          {isParent ? null : myRating.state === 'open' || myRating.state === 'rated' ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setRateOpen(true);
+              }}
+              className="ds-press flex min-h-[56px] w-full items-center gap-ds-3 bw-t-hair border-line-soft border-x-0 border-b-0 bg-transparent px-0 text-left font-body text-[16px] font-extrabold text-ink cursor-pointer"
+            >
+              <Star size={20} weight="bold" aria-hidden />
+              {myRating.state === 'rated' ? 'Edit your rating' : 'Rate this class'}
+            </button>
+          ) : (
+            <MenuRow href="/student/ratings" icon={<Star size={20} weight="bold" aria-hidden />} label="My ratings" />
+          )}
           {!isParent && (memberState === 'active' || memberState === 'suspended') ? (
             <button
               type="button"
@@ -544,7 +584,7 @@ export default function StudentEnrolledClassV2({ groupId, parentView }: { groupI
         </div>
       </Sheet>
 
-      <Sheet
+      <RatingSheet
         open={rateOpen}
         onClose={() => setRateOpen(false)}
         title={myRating.existing ? 'Edit your rating' : `Rate ${group.tutorName.split(' ')[0]}`}
@@ -559,7 +599,7 @@ export default function StudentEnrolledClassV2({ groupId, parentView }: { groupI
             onCancel={() => setRateOpen(false)}
           />
         ) : null}
-      </Sheet>
+      </RatingSheet>
 
       {isParent ? null : <LeaveSheet open={leaveOpen} onClose={() => setLeaveOpen(false)} groupId={groupId} group={group} />}
 
@@ -712,7 +752,27 @@ function Hero({
   // statement of who joins. The label is built per call so each state keeps its
   // own wording where a student's would differ.
   const parentFirst = parentChildName ? parentChildName.split(' ')[0] : null;
-  const parentLocked = parentFirst ? locked(`${parentFirst} joins from their own account`) : null;
+  // Owner (13 Dec): a parent who taps Join is told plainly why it can't work,
+  // rather than seeing a dead label.
+  const [parentJoinNote, setParentJoinNote] = useState(false);
+  const parentLocked = parentFirst ? (
+    <div className="flex flex-col gap-ds-2">
+      <button
+        type="button"
+        onClick={() => setParentJoinNote(true)}
+        aria-describedby={parentJoinNote ? 'parent-join-note' : undefined}
+        className={cn('ds-press flex h-12 w-full cursor-pointer items-center justify-center gap-ds-2 rounded-ds-btn bw-bold font-body text-[16px] font-extrabold', deep ? 'border-white/15 bg-white/10 text-on-ink-muted' : 'border-ink/10 bg-surface-card/60 text-ink-muted')}
+      >
+        <Lock size={18} weight="bold" aria-hidden />
+        Join
+      </button>
+      {parentJoinNote ? (
+        <p id="parent-join-note" role="status" className={cn('m-0 text-[14px] font-bold', deep ? 'text-on-ink' : 'text-ink')}>
+          Only student accounts can join sessions. Ask {parentFirst} to join from their account.
+        </p>
+      ) : null}
+    </div>
+  ) : null;
   const darkBtn = (label: string, onClick: () => void, icon: React.ReactNode, disabled = false) => (
     <Button variant="dark" size="lg" block="always" className="text-[16px]" disabled={disabled} onClick={onClick}>
       {icon}
@@ -823,7 +883,7 @@ function Hero({
           <div className="flex items-center gap-ds-3">
             {roster.length ? (
               <span className="flex" aria-hidden>
-                {roster.slice(0, 3).map((m, i) => (
+                {roster.slice(0, roster.length > 4 ? 3 : 4).map((m, i) => (
                   <span
                     key={m.id}
                     className={cn(
@@ -835,6 +895,13 @@ function Hero({
                     {initials(m.name)}
                   </span>
                 ))}
+                {/* "4 students" with three faces read as a miscount: the rest
+                    are a +N tile (owner, 13 Dec 2026). */}
+                {roster.length > 4 ? (
+                  <span className="-ml-[6px] flex size-9 items-center justify-center rounded-ds-xs bw-bold border-ink bg-surface-card font-display text-[12px] font-black text-ink tabular-nums">
+                    {`+${roster.length - 3}`}
+                  </span>
+                ) : null}
               </span>
             ) : null}
             <span className={cn('text-[15px] font-extrabold', fg)}>
@@ -914,6 +981,7 @@ function OccRow({ o, tone, tag, first }: { o: Occ; tone: 'next' | 'plain' | 'mut
 
 function SessionsPanel({ occs, now, inPerson, venue, parent = false }: { occs: Occ[] | null; now: number; inPerson: boolean; venue: Venue; parent?: boolean }) {
   const [showAllPast, setShowAllPast] = useState(false);
+  const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   if (occs === null) return <div className="h-[220px] animate-pulse rounded-ds-card bg-surface-sunken" />;
 
   const upcoming = occs.filter((o) => o.end >= now || (o.cancelled && o.start > now - 7 * SOON_MS));
@@ -953,7 +1021,7 @@ function SessionsPanel({ occs, now, inPerson, venue, parent = false }: { occs: O
 
       {upcoming.length ? (
         <ul className="m-0 flex list-none flex-col rounded-ds-card bw-hair border-border bg-surface-card px-ds-card py-ds-1">
-          {upcoming.map((o, i) => (
+          {(showAllUpcoming ? upcoming : upcoming.slice(0, 5)).map((o, i) => (
             <OccRow
               key={o.id}
               o={o}
@@ -969,6 +1037,17 @@ function SessionsPanel({ occs, now, inPerson, venue, parent = false }: { occs: O
             />
           ))}
         </ul>
+      ) : null}
+
+      {upcoming.length > 5 ? (
+        <button
+          type="button"
+          onClick={() => setShowAllUpcoming((v) => !v)}
+          aria-expanded={showAllUpcoming}
+          className="ds-link -mt-ds-2 min-h-[44px] self-start border-0 bg-transparent p-0 text-[15px] font-extrabold text-brand-edge cursor-pointer"
+        >
+          {showAllUpcoming ? 'Show fewer' : `Show all ${upcoming.length} upcoming`}
+        </button>
       ) : null}
 
       {anyCancelled ? (
@@ -994,7 +1073,6 @@ function SessionsPanel({ occs, now, inPerson, venue, parent = false }: { occs: O
                 </div>
               ))}
             </div>
-            <p className="m-0 text-[13px] text-ink-muted">{parent ? "Logged when they tap Join." : "Logged when you tap Join."}</p>
           </section>
 
           <section className="flex flex-col gap-ds-1">
@@ -1153,15 +1231,21 @@ function StreamPanel({ groupId, group, now }: { groupId: string; group: Group; n
 // ---------------------------------------------------------------------------
 // Members (2:1434)
 
+const MEMBERS_PAGE = 20;
+
 function MembersPanel({ members, selfLabel = '(you)' }: { members: Member[] | null; selfLabel?: string }) {
+  // A long roster loads in pages of 20 (X8).
+  const [shown, setShown] = useState(MEMBERS_PAGE);
   if (members === null) return <div className="h-[200px] animate-pulse rounded-ds-card bg-surface-sunken" />;
   if (members.length === 0) {
     return <section className="rounded-ds-card bw-hair border-border bg-surface-card p-ds-card text-[15px] text-ink-muted">No other members yet.</section>;
   }
   const sorted = [...members].sort((a, b) => Number(b.self) - Number(a.self));
   return (
+    <div className="flex flex-col gap-ds-2">
+    <p className="m-0 text-[14px] font-bold text-ink-muted">{`${members.length} ${members.length === 1 ? 'student' : 'students'}`}</p>
     <ul className="m-0 flex list-none flex-col rounded-ds-card bw-hair border-border bg-surface-card px-ds-card py-ds-1">
-      {sorted.map((m, i) => (
+      {sorted.slice(0, shown).map((m, i) => (
         <li key={m.id} className={cn('flex min-h-[64px] items-center gap-ds-3 py-ds-2', i > 0 && 'bw-t-hair border-line-soft')}>
           <span
             className={cn(
@@ -1181,6 +1265,12 @@ function MembersPanel({ members, selfLabel = '(you)' }: { members: Member[] | nu
         </li>
       ))}
     </ul>
+    {sorted.length > shown ? (
+      <Button variant="outline" size="md" block="always" onClick={() => setShown((n) => n + MEMBERS_PAGE)}>
+        {`Load more (${sorted.length - shown} more)`}
+      </Button>
+    ) : null}
+    </div>
   );
 }
 
@@ -1405,70 +1495,29 @@ function LeaveSheet({ open, onClose, groupId, group }: { open: boolean; onClose:
 }
 
 // ---------------------------------------------------------------------------
-// Rate the tutor — wide screens (the phone gets the star button + sheet).
+// The student's own rating, wide screens. Editing opens the same stepped
+// sheet as the star button; the flow is no longer inline on the page, where it
+// sat open (stars and all) during a live session.
 
-function RatingCard({
-  groupId,
-  group,
-  existing,
-  onDone,
-}: {
-  groupId: string;
-  group: Group;
-  existing: ExistingClassReview | null;
-  onDone: (message: string) => void;
-}) {
-  const [editing, setEditing] = useState(false);
+function RatingCard({ group, existing, onEdit }: { group: Group; existing: ExistingClassReview; onEdit: () => void }) {
   const first = group.tutorName.split(' ')[0];
-
-  if (existing && !editing) {
-    return (
-      <section className="hidden flex-col gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card lg:flex">
-        <div className="flex items-center justify-between gap-ds-3">
-          <h2 className="m-0 font-display text-[20px] font-extrabold text-ink">Your rating of {first}</h2>
-          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-        </div>
-        <ul className="m-0 flex list-none flex-col p-0">
-          {CATEGORIES.map((c, i) => (
-            <li key={c.key} className={cn('flex items-center justify-between gap-ds-3 py-ds-2', i > 0 && 'bw-t-hair border-line-soft')}>
-              <span className="text-[15px] font-extrabold text-ink">{c.label}</span>
-              <Stars value={existing[c.key] ?? existing.rating} size={16} />
-            </li>
-          ))}
-        </ul>
-        {existing.comment ? <p className="m-0 whitespace-pre-line rounded-ds-sm bg-surface-sunken p-ds-3 text-[15px] text-ink">{existing.comment}</p> : null}
-      </section>
-    );
-  }
-
   return (
-    <section className="hidden flex-col gap-ds-3 rounded-ds-card bw-bold border-ink bg-surface-card p-ds-card lg:flex">
-      <div className="flex items-start gap-ds-3">
-        {group.tutorAvatar ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={group.tutorAvatar} alt="" className="size-12 shrink-0 rounded-ds-sm object-cover" />
-        ) : (
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-ds-sm bg-ink font-display text-[16px] font-black text-brand">
-            {initials(group.tutorName)}
-          </span>
-        )}
-        <span className="min-w-0">
-          <h2 className="m-0 font-display text-[20px] font-extrabold text-ink">{existing ? 'Edit your rating' : `How is ${first} doing?`}</h2>
-          <p className="m-0 text-[14px] text-ink-muted">Three quick ratings, then a few words if you like. Other students see it.</p>
-        </span>
+    <section className="hidden flex-col gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card lg:flex">
+      <div className="flex items-center justify-between gap-ds-3">
+        <h2 className="m-0 font-display text-[20px] font-extrabold text-ink">Your rating of {first}</h2>
+        <Button variant="outline" size="sm" onClick={onEdit}>
+          Edit
+        </Button>
       </div>
-      <ClassRatingFlow
-        groupId={groupId}
-        tutorFirstName={first}
-        existing={existing}
-        onDone={(m) => {
-          setEditing(false);
-          onDone(m);
-        }}
-        onCancel={existing ? () => setEditing(false) : undefined}
-      />
+      <ul className="m-0 flex list-none flex-col p-0">
+        {CATEGORIES.map((c, i) => (
+          <li key={c.key} className={cn('flex items-center justify-between gap-ds-3 py-ds-2', i > 0 && 'bw-t-hair border-line-soft')}>
+            <span className="text-[15px] font-extrabold text-ink">{c.label}</span>
+            <Stars value={existing[c.key] ?? existing.rating} size={16} />
+          </li>
+        ))}
+      </ul>
+      {existing.comment ? <p className="m-0 whitespace-pre-line rounded-ds-sm bg-surface-sunken p-ds-3 text-[15px] text-ink">{existing.comment}</p> : null}
     </section>
   );
 }

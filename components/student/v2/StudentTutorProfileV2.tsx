@@ -31,7 +31,6 @@ import { ArrowLeft, SealCheck, Star } from '@phosphor-icons/react';
 import { ClassCardSlim } from '@/components/ui/ClassCardSlim';
 import { cn } from '@/lib/utils';
 import { ClassRatingsSection } from '@/components/ratings/v2/ClassRating';
-import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
 import { scheduleLine } from '@/components/parent/v2/ParentClassDetailV2';
 import MessageTutorButton from '@/components/messages/MessageTutorButton';
 import { fmtTTD } from '@/lib/utils/formatCurrency';

@@ -1,3 +1,4 @@
+import { isEnrollableStatus } from '@/lib/payments/groupPricing';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { authenticateUser } from '@/lib/api/groupAuth';
@@ -48,6 +49,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     };
 
     const groupSelects = [
+      'id, tutor_id, status, visibility, max_students, pricing_model, name',
       'id, tutor_id, status, max_students, pricing_model, name',
       'id, tutor_id, max_students, pricing_model, name',
       'id, tutor_id, max_students, name',
@@ -74,7 +76,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
 
     const rawStatus = String((group as any).status ?? '').trim().toLowerCase();
-    if (rawStatus && rawStatus !== 'published') {
+    // A private class saved from Settings is stored as DRAFT but is running.
+    if (rawStatus && !isEnrollableStatus({ status: rawStatus.toUpperCase(), visibility: (group as any).visibility ?? null })) {
       return fail('Group is not published', 400);
     }
 

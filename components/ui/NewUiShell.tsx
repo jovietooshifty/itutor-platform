@@ -28,10 +28,23 @@
  * The header becomes a see-through layer from md up, and takes the page's
  * name once the page's own title has scrolled under it.
  * The wide-screen layout is PROVISIONAL: no frame exists to check it against.
+ *
+ * HEADER LOGO (13 Dec 2026). Every role shows the same iTutor mark in the
+ * phone header (the parent header used to add an "itutor" wordmark the
+ * student and tutor headers did not), and it links to the role's dashboard:
+ * `homeHref`, else worked out from the path (/student/... -> the student
+ * dashboard, and so on). A consumer's `logo` is only used with `customLogo`.
+ *
+ * BOTTOM SPACE. The tab bar pads itself by the bottom safe area, and the page
+ * content ends with room for the phone's floating browser bar, so the last
+ * card on a page is never left underneath either. env(safe-area-inset-*) is 0
+ * unless the viewport meta has viewport-fit=cover (app/layout.tsx).
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
+import { roleHomeFromPath } from '@/lib/ui/roleHome';
 import './ds-tokens.css';
 import { AppHeader, type AppHeaderProps, type HeaderAction } from './AppHeader';
 import { BottomNav, DEFAULT_NAV, type NavItem } from './BottomNav';
@@ -51,7 +64,24 @@ export interface NewUiShellProps {
   onHeaderAction?: AppHeaderProps['onAction'];
   /** The account chip. Without it the avatar does nothing. */
   onAccount?: AppHeaderProps['onAccount'];
+  /**
+   * Ignored in the phone header unless `customLogo` is set: every role shows
+   * the standard mark (13 Dec 2026). Kept for compatibility.
+   */
   logo?: ReactNode;
+  /** Use `logo` instead of the standard mark in the phone header. */
+  customLogo?: boolean;
+  /**
+   * Where the header logo goes. Defaults to the dashboard of the role area in
+   * the current path (/student, /tutor, /parent), else '/'.
+   */
+  homeHref?: string;
+  /**
+   * Hide the header's search button. Undefined = hidden automatically while
+   * the Explore tab is active (that page has its own search, and the button
+   * only led back to it); pass false to keep it there.
+   */
+  hideHeaderSearch?: boolean;
   /** Passed to AppHeader's `extra` slot, before the icon buttons. */
   headerExtra?: ReactNode;
   unread?: boolean;
@@ -92,6 +122,9 @@ export function NewUiShell({
   onHeaderAction,
   onAccount,
   logo,
+  customLogo,
+  homeHref,
+  hideHeaderSearch,
   headerExtra,
   unread,
   chatUnread,
@@ -110,6 +143,11 @@ export function NewUiShell({
   // included: the phone hides the tab bar there to save height, which a
   // sidebar does not cost. `nav` therefore only governs the phone tab bar.
   const side = items.length > 0;
+
+  const pathname = usePathname();
+  const home = homeHref ?? roleHomeFromPath(pathname) ?? '/';
+  const headerLogo = customLogo && logo ? logo : STANDARD_MARK;
+  const hideSearch = hideHeaderSearch ?? active === 'explore';
 
   // The large page title is ~48px tall at the top of the content; once the
   // page has scrolled past it, the header carries the name instead.
@@ -142,7 +180,9 @@ export function NewUiShell({
             actions={headerActions}
             onAction={onHeaderAction}
             onAccount={onAccount}
-            logo={side && logo ? <span className="md:hidden">{logo}</span> : logo}
+            logo={side ? <span className="flex md:hidden">{headerLogo}</span> : headerLogo}
+            logoHref={home}
+            hideSearch={hideSearch}
             title={title}
             titleVisible={scrolled}
             extra={headerExtra}
@@ -150,11 +190,23 @@ export function NewUiShell({
             chatUnread={chatUnread}
             initials={initials}
             avatarUrl={avatarUrl}
-            className="ds-glass sticky top-0 z-10"
+            // The top safe area (notch / status bar) is added ABOVE the 56px
+            // bar rather than taken out of it. 0 without viewport-fit=cover.
+            className="ds-glass sticky top-0 z-10 h-[calc(56px+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)]"
           />
         ) : null}
 
-        <main className={cn('flex-1 px-ds-4 py-ds-4 md:px-ds-8 md:py-ds-5', className)}>
+        {/* Phone bottom padding. Without a tab bar: 24px plus the safe area,
+            so the last card clears the floating browser bar (Stream, Rewards:
+            13 Dec). With one, the bar is in the flow below the content and
+            pads itself for the safe area. */}
+        <main
+          className={cn(
+            'flex-1 px-ds-4 pt-ds-4 md:px-ds-8 md:py-ds-5',
+            nav || bottomBar ? 'pb-ds-5' : 'pb-[calc(24px+env(safe-area-inset-bottom,0px))]',
+            className
+          )}
+        >
           <div className="mx-auto w-full md:max-w-[1280px]">
             {width === 'wide' ? children : <div className="w-full md:max-w-[720px]">{children}</div>}
           </div>
@@ -172,5 +224,11 @@ export function NewUiShell({
     </div>
   );
 }
+
+/** The one header logo every role shows: the green mark, 30x26. */
+const STANDARD_MARK = (
+  // eslint-disable-next-line @next/next/no-img-element
+  <img src="/brand/itutor-mark.svg" alt="iTutor" width={30} height={26} className="block h-[26px] w-[30px]" />
+);
 
 export default NewUiShell;

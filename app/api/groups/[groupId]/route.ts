@@ -18,6 +18,7 @@ import { canSeeClassLink, readClassLinkState } from '@/lib/classes/classLinkStat
 import { normalizeClassLinkUrl, liveClassLink } from '@/lib/utils/meetingLink';
 import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
+import { classNameError } from '@/lib/classes/classNameRule';
 
 type Params = { params: Promise<{ groupId: string }> };
 function isSchemaMismatch(error: any): boolean {
@@ -789,6 +790,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
           { status: 400 }
         );
       }
+      const nameErr = classNameError(body.name);
+      if (nameErr) return NextResponse.json({ error: nameErr }, { status: 400 });
       updates.name = body.name.trim();
     }
     if (body.description !== undefined) updates.description = body.description;

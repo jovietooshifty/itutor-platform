@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/middleware/adminAuth';
 import { getServiceClient } from '@/lib/supabase/server';
+import { effectiveRates, notifyCommissionChanges } from '@/lib/server/commissionNotify';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -47,6 +48,12 @@ export async function PUT(req: NextRequest) {
   const admin = getServiceClient();
   const now = new Date().toISOString();
 
+  // Every tutor without their own constant rate follows the global one, so a
+  // global change can move all of them. Snapshot before, compare after (T31).
+  const { data: tutorRows } = await admin.from('profiles').select('id').eq('role', 'tutor').limit(10000);
+  const tutorIds = ((tutorRows ?? []) as Array<{ id: string }>).map((t) => t.id);
+  const before = await effectiveRates(admin, tutorIds);
+
   const { data: existing } = await admin
     .from('global_commission_settings')
     .select('id')
@@ -75,5 +82,11 @@ export async function PUT(req: NextRequest) {
     if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true });
+  const after = await effectiveRates(admin, tutorIds);
+  const notified = await notifyCommissionChanges(
+    admin,
+    tutorIds.map((id) => ({ tutorId: id, before: before.get(id) ?? 0, after: after.get(id) ?? 0 }))
+  );
+
+  return NextResponse.json({ ok: true, notified });
 }
