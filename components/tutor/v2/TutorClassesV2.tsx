@@ -22,7 +22,7 @@
  * Plain fetch, not React Query: tutor routes have no QueryClientProvider.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button, Card, Segmented, Tag } from '@/components/ui';
@@ -382,6 +382,35 @@ function ClassTile({ c, warning, rating }: { c: ClassItem; warning?: ActivityWar
   const draft = c.state === 'draft';
   const [ratingOpen, setRatingOpen] = useState(false);
   const panelId = `class-rating-${c.id}`;
+  const rxRef = useRef<HTMLDivElement>(null);
+
+  // The stars fly from the pill to the big star at the head of the panel. How
+  // far depends on the card's width, so measure it (the slots and the target
+  // are never transformed themselves, so any moment gives the same answer).
+  const measureRx = useCallback(() => {
+    const w = rxRef.current;
+    if (!w) return;
+    const target = w.querySelector<HTMLElement>('[data-rx-target]');
+    const slots = w.querySelectorAll<HTMLElement>('[data-rx-slot]');
+    if (!target || slots.length === 0) return;
+    const wr = w.getBoundingClientRect();
+    const tr = target.getBoundingClientRect();
+    const tx = tr.left + tr.width / 2;
+    const ty = tr.top + tr.height / 2;
+    slots.forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      w.style.setProperty(`--dx${i}`, `${tx - (r.left + r.width / 2)}px`);
+      if (i === 0) w.style.setProperty('--dy', `${ty - (r.top + r.height / 2)}px`);
+    });
+    w.style.setProperty('--tx', `${tx - wr.left}px`);
+    w.style.setProperty('--ty', `${ty - wr.top}px`);
+  }, []);
+  useEffect(() => {
+    measureRx();
+    window.addEventListener('resize', measureRx);
+    return () => window.removeEventListener('resize', measureRx);
+  }, [measureRx]);
+  const toggleRating = () => { measureRx(); setRatingOpen((o) => !o); };
 
   let next: ReactNode;
   if (draft) next = '—';
@@ -414,13 +443,13 @@ function ClassTile({ c, warning, rating }: { c: ClassItem; warning?: ActivityWar
           </div>
         ) : null}
 
-        <div>
+        <div ref={rxRef} className={cn('rx', ratingOpen && 'open')}>
           {/* Only the name shares a row with the rating pill; every line below
               runs the full width of the card instead of wrapping at the pill. */}
           <div className="flex items-center gap-ds-2">
             <h3 className="m-0 min-w-0 flex-1 truncate font-display text-[17px] font-extrabold leading-tight text-ink">{c.name}</h3>
             {!draft && rating !== undefined ? (
-              <RatingPill rating={rating} open={ratingOpen} panelId={panelId} onToggle={() => setRatingOpen((o) => !o)} />
+              <RatingPill rating={rating} open={ratingOpen} panelId={panelId} onToggle={toggleRating} />
             ) : null}
           </div>
           {/* Level and type, one plain line (no subject / form / group badges). */}
@@ -433,10 +462,13 @@ function ClassTile({ c, warning, rating }: { c: ClassItem; warning?: ActivityWar
           {!draft && breakNote ? (
             <p className="m-0 mt-[2px] text-[13px] font-bold leading-[18px] text-ink [text-wrap:pretty]">{breakNote}</p>
           ) : null}
+          {!draft && rating && rating.count > 0 ? (
+            <>
+              <RatingBurst />
+              <RatingPanel id={panelId} rating={rating} open={ratingOpen} />
+            </>
+          ) : null}
         </div>
-        {!draft && rating && rating.count > 0 ? (
-          <RatingPanel id={panelId} rating={rating} open={ratingOpen} onHide={() => setRatingOpen(false)} />
-        ) : null}
 
         {/* Stat strip, as on the old card. */}
         {warning ? (
@@ -495,13 +527,13 @@ type ClassRating = {
 const STAR_PATH = 'M7 1.2l1.76 3.57 3.94.57-2.85 2.78.67 3.92L7 10.19l-3.52 1.85.67-3.92L1.3 5.34l3.94-.57L7 1.2z';
 
 /** Five 14px stars; the last lit one is filled by its fraction. Grey when unrated. */
-function Stars({ value }: { value: number | null }) {
+function Stars({ value, fly }: { value: number | null; fly?: boolean }) {
   return (
     <span className="inline-flex items-center gap-[1px]" aria-hidden>
       {[0, 1, 2, 3, 4].map((i) => {
         const fill = value == null ? 0 : Math.max(0, Math.min(1, value - i));
-        return (
-          <span key={i} className="relative inline-block size-[14px]">
+        const star = (
+          <>
             <svg viewBox="0 0 14 14" className="absolute inset-0 size-[14px] text-border" fill="currentColor">
               <path d={STAR_PATH} />
             </svg>
@@ -512,6 +544,22 @@ function Stars({ value }: { value: number | null }) {
                 </svg>
               </span>
             ) : null}
+          </>
+        );
+        // In fly mode the slot stays put (it is what gets measured) and the
+        // star inside it travels: x, y and the spin/scale are separate
+        // layers so each gets its own easing.
+        return (
+          <span key={i} data-rx-slot={fly ? '' : undefined} className="relative inline-block size-[14px]">
+            {fly ? (
+              <span className={cn('rx-x', `s${i}`)}>
+                <span className="rx-y">
+                  <span className="rx-z">{star}</span>
+                </span>
+              </span>
+            ) : (
+              star
+            )}
           </span>
         );
       })}
@@ -527,15 +575,19 @@ function Stars({ value }: { value: number | null }) {
 function RatingPill({ rating, open, panelId, onToggle }: { rating: ClassRating | null; open: boolean; panelId: string; onToggle: () => void }) {
   const rated = Boolean(rating && rating.count > 0 && rating.average != null);
   const pill = (
-    <span className="inline-flex h-[28px] items-center gap-[6px] rounded-full bg-surface-sunken px-ds-2">
-      <Stars value={rated ? rating!.average : null} />
-      <span className="font-body text-[13px] font-extrabold tabular-nums text-ink">
+    <span className="relative inline-flex h-[28px] items-center gap-[6px] px-ds-2">
+      <span aria-hidden className={cn('absolute inset-0 rounded-full bg-surface-sunken', rated && 'rx-shut')} />
+      <Stars value={rated ? rating!.average : null} fly={rated} />
+      <span className={cn('relative font-body text-[13px] font-extrabold tabular-nums text-ink', rated && 'rx-shut')}>
         {rated ? rating!.average!.toFixed(1) : 'New'}
       </span>
       {rated ? (
-        <span aria-hidden className={cn('text-[10px] leading-none text-ink transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')}>
-          ▾
-        </span>
+        <>
+          <span aria-hidden className="rx-shut relative text-[10px] leading-none text-ink">▾</span>
+          <span aria-hidden className="rx-hide absolute inset-y-0 right-ds-2 flex items-center font-body text-[13px] font-extrabold text-ink underline">
+            Hide
+          </span>
+        </>
       ) : null}
     </span>
   );
@@ -553,7 +605,7 @@ function RatingPill({ rating, open, panelId, onToggle }: { rating: ClassRating |
       aria-expanded={open}
       aria-controls={panelId}
       aria-label={`Rated ${rating!.average!.toFixed(1)} out of 5 from ${rating!.count} review${rating!.count === 1 ? '' : 's'}. ${open ? 'Hide' : 'Show'} breakdown`}
-      className="-my-[8px] flex min-h-[44px] shrink-0 cursor-pointer items-center border-0 bg-transparent p-0"
+      className="relative z-[2] -my-[8px] flex min-h-[44px] shrink-0 cursor-pointer items-center border-0 bg-transparent p-0"
     >
       {pill}
     </button>
@@ -565,9 +617,9 @@ function RatingPill({ rating, open, panelId, onToggle }: { rating: ClassRating |
  * link to every review, and one yellow bar per category with the lowest
  * flagged. Reviews written before categories existed have no breakdown, so
  * the panel says when one will appear instead of drawing empty bars.
- * Opens with a short height transition (none with reduced motion).
+ * Opens with the owner-approved star-flight reveal (see .rx in ds-tokens.css).
  */
-function RatingPanel({ id, rating, open, onHide }: { id: string; rating: ClassRating; open: boolean; onHide: () => void }) {
+function RatingPanel({ id, rating, open }: { id: string; rating: ClassRating; open: boolean }) {
   const rows = [
     { label: 'Patience', value: rating.patience },
     { label: 'Explanation', value: rating.explanation },
@@ -581,61 +633,72 @@ function RatingPanel({ id, rating, open, onHide }: { id: string; rating: ClassRa
   const flagLowest = hasCats && rows.filter((r) => r.value.toFixed(1) === lowestShown).length === 1 && rows.length > 1;
   const tab = open ? 0 : -1;
   return (
-    <div
-      id={id}
-      aria-hidden={!open}
-      className={cn(
-        'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
-        open ? 'grid-rows-[1fr] opacity-100' : '-mt-ds-3 grid-rows-[0fr] opacity-0'
-      )}
-    >
-      <div className="min-h-0 overflow-hidden">
-        <div className="flex flex-col gap-ds-2 rounded-ds-sm bg-surface-sunken p-ds-3">
-          <div className="flex items-end gap-ds-2">
-            <span className="font-display text-[28px] font-extrabold leading-none tabular-nums text-ink">
-              {rating.average != null ? rating.average.toFixed(1) : '—'}
-            </span>
-            <span className="min-w-0 flex-1 pb-[2px] text-[13px] text-ink-muted">
-              from {rating.count} review{rating.count === 1 ? '' : 's'}
-            </span>
-            <Link href="/tutor/reviews" tabIndex={tab} className="pb-[2px] text-[13px] font-extrabold text-ink underline">
-              See all
-            </Link>
-          </div>
-          {hasCats ? (
-            <ul className="m-0 flex list-none flex-col gap-ds-2 p-0">
-              {rows.map((r) => (
-                <li key={r.label} className="grid grid-cols-[88px_minmax(0,1fr)_28px] items-center gap-ds-2">
-                  <span className="flex min-w-0 items-center gap-[4px] text-[13px] font-bold text-ink">
-                    <span className="truncate">{r.label}</span>
-                  </span>
-                  <span className="relative h-2 overflow-hidden rounded-full bg-surface-card">
-                    <span className="absolute inset-y-0 left-0 rounded-full bg-accent-yellow" style={{ width: `${(r.value / 5) * 100}%` }} />
-                  </span>
-                  <span className="text-right text-[13px] font-extrabold tabular-nums text-ink">{r.value.toFixed(1)}</span>
-                  {flagLowest && r.value.toFixed(1) === lowestShown ? (
-                    <span className="col-start-2 -mt-[2px] w-fit rounded-full bg-accent-yellow px-[6px] py-[1px] text-[11px] font-extrabold leading-4 text-ink">
-                      Lowest
+    <div id={id} aria-hidden={!open} className="rx-grid">
+      <div className="rx-clip">
+        <div className="pt-ds-3">
+          <div className="rounded-ds-sm bg-surface-sunken p-ds-3">
+            <div className="flex h-10 items-center gap-ds-2">
+              {/* Where the five stars land as one big star. */}
+              <span data-rx-target className="block size-10 shrink-0" />
+              <span className="rx-w from-right d0 font-display text-[28px] font-extrabold tabular-nums text-ink">
+                {rating.average != null ? rating.average.toFixed(1) : '—'}
+              </span>
+              <span className="rx-w from-right d1 min-w-0 flex-1 text-[13px] text-ink-muted">
+                from {rating.count} review{rating.count === 1 ? '' : 's'}
+              </span>
+              <Link href="/tutor/reviews" tabIndex={tab} className="rx-w from-right d4 shrink-0 text-[13px] font-extrabold text-ink underline">
+                See all
+              </Link>
+            </div>
+            {hasCats ? (
+              <ul className="m-0 mt-[10px] flex list-none flex-col gap-ds-2 p-0">
+                {rows.map((r, i) => (
+                  <li key={r.label} className="flex h-6 items-center gap-ds-2">
+                    <span className={cn('rx-w w-[84px] shrink-0 truncate text-[13px] font-extrabold text-ink', `d${i + 1}`)}>{r.label}</span>
+                    <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-card">
+                      <span className="block h-2" style={{ width: `${(r.value / 5) * 100}%` }}>
+                        <span className={cn('rx-fill block h-2 rounded-full bg-accent-yellow', `d${i + 1}`)} />
+                      </span>
                     </span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="m-0 text-[13px] leading-[18px] text-ink-muted [text-wrap:pretty]">
-              Category scores appear after the next student rating.
-            </p>
-          )}
-          <button
-            type="button"
-            tabIndex={tab}
-            onClick={onHide}
-            className="min-h-[32px] w-fit cursor-pointer border-0 bg-transparent p-0 font-body text-[13px] font-extrabold text-ink underline"
-          >
-            Hide
-          </button>
+                    <span className={cn('rx-w from-right w-[26px] shrink-0 text-right text-[14px] font-extrabold tabular-nums text-ink', `d${i + 1}`)}>
+                      {r.value.toFixed(1)}
+                    </span>
+                    <span className="flex w-12 shrink-0">
+                      {flagLowest && r.value.toFixed(1) === lowestShown ? (
+                        <span className={cn('rx-w from-right rounded-ds-xs bg-accent-yellow px-1 text-[11px] font-extrabold text-ink', `d${i + 1}`)}>Lowest</span>
+                      ) : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="rx-w d1 m-0 mt-ds-2 text-[13px] leading-[18px] text-ink-muted [text-wrap:pretty]">
+                Category scores appear after the next student rating.
+              </p>
+            )}
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+/** The ring and six sparks that pop where the stars land. */
+const SPARKS: Array<{ sx: string; sy: string; c: string }> = [
+  { sx: '-22px', sy: '-20px', c: '#f5b81c' },
+  { sx: '4px', sy: '-30px', c: '#32cc6e' },
+  { sx: '28px', sy: '-14px', c: '#f5b81c' },
+  { sx: '26px', sy: '20px', c: '#32cc6e' },
+  { sx: '-2px', sy: '30px', c: '#f5b81c' },
+  { sx: '-26px', sy: '16px', c: '#32cc6e' },
+];
+function RatingBurst() {
+  return (
+    <>
+      <span aria-hidden className="rx-burst" />
+      {SPARKS.map((k, i) => (
+        <span key={i} aria-hidden className="rx-spark" style={{ background: k.c, ['--sx' as string]: k.sx, ['--sy' as string]: k.sy }} />
+      ))}
+    </>
   );
 }

@@ -297,3 +297,61 @@
     animation: ds-fade 300ms ease both;
   }
 }
+
+/* ── Class-card rating reveal (owner design, 13 Dec 2026) ─────────────────
+   Tapping the stars flies them into one big star at the head of the panel,
+   the panel unrolls, and the rows slide in one after another. Positions are
+   measured in TutorClassesV2 (--dx0..--dx4, --dy, --tx, --ty). */
+.rx { position: relative; }
+.rx-grid { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 300ms cubic-bezier(0.32,0.72,0,1) 60ms; }
+.rx.open .rx-grid { grid-template-rows: 1fr; transition: grid-template-rows 360ms cubic-bezier(0.32,0.72,0,1) 80ms; }
+.rx-clip { overflow: hidden; min-height: 0; visibility: hidden; transition: visibility 0s linear 360ms; }
+.rx.open .rx-clip { visibility: visible; transition: visibility 0s; }
+.rx-x { position: absolute; inset: 0; z-index: 2; pointer-events: none; transition: transform 340ms cubic-bezier(0.77,0,0.175,1) 40ms, opacity 80ms linear 40ms; }
+.rx-y { display: block; width: 14px; height: 14px; transition: transform 340ms cubic-bezier(0.77,0,0.175,1) 40ms; }
+.rx-z { display: block; position: relative; width: 14px; height: 14px; transition: transform 340ms cubic-bezier(0.77,0,0.175,1) 40ms; }
+.rx-x.s0 { z-index: 3; }
+.rx.open .rx-x.s0 { transform: translateX(var(--dx0, 0px)); transition: transform 380ms cubic-bezier(0.77,0,0.175,1) 100ms, opacity 80ms linear 400ms; }
+.rx.open .s0 .rx-y { transform: translateY(var(--dy, 0px)); transition: transform 380ms cubic-bezier(0.23,1,0.32,1) 100ms; }
+.rx.open .s0 .rx-z { transform: scale(2.57) rotate(216deg); transition: transform 420ms cubic-bezier(0.34,1.56,0.64,1) 100ms; }
+.rx.open .rx-x.s1 { transform: translateX(var(--dx1, 0px)); opacity: 0; transition: transform 380ms cubic-bezier(0.77,0,0.175,1) 75ms, opacity 80ms linear 375ms; }
+.rx.open .s1 .rx-y { transform: translateY(var(--dy, 0px)); transition: transform 380ms cubic-bezier(0.23,1,0.32,1) 75ms; }
+.rx.open .s1 .rx-z { transform: scale(2) rotate(216deg); transition: transform 420ms cubic-bezier(0.23,1,0.32,1) 75ms; }
+.rx.open .rx-x.s2 { transform: translateX(var(--dx2, 0px)); opacity: 0; transition: transform 380ms cubic-bezier(0.77,0,0.175,1) 50ms, opacity 80ms linear 350ms; }
+.rx.open .s2 .rx-y { transform: translateY(var(--dy, 0px)); transition: transform 380ms cubic-bezier(0.23,1,0.32,1) 50ms; }
+.rx.open .s2 .rx-z { transform: scale(2) rotate(216deg); transition: transform 420ms cubic-bezier(0.23,1,0.32,1) 50ms; }
+.rx.open .rx-x.s3 { transform: translateX(var(--dx3, 0px)); opacity: 0; transition: transform 380ms cubic-bezier(0.77,0,0.175,1) 25ms, opacity 80ms linear 325ms; }
+.rx.open .s3 .rx-y { transform: translateY(var(--dy, 0px)); transition: transform 380ms cubic-bezier(0.23,1,0.32,1) 25ms; }
+.rx.open .s3 .rx-z { transform: scale(2) rotate(216deg); transition: transform 420ms cubic-bezier(0.23,1,0.32,1) 25ms; }
+.rx.open .rx-x.s4 { transform: translateX(var(--dx4, 0px)); opacity: 0; transition: transform 380ms cubic-bezier(0.77,0,0.175,1) 0ms, opacity 80ms linear 300ms; }
+.rx.open .s4 .rx-y { transform: translateY(var(--dy, 0px)); transition: transform 380ms cubic-bezier(0.23,1,0.32,1) 0ms; }
+.rx.open .s4 .rx-z { transform: scale(2) rotate(216deg); transition: transform 420ms cubic-bezier(0.23,1,0.32,1) 0ms; }
+.rx-shut { transition: opacity 150ms ease 260ms; }
+.rx.open .rx-shut { opacity: 0; transition: opacity 100ms ease; }
+.rx-hide { opacity: 0; transition: opacity 100ms ease; }
+.rx.open .rx-hide { opacity: 1; transition: opacity 150ms ease 260ms; }
+.rx-w { opacity: 0; transform: translateX(-18px); transition: opacity 120ms ease, transform 160ms cubic-bezier(0.23,1,0.32,1); }
+.rx-w.from-right { transform: translateX(18px); }
+.rx.open .rx-w { opacity: 1; transform: translateX(0); }
+.rx-fill { transform: translateX(-101%); transition: transform 160ms ease; }
+.rx.open .rx-fill { transform: translateX(0); }
+.rx.open .rx-w.d0 { transition: opacity 240ms cubic-bezier(0.23,1,0.32,1) 360ms, transform 300ms cubic-bezier(0.23,1,0.32,1) 360ms; }
+.rx.open .rx-fill.d0 { transition: transform 420ms cubic-bezier(0.23,1,0.32,1) 420ms; }
+.rx.open .rx-w.d1 { transition: opacity 240ms cubic-bezier(0.23,1,0.32,1) 400ms, transform 300ms cubic-bezier(0.23,1,0.32,1) 400ms; }
+.rx.open .rx-fill.d1 { transition: transform 420ms cubic-bezier(0.23,1,0.32,1) 460ms; }
+.rx.open .rx-w.d2 { transition: opacity 240ms cubic-bezier(0.23,1,0.32,1) 460ms, transform 300ms cubic-bezier(0.23,1,0.32,1) 460ms; }
+.rx.open .rx-fill.d2 { transition: transform 420ms cubic-bezier(0.23,1,0.32,1) 520ms; }
+.rx.open .rx-w.d3 { transition: opacity 240ms cubic-bezier(0.23,1,0.32,1) 520ms, transform 300ms cubic-bezier(0.23,1,0.32,1) 520ms; }
+.rx.open .rx-fill.d3 { transition: transform 420ms cubic-bezier(0.23,1,0.32,1) 580ms; }
+.rx.open .rx-w.d4 { transition: opacity 240ms cubic-bezier(0.23,1,0.32,1) 560ms, transform 300ms cubic-bezier(0.23,1,0.32,1) 560ms; }
+.rx-burst { position: absolute; left: calc(var(--tx, 0px) - 20px); top: calc(var(--ty, 0px) - 20px); width: 40px; height: 40px; box-sizing: border-box; border: 2px solid #f5b81c; border-radius: 999px; opacity: 0; pointer-events: none; z-index: 1; }
+.rx.open .rx-burst { animation: rx-burst 420ms cubic-bezier(0.23,1,0.32,1) 440ms both; }
+@keyframes rx-burst { 0% { opacity: 0.9; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.7); } }
+.rx-spark { position: absolute; left: calc(var(--tx, 0px) - 3px); top: calc(var(--ty, 0px) - 3px); width: 6px; height: 6px; border-radius: 999px; opacity: 0; pointer-events: none; z-index: 1; }
+.rx.open .rx-spark { animation: rx-spark 460ms cubic-bezier(0.23,1,0.32,1) 440ms both; }
+@keyframes rx-spark { 0% { opacity: 1; transform: translate(0,0); } 100% { opacity: 0; transform: translate(var(--sx), var(--sy)); } }
+@media (prefers-reduced-motion: reduce) {
+  .rx .rx-grid, .rx .rx-x, .rx .rx-y, .rx .rx-z, .rx.open .rx-x, .rx.open .rx-y, .rx.open .rx-z { transition: opacity 200ms ease !important; }
+  .rx .rx-w, .rx .rx-fill { transform: none !important; }
+  .rx .rx-burst, .rx .rx-spark { animation: none !important; }
+}
