@@ -23,7 +23,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ChatCircle, LockSimple } from '@phosphor-icons/react';
+import { ChatCircle } from '@phosphor-icons/react';
 import { useProfile } from '@/lib/hooks/useProfile';
 import {
   getConversations,
@@ -431,15 +431,6 @@ export default function ParentMessagesV2() {
           <LoadMoreRows remaining={paging.remaining} onMore={paging.more} />
         </>
       )}
-      {tutors.length > 0 ? (
-        <p
-          role="note"
-          className="m-0 flex items-start gap-ds-2 rounded-ds-sm bg-[#e3e9f2] px-ds-3 py-ds-2 font-body text-[13px] leading-[18px] text-ink"
-        >
-          <LockSimple size={15} weight="bold" aria-hidden className="mt-[1px] shrink-0" />
-          These are your own chats with teachers. Your children’s chats are on their pages, to read only.
-        </p>
-      ) : null}
     </div>
   );
 
