@@ -11,8 +11,8 @@
  * Built from components/messaging/kit, the parts the student and tutor screens
  * use. Offer and class cards a teacher sends open the parent's checkout.
  *
- * NAVIGATION. Messages lives under Account, so the list's back link goes to
- * Settings. On a phone a thread replaces the list, with a back arrow to it.
+ * NAVIGATION. Messages is a tab, so the list has no back link. On a phone a
+ * thread replaces the list, with a back arrow to it.
  * From lg up the list and the thread sit side by side.
  *
  * WHO A PARENT CAN MESSAGE. Any tutor (owner, 30 Nov 2026). The list is the
@@ -545,19 +545,18 @@ export default function ParentMessagesV2() {
     ) : undefined;
 
   return (
-    // No tab bar here at all (Messages sits under Account, reached from
-    // Settings); a phone thread also drops the top bar so its own header can
-    // pin to the top (T20).
+    // Messages is a tab root: the tab bar shows on the list and there is no
+    // back link. A phone thread drops the tab bar and the top bar so its own
+    // header can pin to the top and the composer sits at the foot (T20).
     <ParentV2Shell
       initials={parentInitials(profile)}
-      nav={false}
+      nav={!showThreadOnly}
       header={!showThreadOnly}
       width="wide"
       title="Messages"
       bottomBar={bottomBar}
     >
       <div className="flex flex-col gap-ds-4">
-        {!showThreadOnly ? <BackLink label="Settings" onClick={() => router.push('/parent/settings')} /> : null}
         {!showThreadOnly ? <h1 className="ds-page-title m-0">Messages</h1> : null}
 
         {loading ? (

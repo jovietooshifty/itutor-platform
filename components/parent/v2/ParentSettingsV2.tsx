@@ -56,7 +56,6 @@ const ROWS: RowDef[] = [
   { href: '/parent/settings/payment-methods', icon: 'billing', label: 'Payment methods', detail: 'Cards on file' },
   { href: '/parent/settings/notifications', icon: 'bell', label: 'Notifications', detail: 'Classes and payments' },
   { href: '/parent/settings/security', icon: 'lock', label: 'Security', detail: 'Password' },
-  { href: '/parent/help', icon: 'help', label: 'Help and support', detail: 'Contact the iTutor team' },
 ];
 
 // See the header note: real routes with no frame in this file. PROVISIONAL.
@@ -65,7 +64,9 @@ const UNFRAMED: RowDef[] = [
   { href: '/parent/feedback', icon: 'feedback', label: 'Feedback', detail: 'Reports from your tutors' },
 ];
 
+// One group: Help and support, the policies, and deleting the account.
 const POLICIES: RowDef[] = [
+  { href: '/parent/help', icon: 'help', label: 'Help and support', detail: 'Contact the iTutor team' },
   { href: '/privacy', icon: 'privacy', label: 'Privacy Policy', detail: 'How we handle your data' },
   { href: '/terms', icon: 'terms', label: 'Terms of Service', detail: 'The rules for using iTutor' },
   { href: '/terms/parent', icon: 'terms', label: 'Parent terms', detail: 'Paying for and managing a child account' },
@@ -270,6 +271,7 @@ export function ParentSettingsV2() {
             onClick={() => router.push(r.href)}
           />
         ))}
+        <DeleteAccount row />
       </div>
 
       <button
@@ -287,8 +289,6 @@ export function ParentSettingsV2() {
         <SignOut size={24} aria-hidden />
         Log out
       </button>
-
-      <DeleteAccount />
     </div>
   );
 }
@@ -299,7 +299,7 @@ export function ParentSettingsV2() {
  * { confirm: 'DELETE' } → 200 { ok: true } | 4xx { error }). On success the
  * session is signed out and the parent lands on the login page.
  */
-function DeleteAccount() {
+function DeleteAccount({ row }: { row?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState<null | 'explain' | 'confirm'>(null);
   const [typed, setTyped] = useState('');
@@ -343,18 +343,40 @@ function DeleteAccount() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setStep('explain')}
-        className={cn(
-          'flex min-h-[44px] items-center justify-center gap-ds-2 self-center border-0 bg-transparent px-ds-3',
-          'font-body text-[14px] font-extrabold text-danger cursor-pointer',
-          'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink'
-        )}
-      >
-        <Trash size={18} aria-hidden />
-        Delete account
-      </button>
+      {row ? (
+        <button
+          type="button"
+          onClick={() => setStep('explain')}
+          className={cn(
+            'flex min-h-[56px] w-full items-center gap-ds-3 bw-t-hair border-line-soft bg-transparent px-ds-card py-ds-3 text-left',
+            'cursor-pointer focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink'
+          )}
+        >
+          <span className="shrink-0 text-danger">
+            <Trash size={22} aria-hidden />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="font-display text-[15px] font-extrabold leading-[19px] text-danger">Delete account</span>
+            <span className="truncate font-body text-[13px] text-ink-muted">Permanently remove your account</span>
+          </span>
+          <span className="shrink-0 text-ink-muted">
+            <DsIcon name="chevron" size={18} />
+          </span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setStep('explain')}
+          className={cn(
+            'flex min-h-[44px] items-center justify-center gap-ds-2 self-center border-0 bg-transparent px-ds-3',
+            'font-body text-[14px] font-extrabold text-danger cursor-pointer',
+            'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink'
+          )}
+        >
+          <Trash size={18} aria-hidden />
+          Delete account
+        </button>
+      )}
 
       <Sheet
         open={step === 'explain'}

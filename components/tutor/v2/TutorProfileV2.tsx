@@ -31,10 +31,13 @@ import {
   Check,
   GearSix,
   Ticket,
+  FileText,
   Lifebuoy,
   SealCheck,
+  ShieldCheck,
   SignOut,
   Star,
+  Trash,
   UsersThree,
 } from '@phosphor-icons/react';
 import { Button, Card, Tag } from '@/components/ui';
@@ -320,7 +323,12 @@ function ProfileBody() {
         <Row href="/tutor/coupons" icon={<Ticket size={20} weight="bold" />} title="Coupons & promotions" detail="Coupons, scholarships and class offers" />
       )}
       <Row href="/tutor/settings" icon={<GearSix size={20} weight="bold" />} title="Settings" detail="Notifications, account and password" />
+      {/* Help and support, the policies and deleting the account sit together. */}
       <Row href="/help" icon={<Lifebuoy size={20} weight="bold" />} title="Help and support" />
+      <Row href="/terms" icon={<FileText size={20} weight="bold" />} title="Terms of Service" />
+      <Row href="/terms/tutor" icon={<FileText size={20} weight="bold" />} title="Tutor terms" />
+      <Row href="/privacy" icon={<ShieldCheck size={20} weight="bold" />} title="Privacy Policy" />
+      <Row href="/tutor/settings?section=delete" icon={<Trash size={20} weight="bold" />} title="Delete account" danger />
       <button
         type="button"
         onClick={() => void logout()}
@@ -489,18 +497,17 @@ function ProfileBody() {
   );
 }
 
-function Row({ href, icon, title, detail, first }: { href: string; icon: ReactNode; title: string; detail?: string; first?: boolean }) {
+function Row({ href, icon, title, detail, first, danger }: { href: string; icon: ReactNode; title: string; detail?: string; first?: boolean; danger?: boolean }) {
   return (
     <Link
       href={href}
       className={cn(
-        'ds-press flex min-h-[56px] items-center gap-ds-3 px-ds-card py-ds-3 text-ink no-underline',
+        'ds-press flex min-h-[56px] items-center gap-ds-3 px-ds-card py-ds-3 no-underline',
+        danger ? 'text-danger' : 'text-ink',
         !first && 'bw-t-hair border-line-soft'
       )}
     >
-      <span className="text-ink" aria-hidden>
-        {icon}
-      </span>
+      <span aria-hidden>{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-extrabold">{title}</span>
         {detail ? <span className="block break-words text-[13px] text-ink-muted">{detail}</span> : null}

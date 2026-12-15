@@ -53,12 +53,10 @@ import {
   IconNote,
   NavRow,
   Segmented,
-  SubjectTile,
 } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { ClassPreviewPane } from './ClassPreviewPane';
 import { useWide } from './useWide';
-import { subjectCode, subjectColor } from './subjectTile';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
 
 type Subscription = {
@@ -389,12 +387,6 @@ export default function ParentClassesV2() {
             <NavRow
               key={r.id}
               onClick={() => setOpenRequest({ kind: 'class', ...r })}
-              tile={
-                <SubjectTile
-                  code={subjectCode(r.className)}
-                  color={subjectColor(r.className)}
-                />
-              }
               title={`${r.childName.split(' ')[0]} wants to join ${r.className}`}
               meta={
                 <>
@@ -409,12 +401,6 @@ export default function ParentClassesV2() {
             <NavRow
               key={r.id}
               onClick={() => setOpenRequest({ kind: 'session', ...r })}
-              tile={
-                <SubjectTile
-                  code={subjectCode(r.subject || '1:1 session')}
-                  color={subjectColor(r.subject || '1:1 session')}
-                />
-              }
               title={`${r.childName.split(' ')[0]} asked for a session with ${r.tutorName}`}
               meta={
                 <>
@@ -444,12 +430,6 @@ export default function ParentClassesV2() {
                     onClick={wide && s.groupId ? () => setSelectedId(s.id) : undefined}
                     chevron={!wide}
                     className={cn(wide && selected?.id === s.id && 'border-ink shadow-edge-ink')}
-                    tile={
-                      <SubjectTile
-                        code={subjectCode(s.className)}
-                        color={subjectColor(s.className)}
-                      />
-                    }
                     title={s.className}
                     meta={subMeta(s)}
                   />

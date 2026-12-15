@@ -59,8 +59,6 @@ export function ClassRow({
 
   const content = (
     <>
-      <SubjectTile code={code} color={color} />
-
       <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
         <span className="font-extrabold text-[15px] leading-[18px]">
           {typeof title === 'string' ? stripAgeRange(title) || title : title}

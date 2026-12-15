@@ -25,12 +25,11 @@ import MessageThread from '@/components/messaging/MessageThread';
 import { useReadOnlyThread } from '@/components/messaging/useReadOnlyThread';
 import { useStickToBottom } from '@/components/messaging/useStickToBottom';
 import { useParams, useRouter } from 'next/navigation';
-import { Button, NavRow, SubjectTile, Tag } from '@/components/ui';
+import { Button, NavRow, Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { DetailScreen, DetailSkeleton, EmptyCard } from './DetailScreen';
 import { Sheet } from './Sheet';
 import { ChildTile } from './ParentChildrenV2';
-import { subjectCode, subjectColor } from './subjectTile';
 
 type Enrollment = {
   groupId: string;
@@ -262,7 +261,6 @@ export default function ParentChildV2() {
                 <NavRow
                   key={e.groupId}
                   href={`/parent/classes/${e.groupId}?child=${encodeURIComponent(childId)}`}
-                  tile={<SubjectTile code={subjectCode(label)} color={subjectColor(label)} size={44} />}
                   title={e.name}
                   meta={
                     <>
@@ -282,7 +280,6 @@ export default function ParentChildV2() {
                 <NavRow
                   key={b.id}
                   chevron={false}
-                  tile={<SubjectTile code={subjectCode(b.subject)} color={subjectColor(b.subject)} size={44} />}
                   title={b.subject || 'Tutoring session'}
                   meta={
                     <>
