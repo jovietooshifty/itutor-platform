@@ -46,6 +46,7 @@ import { Bank } from '@phosphor-icons/react';
 import { Button, Card, Segmented, Tag } from '@/components/ui';
 import { Sheet } from '@/components/parent/v2/Sheet';
 import { TT_BANKS } from '@/components/tutor/PayoutSetupModal';
+import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { formatCbttRate, useTutorPayoutCurrency } from '@/lib/hooks/useTutorPayoutCurrency';
@@ -419,8 +420,17 @@ export default function TutorWalletV2() {
           label="Your commission"
           value={`${Number.isInteger(commission.ratePercent) ? commission.ratePercent : commission.ratePercent.toFixed(2)}%`}
           hint={commission.ratePercent === 0 ? 'iTutor keeps nothing from your payments' : 'iTutor’s share of each payment'}
+          // Two columns wide on a phone when nothing sits beside it (no
+          // Refunded tile), so the row is not left with a hole.
+          className={cn(!refundedView && 'col-span-2 lg:col-span-1')}
         >
-          <p className="m-0 text-[12px] leading-[16px] text-ink-muted">We’ll notify you if it changes.</p>
+          <p className="m-0 text-[13px] leading-[18px] text-ink-muted">
+            Commission is the share of each payment iTutor keeps. Students you bring pay less than students iTutor finds for you. We’ll notify
+            you if your rate changes.
+          </p>
+          <Link href="/tutor/commission" className="ds-link mt-ds-1 self-start text-[14px] font-extrabold text-brand-edge">
+            More info about commission
+          </Link>
         </Stat>
       ) : null}
       {refundedView ? (
@@ -650,9 +660,9 @@ export default function TutorWalletV2() {
   );
 }
 
-function Stat({ label, value, hint, children }: { label: string; value: string; hint?: string; children?: ReactNode }) {
+function Stat({ label, value, hint, children, className }: { label: string; value: string; hint?: string; children?: ReactNode; className?: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-[4px] rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
+    <div className={cn('flex min-w-0 flex-col gap-[4px] rounded-ds-card bw-hair border-border bg-surface-card p-ds-card', className)}>
       <span className="text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">{label}</span>
       <span className="font-display text-[24px] font-extrabold leading-[28px] tabular-nums text-ink">{value}</span>
       {hint ? <span className="text-[12px] leading-[16px] text-ink-muted">{hint}</span> : null}

@@ -31,6 +31,7 @@ import { ClassCardSlim } from '@/components/ui/ClassCardSlim';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
 import { cn } from '@/lib/utils';
 import { breakLine, type ClassItem } from './classState';
+import { InviteStudentsSheet } from './InviteStudentsSheet';
 import type { TutorSetup, SetupItem } from '@/lib/tutor/setupChecklist';
 import { useTutorPayoutCurrency } from '@/lib/hooks/useTutorPayoutCurrency';
 
@@ -81,6 +82,7 @@ const ACTION_TAG: Record<Action['tone'], 'danger' | 'warning' | 'outline'> = {
 
 export default function TutorHomeV2() {
   const router = useRouter();
+  const [inviteOpen, setInviteOpen] = useState(false);
   // Collected is what families paid (TT$). USD-paid tutors get a ≈ US$ hint at today's CBTT rate.
   const { approxUsdLabel } = useTutorPayoutCurrency();
   // Plain fetch: tutor routes have no QueryClientProvider (useQuery crashed the page).
@@ -220,10 +222,11 @@ export default function TutorHomeV2() {
                 variant="outline"
                 size="md"
                 className="self-start"
-                onClick={() => router.push(data.classes[0] ? `/tutor/classes/${data.classes[0].id}` : '/tutor/classes/new')}
+                onClick={() => setInviteOpen(true)}
               >
                 Invite students
               </Button>
+              <InviteStudentsSheet open={inviteOpen} onClose={() => setInviteOpen(false)} />
             </Card>
           ) : null}
           <section className="order-4 flex flex-col gap-ds-2 lg:order-none">
@@ -422,9 +425,7 @@ function SetupCard({ items }: { items: SetupItem[] }) {
 function SetupHome({ data, name, pending }: { data: HomeData; name: string; pending: SetupItem[] }) {
   const router = useRouter();
   const left = pending.length;
-  // Invitations are sent from a class page; with no class yet, the first
-  // step is making one.
-  const inviteHref = data.classes[0] ? `/tutor/classes/${data.classes[0].id}` : '/tutor/classes/new';
+  const [inviteOpen, setInviteOpen] = useState(false);
   const countWord = ['No', 'One', 'Two', 'Three', 'Four'][left] ?? String(left);
 
   return (
@@ -448,9 +449,10 @@ function SetupHome({ data, name, pending }: { data: HomeData; name: string; pend
 
       <div className="flex flex-col gap-ds-4">
         <Card eyebrow="Your students" title="No students yet" body="Invite students you already teach, or share your class once it is live.">
-          <Button variant="outline" size="md" className="self-start" onClick={() => router.push(inviteHref)}>
+          <Button variant="outline" size="md" className="self-start" onClick={() => setInviteOpen(true)}>
             Invite students
           </Button>
+          <InviteStudentsSheet open={inviteOpen} onClose={() => setInviteOpen(false)} />
         </Card>
       </div>
     </div>
