@@ -29,7 +29,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Button, Card, NavRow, ShareLinkButton, SubjectTile, Tag } from '@/components/ui';
+import { Button, Card, NavRow, ShareLinkButton, Tag } from '@/components/ui';
 import { Sheet } from '@/components/parent/v2/Sheet';
 import { subjectColor } from '@/components/parent/v2/subjectTile';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
@@ -574,7 +574,6 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
           <Tag tone="brand">Published</Tag>
         </div>
         <div className="flex items-center gap-ds-3 rounded-ds-card bw-hair border-border p-ds-3">
-          <SubjectTile color={subjectColor(label)} size={48} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-[15px] font-extrabold">{c.name}</div>
             <div className="flex items-center gap-[6px] text-[13px] text-ink-muted">

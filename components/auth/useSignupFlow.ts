@@ -88,6 +88,9 @@ export type SignupFlowOptions = {
    *  until it is free. The new UI does this for students and parents, whose
    *  username is never shown as a public address. Full name becomes required. */
   autoUsername?: boolean;
+  /** Ask for a phone number and require a valid one before Continue. Tutors only,
+   *  on the new-UI signup; the old card does not show the field. */
+  askPhone?: boolean;
 };
 
 /** What this browser already told the Finder, from /api/finder/prefill. */
@@ -131,6 +134,7 @@ export function useSignupFlow({
   role: roleOverride,
   prefillFormLevel,
   autoUsername = false,
+  askPhone = false,
 }: SignupFlowOptions = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -153,6 +157,7 @@ export function useSignupFlow({
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [country, setCountry] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -337,7 +342,10 @@ export function useSignupFlow({
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const passwordValid = password.length >= 8;
   const nameValid = !autoUsername || fullName.trim().length >= 2;
-  const detailsValid = usernameValid && nameValid && emailValid && !!country && passwordValid && agree;
+  // 7 to 15 digits (E.164 allows 15), with spaces, dashes, brackets and a leading + tolerated.
+  const phoneDigits = phone.replace(/\D/g, '');
+  const phoneValid = /^\+?[\d\s\-().]+$/.test(phone.trim()) && phoneDigits.length >= 7 && phoneDigits.length <= 15;
+  const detailsValid = usernameValid && nameValid && emailValid && (!askPhone || phoneValid) && !!country && passwordValid && agree;
 
   // ---- Step 2 ----
   /** True when the code went out. */
@@ -440,6 +448,7 @@ export function useSignupFlow({
           marketingConsent,
           referralCode: referralCode.trim() || undefined,
           ...(name.length >= 2 ? { name } : {}),
+          ...(askPhone && phoneValid ? { phone: phone.trim() } : {}),
         }),
       });
       const regData = await regRes.json();
@@ -542,6 +551,7 @@ export function useSignupFlow({
     fullName, setFullName,
     username, setUsername, usernameError, usernameChecking, usernameAvailable, usernameValid,
     email, setEmail, emailValid,
+    phone, setPhone, phoneValid,
     country, setCountry,
     password, setPassword, passwordValid, showPw, setShowPw,
     agree, setAgree, marketingConsent, setMarketingConsent, referralCode, setReferralCode,

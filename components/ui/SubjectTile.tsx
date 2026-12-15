@@ -18,7 +18,6 @@
  */
 
 import { cn } from '@/lib/utils';
-import { DsIcon } from './icons';
 
 export type SubjectColor = 'green' | 'yellow' | 'orange' | 'sage';
 
@@ -46,9 +45,6 @@ export function SubjectTile({
   size = 52,
   className,
 }: SubjectTileProps) {
-  // The glyph scales with the tile: 24px on the default 52px tile, never below
-  // 16px on the small tiles used in lists.
-  const glyph = Math.max(16, Math.round(size * 0.46));
   return (
     <span
       aria-hidden
@@ -59,7 +55,6 @@ export function SubjectTile({
         className
       )}
     >
-      <DsIcon name="classes" size={glyph} weight="bold" />
     </span>
   );
 }

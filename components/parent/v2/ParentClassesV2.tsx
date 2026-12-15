@@ -138,6 +138,7 @@ function isPast(s: Subscription): boolean {
  */
 const STATUS_GROUPS = [
   'Payment due',
+  'Needs attention',
   'Active',
   'Ending soon',
   'Paused',
@@ -154,7 +155,10 @@ function statusGroup(s: Subscription): StatusGroup {
   if (s.cancelScheduled) return 'Ending soon';
   if (s.paused) return 'Paused';
   if (s.status === 'SUSPENDED') return 'Suspended';
-  if (s.status === 'GRACE' || s.status === 'PENDING_PAYMENT') return 'Payment due';
+  if (s.status === 'GRACE' || s.status === 'PENDING_PAYMENT' || s.status === 'SECURED_PENDING_PAYMENT') return 'Payment due';
+  // The money moved but the seat was never given: the class page shows no seat
+  // for this child, so listing it under Active contradicted the page it opens.
+  if (s.status === 'ACTIVATION_FAILED') return 'Needs attention';
   return 'Active';
 }
 

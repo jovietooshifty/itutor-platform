@@ -22,7 +22,7 @@
 import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Clock, Hourglass, ShieldCheck } from '@phosphor-icons/react';
-import { Button, SubjectTile, SummaryRow } from '@/components/ui';
+import { Button, SummaryRow } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { Sheet } from '@/components/parent/v2/Sheet';
 import { subjectCode, subjectColor } from '@/components/parent/v2/subjectTile';
@@ -86,7 +86,6 @@ function ClassRowCard({ group }: { group: GroupData }) {
   const sub = [tutorName, scheduleLine(group)].filter(Boolean).join(' · ');
   return (
     <div className="flex items-center gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
-      <SubjectTile code={subjectCode(subject)} color={subjectColor(subject)} size={52} />
       <div className="flex min-w-0 flex-col gap-[2px]">
         <p className="m-0 text-[15px] font-extrabold leading-[18px] text-ink">{group.name}</p>
         {sub ? <p className="m-0 text-[13px] text-ink-muted">{sub}</p> : null}

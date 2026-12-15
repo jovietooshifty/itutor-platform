@@ -283,7 +283,16 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
   // COMPLETED is excluded too, matching Classes' Upcoming/Past split. Before,
   // a class that had run its course was still listed here and its price was
   // still added to the monthly total — the "3" QA saw beside Classes' "2".
-  const active = subs.filter((s) => !s.cancelled && s.status !== 'COMPLETED' && s.status !== 'CANCELLED');
+  // A child is in a class only once the seat is given; an unpaid hold or a failed
+  // activation is not a class they have (the class page says so too).
+  const active = subs.filter(
+    (s) =>
+      !s.cancelled &&
+      s.status !== 'COMPLETED' &&
+      s.status !== 'CANCELLED' &&
+      s.status !== 'ACTIVATION_FAILED' &&
+      s.status !== 'SECURED_PENDING_PAYMENT'
+  );
   const classesKnown = childClasses !== null;
   // A seat really held. An approved-but-unpaid paid class is not one: it shows
   // as the Pay now card instead (P3).

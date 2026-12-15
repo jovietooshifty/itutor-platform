@@ -25,7 +25,7 @@
 
 import Link from 'next/link';
 import { Lock } from '@phosphor-icons/react';
-import { SubjectTile, SummaryRow } from '@/components/ui';
+import { SummaryRow } from '@/components/ui';
 import StripePaymentForm from '@/components/booking/StripePaymentForm';
 import { DetailScreen } from './DetailScreen';
 import { subjectCode, subjectColor } from './subjectTile';
@@ -208,7 +208,6 @@ export function CheckoutV2Body({
     <>
       {/* The class */}
       <div className="flex items-center gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
-        <SubjectTile code={subjectCode(subject)} color={subjectColor(subject)} size={52} />
         <div className="flex min-w-0 flex-col gap-[2px]">
           <p className="text-[15px] font-extrabold leading-[18px] text-ink">{title}</p>
           {subtitle ? <p className="text-[13px] text-ink-muted">{subtitle}</p> : null}

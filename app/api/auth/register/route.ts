@@ -26,6 +26,13 @@ function validate(body: Record<string, unknown>): string | null {
     return 'Valid email is required';
   if (!country || typeof country !== 'string')
     return 'Country is required';
+  // Optional (only the tutor sign-up asks), but when sent it has to be a phone number.
+  if (body.phone !== undefined && body.phone !== null && body.phone !== '') {
+    const p = String(body.phone);
+    const digits = p.replace(/\D/g, '');
+    if (!/^\+?[\d\s\-().]+$/.test(p.trim()) || digits.length < 7 || digits.length > 15)
+      return 'Enter a valid phone number';
+  }
   if (!password || typeof password !== 'string' || password.length < 8 || password.length > 128)
     return 'Password must be 8-128 characters';
   if (!role || !VALID_ROLES.has(role as string))
@@ -136,6 +143,7 @@ export async function POST(req: Request) {
         display_name: name.split(' ')[0],
         role,
         country,
+        phone_number: body.phone ? String(body.phone).trim().slice(0, 30) : null,
         terms_accepted: true,
         terms_accepted_at: new Date().toISOString(),
         // Consent is recorded per signup rather than inherited from the column

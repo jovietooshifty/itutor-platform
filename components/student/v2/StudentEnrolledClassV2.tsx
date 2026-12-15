@@ -524,7 +524,7 @@ export default function StudentEnrolledClassV2({ groupId, parentView }: { groupI
                 </button>
               ))}
             </div>
-            {tab === 'sessions' ? <SessionsPanel occs={occsView} now={now} inPerson={inPerson} venue={group.venue} parent={isParent} /> : null}
+            {tab === 'sessions' ? <SessionsPanel occs={occsView} now={now} inPerson={inPerson} venue={group.venue} parent={isParent} childName={parentView?.childName ?? null} /> : null}
             {tab === 'stream' ? <StreamPanel groupId={groupId} group={group} now={now} /> : null}
             {tab === 'members' ? <MembersPanel members={members} selfLabel={isParent ? '(your child)' : '(you)'} /> : null}
           </div>
@@ -979,7 +979,7 @@ function OccRow({ o, tone, tag, first }: { o: Occ; tone: 'next' | 'plain' | 'mut
   );
 }
 
-function SessionsPanel({ occs, now, inPerson, venue, parent = false }: { occs: Occ[] | null; now: number; inPerson: boolean; venue: Venue; parent?: boolean }) {
+function SessionsPanel({ occs, now, inPerson, venue, parent = false, childName = null }: { occs: Occ[] | null; now: number; inPerson: boolean; venue: Venue; parent?: boolean; childName?: string | null }) {
   const [showAllPast, setShowAllPast] = useState(false);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   if (occs === null) return <div className="h-[220px] animate-pulse rounded-ds-card bg-surface-sunken" />;
@@ -1053,14 +1053,16 @@ function SessionsPanel({ occs, now, inPerson, venue, parent = false }: { occs: O
       {anyCancelled ? (
         <p className="m-0 flex items-center gap-ds-2 rounded-ds-sm bg-brand/15 px-ds-3 py-ds-3 text-[14px] text-ink">
           <Info size={18} weight="bold" className="shrink-0" aria-hidden />
-          Classes that don&apos;t run never count against you.
+          Classes that don&apos;t run never count against {childName ? childName.split(' ')[0] : 'you'}.
         </p>
       ) : null}
 
       {past.length ? (
         <>
           <section className="flex flex-col gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
-            <h2 className="m-0 font-display text-[20px] font-extrabold text-ink">Your attendance</h2>
+            <h2 className="m-0 font-display text-[20px] font-extrabold text-ink">
+              {childName ? `${childName.split(' ')[0]}’s attendance` : 'Your attendance'}
+            </h2>
             <div className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-ds-sm bw-bold border-ink">
               {[
                 { n: tally.onTime, label: 'On time', cls: 'text-brand-edge' },

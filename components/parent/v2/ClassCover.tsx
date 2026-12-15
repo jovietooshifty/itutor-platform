@@ -14,7 +14,7 @@
  *
  * The tutor's uploaded cover when there is one. Otherwise a panel in the
  * class's subject colour (the same colour as its SubjectTile everywhere else
- * in the app) with a faint dot pattern and a centred class glyph.
+ * in the app) with a faint dot pattern.
  *
  * NO LETTERS (owner, 13 Dec 2026). The placeholder used to print the subject's
  * two-letter code twice, once as a huge watermark hanging off the right edge
@@ -28,7 +28,6 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { isDefaultThumbnail } from '@/lib/defaultThumbnails';
 import type { SubjectColor } from '@/components/ui';
-import { DsIcon } from '@/components/ui/icons';
 import { subjectColor } from './subjectTile';
 
 const FILL: Record<SubjectColor, string> = {
@@ -75,9 +74,6 @@ export function ClassCover({ image, subject, className }: ClassCoverProps) {
       className={cn('relative flex w-full items-center justify-center overflow-hidden text-ink', FILL[color], className)}
     >
       <span className="pointer-events-none absolute inset-0" style={DOTS} />
-      <span className="relative flex size-11 items-center justify-center rounded-ds-sm bg-surface-card opacity-80">
-        <DsIcon name="classes" size={24} weight="bold" />
-      </span>
     </div>
   );
 }

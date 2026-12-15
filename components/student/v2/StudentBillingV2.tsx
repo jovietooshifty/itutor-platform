@@ -35,7 +35,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CaretRight, Lifebuoy } from '@phosphor-icons/react';
-import { Button, SubjectTile, SummaryRow, Tag } from '@/components/ui';
+import { Button, SummaryRow, Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
@@ -359,7 +359,6 @@ export default function StudentBillingV2() {
                 return (
                   <section key={s.id} className="flex flex-col gap-ds-card rounded-ds-card bg-surface-card bw-hair border-border p-ds-4">
                     <div className="flex items-center gap-ds-3">
-                      <SubjectTile code={subjectCode(label)} color={subjectColor(label)} size={52} />
                       <div className="min-w-0">
                         <p className="m-0 text-[17px] font-extrabold leading-[21px] text-ink">{s.group?.name ?? 'Class'}</p>
                         {tutor ? <p className="m-0 mt-[2px] truncate text-[14px] text-ink-muted">with {tutor}</p> : null}

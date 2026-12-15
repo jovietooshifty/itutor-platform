@@ -85,7 +85,7 @@ function AccountFlow({ role }: { role: AuthRole }) {
   const router = useRouter();
   // Students and parents never see a username field: theirs is not a public
   // address, so it is derived from the full name (see useSignupFlow).
-  const f = useSignupFlow({ role, autoUsername: role !== 'tutor' });
+  const f = useSignupFlow({ role, autoUsername: role !== 'tutor', askPhone: role === 'tutor' });
 
   /**
    * FINDER FIRST, for every student and parent (owner, 18 Nov 2026).
@@ -248,6 +248,26 @@ function DetailsStep({ f, role }: { f: SignupFlow; role: AuthRole }) {
               disabled={f.loading}
             />
           </AuthField>
+
+          {role === 'tutor' ? (
+            <AuthField
+              label="Phone number"
+              htmlFor="su-phone"
+              hint="So iTutor can reach you about your account"
+              ok={f.phoneValid ? 'Looks good' : undefined}
+            >
+              <AuthInput
+                id="su-phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="e.g. 868 555 1234"
+                value={f.phone}
+                onChange={(e) => f.setPhone(e.target.value)}
+                disabled={f.loading}
+              />
+            </AuthField>
+          ) : null}
 
           <AuthField label="Country" htmlFor="su-country">
             <AuthSelect id="su-country" value={f.country} onChange={(e) => f.setCountry(e.target.value)} disabled={f.loading}>

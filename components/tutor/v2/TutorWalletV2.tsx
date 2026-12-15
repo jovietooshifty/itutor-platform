@@ -115,6 +115,8 @@ type Account = {
   branch: string | null;
   account_type: string | null;
   verified_at: string | null;
+  /** Where the account holder lives, kept with the payout details. */
+  address?: string | null;
 };
 
 const STATUS: Record<RowStatus, { label: string; tone: 'brand' | 'warning' | 'outline' | 'danger' | 'dark' }> = {
@@ -705,6 +707,7 @@ function PayoutAccountSheet({
   const [number, setNumber] = useState('');
   const [bank, setBank] = useState('');
   const [branch, setBranch] = useState('');
+  const [address, setAddress] = useState('');
   const [type, setType] = useState<'chequing' | 'savings'>('chequing');
   const [currency, setCurrency] = useState<Cur>('TTD');
   const [saving, setSaving] = useState(false);
@@ -716,6 +719,7 @@ function PayoutAccountSheet({
     setNumber(account?.payout_account_identifier ?? '');
     setBank(account?.bank_name ?? '');
     setBranch(account?.branch ?? '');
+    setAddress(account?.address ?? '');
     setType(account?.account_type === 'savings' ? 'savings' : 'chequing');
     setErr(null);
     void refreshFx();
@@ -727,7 +731,7 @@ function PayoutAccountSheet({
   }, [fx.currency, open]);
 
   const branches = TT_BANKS[bank]?.branches ?? [];
-  const ready = name.trim() && number.trim() && bank && branch;
+  const ready = name.trim() && number.trim() && bank && branch && address.trim();
 
   const showCurrency = fx.loaded && (fx.enabled || fx.currency === 'USD');
   const lastChange = fx.changedAt ? Date.parse(fx.changedAt) : 0;
@@ -739,6 +743,7 @@ function PayoutAccountSheet({
     number.trim() !== (account.payout_account_identifier ?? '') ||
     bank !== (account.bank_name ?? '') ||
     branch !== (account.branch ?? '') ||
+    address.trim() !== (account.address ?? '') ||
     type !== (account.account_type === 'savings' ? 'savings' : 'chequing');
 
   const save = async () => {
@@ -756,6 +761,7 @@ function PayoutAccountSheet({
             payout_account_identifier: number.trim(),
             bank_name: bank,
             branch,
+            address: address.trim(),
             account_type: type,
           }),
         });
@@ -906,6 +912,19 @@ function PayoutAccountSheet({
             placeholder="As it appears on your bank statement"
             className={inputCls}
           />
+        </label>
+        <label className="flex flex-col gap-ds-2">
+          <span className="text-[14px] font-extrabold text-ink">Address</span>
+          <textarea
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            autoComplete="street-address"
+            rows={2}
+            maxLength={300}
+            placeholder="Street, town or city"
+            className={cn(inputCls, 'resize-none')}
+          />
+          <span className="text-[13px] leading-[18px] text-ink-muted">Your home address, as your bank has it.</span>
         </label>
         <label className="flex flex-col gap-ds-2">
           <span className="text-[14px] font-extrabold text-ink">Account number</span>
