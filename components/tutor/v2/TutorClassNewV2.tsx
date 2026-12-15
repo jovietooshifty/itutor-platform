@@ -34,7 +34,6 @@ import { useRouter } from 'next/navigation';
 import { Button, Card, Segmented } from '@/components/ui';
 import { Sheet } from '@/components/parent/v2/Sheet';
 import { useProfile } from '@/lib/hooks/useProfile';
-import { useTutorCompletion } from '@/lib/hooks/useTutorCompletion';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import { supabase } from '@/lib/supabase/client';
 import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/InPersonSection';
@@ -99,7 +98,6 @@ const inputCls =
 export default function TutorClassNewV2() {
   const router = useRouter();
   const { profile } = useProfile();
-  const completion = useTutorCompletion(profile);
   const tutorVerified = (profile as { tutor_verification_status?: string | null } | null)?.tutor_verification_status === 'VERIFIED';
   const physicalClasses = usePhysicalClasses();
 
@@ -266,19 +264,6 @@ export default function TutorClassNewV2() {
     }
   };
 
-  const notes = (
-    <div className="flex flex-col gap-ds-2 text-[13px] leading-[18px] text-ink-muted">
-      <p className="m-0">
-        {completion.avatar && completion.bio
-          ? 'Families see your photo and bio next to this class.'
-          : 'Families see your photo and bio next to this class. Add them from Profile so they know who is teaching. (Not required to publish.)'}
-      </p>
-      <p className="m-0">
-        Next you set the days and times. A class with no future session is flagged, so no one pays for a class that isn&rsquo;t running.
-      </p>
-    </div>
-  );
-
   // Phone action bar (m09: Save draft · Publish), docked above the tab bar.
   const phoneBar = (
     <div className="flex gap-ds-2 bw-t-hair border-line-soft bg-surface-card px-ds-4 py-ds-3 lg:hidden">
@@ -305,7 +290,7 @@ export default function TutorClassNewV2() {
         <h1 className="ds-page-title m-0 font-display font-extrabold text-ink">Create a class</h1>
       </div>
 
-      <div className="flex flex-col gap-ds-4 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-ds-5">
+      <div className="flex flex-col gap-ds-4 lg:max-w-[760px]">
         <div className="flex min-w-0 flex-col gap-ds-4">
           <Segmented<ClassType>
             label="Class type"
@@ -583,10 +568,6 @@ export default function TutorClassNewV2() {
             ) : null}
           </Card>
 
-          <div className="flex flex-col gap-ds-3 lg:hidden">
-            {notes}
-          </div>
-
           {saveError ? <Card tone="alert" body={saveError} /> : null}
 
           {/* Desktop actions sit under the form; phones get a pinned bar. */}
@@ -600,9 +581,6 @@ export default function TutorClassNewV2() {
           </div>
         </div>
 
-        <aside className="hidden lg:flex lg:flex-col lg:gap-ds-3">
-          {notes}
-        </aside>
       </div>
 
       <SubjectSheet
