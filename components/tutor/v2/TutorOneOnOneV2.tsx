@@ -135,12 +135,17 @@ export default function TutorOneOnOneV2() {
     const isPaused = Boolean((p.data as any)?.pause_1on1);
     setPaused(isPaused);
     setAccepting(!isPaused);
-    setRates(
-      (s.data ?? []).map((row: any) => {
-        const sub = Array.isArray(row.subjects) ? row.subjects[0] : row.subjects;
-        return { label: (sub?.label || sub?.name || 'Subject') as string, rate: row.price_per_hour_ttd == null ? null : Number(row.price_per_hour_ttd) };
-      })
-    );
+    const toRate = (row: any) => {
+      const sub = Array.isArray(row.subjects) ? row.subjects[0] : row.subjects;
+      return { label: (sub?.label || sub?.name || 'Subject') as string, rate: row.price_per_hour_ttd == null ? null : Number(row.price_per_hour_ttd) };
+    };
+    let rateList = (s.data ?? []).map(toRate);
+    if (rateList.length === 0) {
+      // Sign-up keeps the picked subjects in user_subjects until a rate is set.
+      const { data: picked } = await supabase.from('user_subjects').select('subjects(name, label)').eq('user_id', tutorId);
+      rateList = (picked ?? []).map(toRate);
+    }
+    setRates(rateList);
   };
 
   useEffect(() => {

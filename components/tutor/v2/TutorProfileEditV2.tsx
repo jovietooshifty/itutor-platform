@@ -95,21 +95,24 @@ export default function TutorProfileEditV2() {
   useEffect(() => {
     if (!profile?.id || profile.role !== 'tutor') return;
     let cancelled = false;
-    supabase
-      .from('tutor_subjects')
-      .select('subjects(name, label)')
-      .eq('tutor_id', profile.id)
-      .then(({ data }) => {
-        if (cancelled) return;
-        setSubjects(
-          (data ?? [])
-            .map((r: any) => {
-              const s = Array.isArray(r.subjects) ? r.subjects[0] : r.subjects;
-              return (s?.label || s?.name || '') as string;
-            })
-            .filter(Boolean)
-        );
-      });
+    const labelsOf = (rows: any[] | null) =>
+      (rows ?? [])
+        .map((r: any) => {
+          const s = Array.isArray(r.subjects) ? r.subjects[0] : r.subjects;
+          return (s?.label || s?.name || '') as string;
+        })
+        .filter(Boolean);
+    (async () => {
+      const { data } = await supabase.from('tutor_subjects').select('subjects(name, label)').eq('tutor_id', profile.id);
+      let list = labelsOf(data);
+      // Sign-up stores the subjects a tutor picks in user_subjects; tutor_subjects
+      // only fills once they set a rate. Show the sign-up picks until then.
+      if (list.length === 0) {
+        const { data: picked } = await supabase.from('user_subjects').select('subjects(name, label)').eq('user_id', profile.id);
+        list = labelsOf(picked);
+      }
+      if (!cancelled) setSubjects(list);
+    })();
     return () => {
       cancelled = true;
     };

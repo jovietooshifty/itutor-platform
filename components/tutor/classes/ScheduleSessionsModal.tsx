@@ -645,7 +645,7 @@ export default function ScheduleSessionsModal({
               <div>
                 <label className={K.label}>Duration</label>
                 <div className="mt-1 flex gap-2 flex-wrap">
-                  {[30, 60, 90, 120, 180, 300].map((d) => (
+                  {[30, 60, 90, 120, 180].map((d) => (
                     <button
                       key={d}
                       type="button"

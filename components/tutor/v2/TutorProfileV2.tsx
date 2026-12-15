@@ -119,7 +119,12 @@ function ProfileBody() {
       ]);
       setSetup(setupJson?.success ? (setupJson.data as TutorSetup) : null);
       if (cancelled) return;
-      const s: any = subs.data?.[0]?.subjects;
+      let s: any = subs.data?.[0]?.subjects;
+      if (!s) {
+        // Nothing rated yet: fall back to the subject picked at sign-up.
+        const { data: picked } = await supabase.from('user_subjects').select('subjects(name, label)').eq('user_id', id).limit(1);
+        s = picked?.[0]?.subjects;
+      }
       const one = Array.isArray(s) ? s[0] : s;
       setSubject(one?.label || one?.name || null);
       setEmailConfirmed(Boolean(user.data.user?.email_confirmed_at));

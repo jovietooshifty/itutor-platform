@@ -52,7 +52,9 @@ import {
 } from '@/lib/classes/academicCalendar';
 import { cn } from '@/lib/utils';
 import { money } from './classState';
-import ClassCard, { classCardColor } from '@/components/marketplace/ClassCard';
+import { ClassCover } from '@/components/parent/v2/ClassCover';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
+import { classSizeBand } from '@/lib/utils/classCapacity';
 import { formatLevel } from '@/lib/utils/formatLevel';
 import TutorV2Shell from './TutorV2Shell';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
@@ -146,8 +148,10 @@ export default function TutorClassNewV2() {
   // The name follows level + subject until the tutor types their own.
   useEffect(() => {
     if (!titleTouched) {
-      const last = (profile?.full_name || profile?.display_name || '').trim().split(/\s+/).slice(1).pop() ?? '';
-      setTitle(suggestedName(level, subject, last));
+      // Last name when there is one; a single-word name is used whole.
+      const words = (profile?.full_name || profile?.display_name || '').trim().split(/\s+/).filter(Boolean);
+      const who = words.length > 1 ? words[words.length - 1] : words[0] ?? '';
+      setTitle(suggestedName(level, subject, who).slice(0, NAME_MAX_LENGTH));
     }
   }, [level, subject, titleTouched, profile?.full_name, profile?.display_name]);
 
@@ -752,33 +756,57 @@ function PreviewCard({
   return (
     <section className="flex flex-col gap-ds-2" aria-label="What families will see">
       <span className="text-[12px] font-extrabold uppercase tracking-[0.08em] text-ink-muted">What families will see</span>
-      <div className="pointer-events-none select-none" aria-hidden>
-        <ClassCard
-          href="#"
-          l={{
-            id: 'preview',
-            title: title || 'Your class name',
-            tutor: teacher,
-            tutorAvatar: avatar,
-            subject: subject || 'General',
-            level: formatLevel(level),
-            day: '',
-            time: '',
-            hasCompactSchedule: false,
-            scheduleEntries: [],
-            monthlyPrice: price,
-            coursePrice,
-            seats: { taken: 0, total: seats },
-            sessionLength: null,
-            tutorRating: null,
-            tutorReviews: 0,
-            color: classCardColor(subject),
-            description: description || null,
-            coverImage: null,
-            classFormat: format,
-          }}
-        />
-      </div>
+      <article
+        className="pointer-events-none flex select-none flex-col overflow-hidden rounded-ds-card bw-hair border-border bg-surface-card"
+        aria-hidden
+      >
+        <ClassCover image={null} subject={subject || title || 'General'} className="h-32" />
+        <div className="flex flex-col gap-ds-3 p-ds-card">
+          <div>
+            <h3 className="m-0 truncate font-display text-[17px] font-extrabold leading-tight text-ink">{title || 'Your class name'}</h3>
+            <div className="mt-[6px] flex items-center gap-ds-2">
+              {avatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={avatar} alt="" className="size-6 shrink-0 rounded-full object-cover" />
+              ) : (
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-sunken text-[11px] font-extrabold text-ink">
+                  {(teacher || '?').charAt(0).toUpperCase()}
+                </span>
+              )}
+              <span className="min-w-0 truncate text-[13px] font-bold text-ink-muted">by {teacher}</span>
+            </div>
+            <p className="m-0 mt-ds-2 text-[13px] font-bold leading-[18px] text-ink-muted">
+              {classTypeLine({ level: formatLevel(level), capacity: seats })}
+              {format !== 'online' ? ` · ${format === 'physical' ? 'In person' : 'Online or in person'}` : ''}
+            </p>
+            {description ? <p className="m-0 mt-[2px] line-clamp-2 text-[13px] leading-[18px] text-ink-muted">{description}</p> : null}
+          </div>
+          <div className="flex items-center gap-ds-2 text-[13px] font-bold text-ink-muted">
+            <span className="rounded-full bg-surface-sunken px-ds-2 py-[2px] text-ink" title={classSizeBand(0).title}>
+              {classSizeBand(0).label} students
+            </span>
+            {seats > 1 && seats <= 9 ? <span className="text-ink">Only {seats} spots left</span> : null}
+          </div>
+          <div className="flex items-center justify-between gap-ds-3 bw-t-hair border-border pt-ds-3">
+            <span className="font-display text-[20px] font-extrabold leading-none text-ink">
+              {coursePrice && coursePrice > 0 ? (
+                <>
+                  {money(coursePrice)}
+                  <span className="text-[13px] font-bold text-ink-muted"> total · Pay once</span>
+                </>
+              ) : price > 0 ? (
+                <>
+                  {money(price)}
+                  <span className="text-[13px] font-bold text-ink-muted">/month</span>
+                </>
+              ) : (
+                'Free'
+              )}
+            </span>
+            <span className="rounded-full bg-accent-green px-ds-4 py-ds-2 text-[14px] font-extrabold text-ink">View class</span>
+          </div>
+        </div>
+      </article>
       <p className="m-0 text-[13px] text-ink-muted">Days and times appear here once you set them on the next step.</p>
     </section>
   );
