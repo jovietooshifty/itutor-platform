@@ -119,9 +119,15 @@ export default function MobileViewportGuard() {
     let sx = 0;
     let sy = 0;
     let free = false;
+    // Anything that reads its own touch gestures must be left alone: a range
+    // slider (a drag is a sideways move, so cancelling it left one step per
+    // tap) and any surface that sets touch-action: none (the photo cropper,
+    // where one finger moves the image and two pinch it).
     const scrollsX = (el: Element | null): boolean => {
+      if (el instanceof HTMLInputElement && el.type === 'range') return true;
       for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) {
         const s = getComputedStyle(n);
+        if (s.touchAction === 'none') return true;
         if ((s.overflowX === 'auto' || s.overflowX === 'scroll') && n.scrollWidth > n.clientWidth + 1) return true;
       }
       return false;

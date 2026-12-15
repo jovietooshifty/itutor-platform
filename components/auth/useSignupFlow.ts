@@ -14,7 +14,7 @@
  * #profile) so the browser Back button walks them.
  */
 
-import { FormEvent, useState, useEffect, useCallback, useMemo } from 'react';
+import { FormEvent, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import { Institution } from '@/lib/hooks/useInstitutionsSearch';
@@ -261,6 +261,9 @@ export function useSignupFlow({
 
   // Step 5 — tutor
   const [tLevels, setTLevels] = useState<string[]>([]);
+  // Levels the tutor unticked on purpose. A later CSEC/CAPE subject must not
+  // tick them back; only the tutor tapping the chip again clears the entry.
+  const dismissedLevels = useRef<Set<string>>(new Set());
   const [tSubjects, setTSubjects] = useState<string[]>([]);
   const [tQuery, setTQuery] = useState('');
 
@@ -518,24 +521,40 @@ export function useSignupFlow({
   const handleTutorProfile = async () => {
     // The chips arrive ticked from the subjects (addTutorSubject) and stay
     // editable, so an untick is honoured; derive only if none are left.
-    const levels = tLevels.length > 0 ? tLevels : Array.from(new Set(tSubjects.flatMap(levelsForTutorSubject)));
+    const levels = tLevels.length > 0
+      ? tLevels
+      : Array.from(new Set(tSubjects.flatMap(levelsForTutorSubject))).filter((l) => !dismissedLevels.current.has(l));
     if (tSubjects.length === 0 && levels.length === 0) { setError('Add at least one subject you teach.'); return; }
     setError('');
     setLoading(true);
     try {
-      await supabase.from('profiles').update({ teaching_levels: levels }).eq('id', userId);
-      if (tSubjects.length > 0) await setUserSubjects(userId!, tSubjects);
+      const { error: levelsError } = await supabase.from('profiles').update({ teaching_levels: levels }).eq('id', userId);
+      if (levelsError) throw new Error('We couldn’t save your levels. Please try again.');
+      if (tSubjects.length > 0) {
+        // This used to be fire-and-forget, so a failed save looked like success
+        // and the tutor arrived on an empty profile.
+        const res = await setUserSubjects(userId!, tSubjects);
+        if (res.error) throw new Error('We couldn’t save your subjects. Please try again.');
+        const missing = 'missing' in res ? res.missing : [];
+        if (missing && missing.length > 0) {
+          throw new Error(`${missing.join(', ')} can’t be saved right now. Remove ${missing.length > 1 ? 'them' : 'it'} to continue, then add ${missing.length > 1 ? 'them' : 'it'} from your profile later.`);
+        }
+      }
       router.push(safeRedirectOr(redirectParam, '/tutor/dashboard'));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An unexpected error occurred.');
     } finally { setLoading(false); }
   };
 
-  const toggleLevel = (v: string) =>
+  const toggleLevel = (v: string) => {
+    // Unticking records the choice; ticking again forgets it.
+    if (tLevels.includes(v)) dismissedLevels.current.add(v);
+    else dismissedLevels.current.delete(v);
     setTLevels((cur) => cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]);
+  };
   const addTutorSubject = (s: string) => {
     if (!tSubjects.includes(s)) setTSubjects((cur) => [...cur, s]);
-    const implied = levelsForTutorSubject(s);
+    const implied = levelsForTutorSubject(s).filter((l) => !dismissedLevels.current.has(l));
     if (implied.length > 0) setTLevels((cur) => Array.from(new Set([...cur, ...implied])));
     setTQuery('');
   };

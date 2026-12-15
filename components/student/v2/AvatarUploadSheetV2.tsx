@@ -139,7 +139,7 @@ export default function AvatarUploadSheetV2({ isOpen, onClose, onUpload, uploadi
             </button>
           </div>
 
-          <div className="relative min-h-0 flex-1">
+          <div className="relative min-h-0 flex-1 [touch-action:none]">
             <Cropper
               image={imageSrc}
               crop={crop}
@@ -166,7 +166,7 @@ export default function AvatarUploadSheetV2({ isOpen, onClose, onUpload, uploadi
                 value={zoom}
                 onChange={(e) => setZoom(Number(e.target.value))}
                 disabled={uploading}
-                className="h-2 w-full cursor-pointer accent-[#32cc6e]"
+                className="h-6 w-full cursor-pointer accent-[#32cc6e] [touch-action:none]"
               />
             </label>
             {errorBox}
