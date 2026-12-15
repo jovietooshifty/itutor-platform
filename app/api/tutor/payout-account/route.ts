@@ -10,6 +10,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
+import { addressMissing, formatAddress, sanitizeAddress } from '@/lib/tutor/payoutAddress';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -54,7 +55,8 @@ export async function GET() {
   // new column. Hand it back as a plain field and keep the blob server-side.
   const { payout_metadata, ...account } = data as typeof data & { payout_metadata: Record<string, unknown> | null };
   const address = typeof payout_metadata?.address === 'string' ? payout_metadata.address : null;
-  return NextResponse.json({ account: { ...account, address } });
+  const address_details = payout_metadata?.address_details ? sanitizeAddress(payout_metadata.address_details) : null;
+  return NextResponse.json({ account: { ...account, address, address_details } });
 }
 
 export async function POST(request: NextRequest) {
@@ -71,10 +73,18 @@ export async function POST(request: NextRequest) {
   const accountType = (body.account_type ?? '').toString().trim();
   // Optional here so the older payout forms, which do not send it, keep working.
   // When it is sent it replaces the stored one; when it is not, the stored one stays.
-  const address = typeof body.address === 'string' ? body.address.replace(/\s+/g, ' ').trim() : null;
+  // The structured form (address page) wins over the single string.
+  const details = body.address_details ? sanitizeAddress(body.address_details) : null;
+  if (details) {
+    const missing = addressMissing(details);
+    if (missing) return NextResponse.json({ error: missing }, { status: 400 });
+  }
+  const address = details
+    ? formatAddress(details)
+    : typeof body.address === 'string' ? body.address.replace(/\s+/g, ' ').trim() : null;
 
-  if (address !== null && address.length > 300) {
-    return NextResponse.json({ error: 'Address must be 300 characters or fewer' }, { status: 400 });
+  if (address !== null && address.length > 500) {
+    return NextResponse.json({ error: 'Address must be 500 characters or fewer' }, { status: 400 });
   }
 
   if (!payoutName || !accountNumber || !bankName || !branch) {
@@ -102,7 +112,7 @@ export async function POST(request: NextRequest) {
       .eq('tutor_id', auth.user.id)
       .maybeSingle();
     const prior = (existing as { payout_metadata?: Record<string, unknown> | null } | null)?.payout_metadata ?? {};
-    metadata = { ...prior, address };
+    metadata = { ...prior, address, ...(details ? { address_details: details } : {}) };
   }
 
   const { error } = await admin

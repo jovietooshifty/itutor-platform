@@ -48,6 +48,14 @@ import { Sheet } from '@/components/parent/v2/Sheet';
 import { TT_BANKS } from '@/components/tutor/PayoutSetupModal';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import {
+  ADDRESS_DRAFT_KEY,
+  PAYOUT_SHEET_DRAFT_KEY,
+  addressComplete,
+  formatAddress,
+  sanitizeAddress,
+  type PayoutAddress,
+} from '@/lib/tutor/payoutAddress';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { formatCbttRate, useTutorPayoutCurrency } from '@/lib/hooks/useTutorPayoutCurrency';
 import TutorV2Shell from './TutorV2Shell';
@@ -117,6 +125,7 @@ type Account = {
   verified_at: string | null;
   /** Where the account holder lives, kept with the payout details. */
   address?: string | null;
+  address_details?: PayoutAddress | null;
 };
 
 const STATUS: Record<RowStatus, { label: string; tone: 'brand' | 'warning' | 'outline' | 'danger' | 'dark' }> = {
@@ -707,7 +716,10 @@ function PayoutAccountSheet({
   const [number, setNumber] = useState('');
   const [bank, setBank] = useState('');
   const [branch, setBranch] = useState('');
-  const [address, setAddress] = useState('');
+  // The address has its own page. `addr` is a draft typed there before the
+  // account existed (sent with the bank details); otherwise the saved one shows.
+  const [addrDraft, setAddrDraft] = useState<PayoutAddress | null>(null);
+  const router = useRouter();
   const [type, setType] = useState<'chequing' | 'savings'>('chequing');
   const [currency, setCurrency] = useState<Cur>('TTD');
   const [saving, setSaving] = useState(false);
@@ -719,9 +731,27 @@ function PayoutAccountSheet({
     setNumber(account?.payout_account_identifier ?? '');
     setBank(account?.bank_name ?? '');
     setBranch(account?.branch ?? '');
-    setAddress(account?.address ?? '');
     setType(account?.account_type === 'savings' ? 'savings' : 'chequing');
     setErr(null);
+    // Back from the address page: put the other fields back as they were left.
+    try {
+      const sd = sessionStorage.getItem(PAYOUT_SHEET_DRAFT_KEY);
+      if (sd) {
+        const d = JSON.parse(sd) as Record<string, string> & { at?: number };
+        // Kept until the sheet is saved or closed, because the account loads after
+        // this runs and re-runs it; a stale one (left behind) is ignored.
+        if (!d.at || Date.now() - d.at > 30 * 60 * 1000) throw new Error('stale');
+        if (d.name) setName(d.name);
+        if (d.number) setNumber(d.number);
+        if (d.bank) setBank(d.bank);
+        if (d.branch) setBranch(d.branch);
+        if (d.type === 'savings' || d.type === 'chequing') setType(d.type);
+      }
+      const ad = sessionStorage.getItem(ADDRESS_DRAFT_KEY);
+      setAddrDraft(ad ? sanitizeAddress(JSON.parse(ad)) : null);
+    } catch {
+      setAddrDraft(null);
+    }
     void refreshFx();
   }, [open, account, fallbackName, refreshFx]);
 
@@ -731,7 +761,33 @@ function PayoutAccountSheet({
   }, [fx.currency, open]);
 
   const branches = TT_BANKS[bank]?.branches ?? [];
-  const ready = name.trim() && number.trim() && bank && branch && address.trim();
+  const savedAddr = account?.address_details ?? null;
+  const addr = addrDraft ?? savedAddr;
+  const addrText = addr ? formatAddress(addr) : account?.address ?? '';
+  const hasAddr = addr ? addressComplete(addr) : !!addrText.trim();
+  const ready = name.trim() && number.trim() && bank && branch && hasAddr;
+
+  const clearDrafts = () => {
+    try {
+      sessionStorage.removeItem(PAYOUT_SHEET_DRAFT_KEY);
+      sessionStorage.removeItem(ADDRESS_DRAFT_KEY);
+    } catch {
+      /* nothing to clear */
+    }
+  };
+  const closeSheet = () => {
+    clearDrafts();
+    onClose();
+  };
+
+  const openAddressPage = () => {
+    try {
+      sessionStorage.setItem(PAYOUT_SHEET_DRAFT_KEY, JSON.stringify({ name, number, bank, branch, type, at: Date.now() }));
+    } catch {
+      /* private mode: the fields are retyped */
+    }
+    router.push('/tutor/payout-address');
+  };
 
   const showCurrency = fx.loaded && (fx.enabled || fx.currency === 'USD');
   const lastChange = fx.changedAt ? Date.parse(fx.changedAt) : 0;
@@ -743,7 +799,7 @@ function PayoutAccountSheet({
     number.trim() !== (account.payout_account_identifier ?? '') ||
     bank !== (account.bank_name ?? '') ||
     branch !== (account.branch ?? '') ||
-    address.trim() !== (account.address ?? '') ||
+    !!addrDraft ||
     type !== (account.account_type === 'savings' ? 'savings' : 'chequing');
 
   const save = async () => {
@@ -761,13 +817,21 @@ function PayoutAccountSheet({
             payout_account_identifier: number.trim(),
             bank_name: bank,
             branch,
-            address: address.trim(),
+            ...(addrDraft ? { address_details: addrDraft } : {}),
             account_type: type,
           }),
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(json.error || 'That did not save. Try again.');
         bankSaved = true;
+        if (addrDraft) {
+          try {
+            sessionStorage.removeItem(ADDRESS_DRAFT_KEY);
+          } catch {
+            /* nothing to clear */
+          }
+          setAddrDraft(null);
+        }
       }
       if (currencyChanged) {
         const res = await fetch('/api/tutor/payout-currency', {
@@ -782,6 +846,7 @@ function PayoutAccountSheet({
         }
         await fx.refresh();
       }
+      clearDrafts();
       onSaved(true);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'That did not save. Try again.');
@@ -812,7 +877,7 @@ function PayoutAccountSheet({
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={closeSheet}
       title="Payout account"
       footer={
         <Button variant="primary" size="lg" block disabled={!ready || saving} onClick={() => void save()}>
@@ -913,19 +978,20 @@ function PayoutAccountSheet({
             className={inputCls}
           />
         </label>
-        <label className="flex flex-col gap-ds-2">
+        <div className="flex flex-col gap-ds-2">
           <span className="text-[14px] font-extrabold text-ink">Address</span>
-          <textarea
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            autoComplete="street-address"
-            rows={2}
-            maxLength={300}
-            placeholder="Street, town or city"
-            className={cn(inputCls, 'resize-none')}
-          />
+          <button
+            type="button"
+            onClick={openAddressPage}
+            className="ds-press flex w-full cursor-pointer items-center justify-between gap-ds-3 rounded-ds-btn bw-hair border-border bg-surface-card px-ds-3 py-[10px] text-left font-body text-[16px]"
+          >
+            <span className={cn('min-w-0 flex-1 break-words', hasAddr ? 'text-ink' : 'text-ink-muted')}>
+              {hasAddr ? addrText : 'Add your address'}
+            </span>
+            <span className="shrink-0 text-[14px] font-extrabold text-brand-edge">{hasAddr ? 'Edit' : 'Add'}</span>
+          </button>
           <span className="text-[13px] leading-[18px] text-ink-muted">Your home address, as your bank has it.</span>
-        </label>
+        </div>
         <label className="flex flex-col gap-ds-2">
           <span className="text-[14px] font-extrabold text-ink">Account number</span>
           <input
