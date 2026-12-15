@@ -6,9 +6,9 @@
  *
  * One page instead of the old two steps: class type, level, subject (a sheet
  * with "Your subjects" first and a search over every subject — m09b), name,
- * description with the canvas's 50-word guide, price, seats, end date, and a
- * live "What families will see" card (right rail on desktop, at the foot on a
- * phone).
+ * description with the canvas's 50-word guide, price, seats and end date. (The
+ * "What families will see" preview card was removed: a tutor cannot add their
+ * own banner yet, so the card showed a cover they had no control over.)
  *
  * SAME REQUEST AS THE OLD FORM. The body sent to POST /api/groups is the old
  * page's, field for field, including its client-side end-date checks and the
@@ -52,10 +52,6 @@ import {
 } from '@/lib/classes/academicCalendar';
 import { cn } from '@/lib/utils';
 import { money } from './classState';
-import { ClassCover } from '@/components/parent/v2/ClassCover';
-import { classTypeLine } from '@/lib/classes/classTypeLine';
-import { classSizeBand } from '@/lib/utils/classCapacity';
-import { formatLevel } from '@/lib/utils/formatLevel';
 import TutorV2Shell from './TutorV2Shell';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 import { classNameError } from '@/lib/classes/classNameRule';
@@ -269,21 +265,6 @@ export default function TutorClassNewV2() {
       if (!leaving) setSubmitting(null);
     }
   };
-
-  const preview = (
-    <PreviewCard
-      level={level}
-      subject={subject}
-      title={title}
-      teacher={profile?.display_name || profile?.full_name || 'You'}
-      avatar={profile?.avatar_url ?? null}
-      description={bio}
-      format={isGroup ? inPerson.classFormat : 'online'}
-      price={crashCourse ? 0 : price}
-      coursePrice={crashCourse ? coursePrice : null}
-      seats={isGroup ? seats : 1}
-    />
-  );
 
   const notes = (
     <div className="flex flex-col gap-ds-2 text-[13px] leading-[18px] text-ink-muted">
@@ -603,7 +584,6 @@ export default function TutorClassNewV2() {
           </Card>
 
           <div className="flex flex-col gap-ds-3 lg:hidden">
-            {preview}
             {notes}
           </div>
 
@@ -621,7 +601,6 @@ export default function TutorClassNewV2() {
         </div>
 
         <aside className="hidden lg:flex lg:flex-col lg:gap-ds-3">
-          {preview}
           {notes}
         </aside>
       </div>
@@ -719,96 +698,6 @@ function Toggle({ label, hint, value, onChange }: { label: string; hint?: string
         <span className={cn('absolute left-[3px] top-[3px] h-[22px] w-[22px] rounded-full bg-surface-card shadow transition-transform', value && 'translate-x-[20px]')} />
       </button>
     </div>
-  );
-}
-
-/**
- * "What families will see": the SAME card families get in Explore and in Find
- * Your iTutor (components/marketplace/ClassCard), fed the draft. It used to be
- * a card drawn just for this form, which looked nothing like the real one.
- * Values a new class cannot have yet show as they will on day one: no
- * schedule (set on the next step), no seats taken, no cover image (added from
- * the class page). Not clickable.
- */
-function PreviewCard({
-  level,
-  subject,
-  title,
-  teacher,
-  avatar,
-  description,
-  format,
-  price,
-  coursePrice,
-  seats,
-}: {
-  level: string;
-  subject: string;
-  title: string;
-  teacher: string;
-  avatar: string | null;
-  description: string;
-  format: 'online' | 'physical' | 'hybrid';
-  price: number;
-  coursePrice: number | null;
-  seats: number;
-}) {
-  return (
-    <section className="flex flex-col gap-ds-2" aria-label="What families will see">
-      <span className="text-[12px] font-extrabold uppercase tracking-[0.08em] text-ink-muted">What families will see</span>
-      <article
-        className="pointer-events-none flex select-none flex-col overflow-hidden rounded-ds-card bw-hair border-border bg-surface-card"
-        aria-hidden
-      >
-        <ClassCover image={null} subject={subject || title || 'General'} className="h-32" />
-        <div className="flex flex-col gap-ds-3 p-ds-card">
-          <div>
-            <h3 className="m-0 truncate font-display text-[17px] font-extrabold leading-tight text-ink">{title || 'Your class name'}</h3>
-            <div className="mt-[6px] flex items-center gap-ds-2">
-              {avatar ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={avatar} alt="" className="size-6 shrink-0 rounded-full object-cover" />
-              ) : (
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-sunken text-[11px] font-extrabold text-ink">
-                  {(teacher || '?').charAt(0).toUpperCase()}
-                </span>
-              )}
-              <span className="min-w-0 truncate text-[13px] font-bold text-ink-muted">by {teacher}</span>
-            </div>
-            <p className="m-0 mt-ds-2 text-[13px] font-bold leading-[18px] text-ink-muted">
-              {classTypeLine({ level: formatLevel(level), capacity: seats })}
-              {format !== 'online' ? ` · ${format === 'physical' ? 'In person' : 'Online or in person'}` : ''}
-            </p>
-            {description ? <p className="m-0 mt-[2px] line-clamp-2 text-[13px] leading-[18px] text-ink-muted">{description}</p> : null}
-          </div>
-          <div className="flex items-center gap-ds-2 text-[13px] font-bold text-ink-muted">
-            <span className="rounded-full bg-surface-sunken px-ds-2 py-[2px] text-ink" title={classSizeBand(0).title}>
-              {classSizeBand(0).label} students
-            </span>
-            {seats > 1 && seats <= 9 ? <span className="text-ink">Only {seats} spots left</span> : null}
-          </div>
-          <div className="flex items-center justify-between gap-ds-3 bw-t-hair border-border pt-ds-3">
-            <span className="font-display text-[20px] font-extrabold leading-none text-ink">
-              {coursePrice && coursePrice > 0 ? (
-                <>
-                  {money(coursePrice)}
-                  <span className="text-[13px] font-bold text-ink-muted"> total · Pay once</span>
-                </>
-              ) : price > 0 ? (
-                <>
-                  {money(price)}
-                  <span className="text-[13px] font-bold text-ink-muted">/month</span>
-                </>
-              ) : (
-                'Free'
-              )}
-            </span>
-            <span className="rounded-full bg-accent-green px-ds-4 py-ds-2 text-[14px] font-extrabold text-ink">View class</span>
-          </div>
-        </div>
-      </article>
-      <p className="m-0 text-[13px] text-ink-muted">Days and times appear here once you set them on the next step.</p>
-    </section>
   );
 }
 
