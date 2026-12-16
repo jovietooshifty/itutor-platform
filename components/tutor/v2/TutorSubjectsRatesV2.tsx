@@ -31,12 +31,18 @@ import { supabase } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import TutorV2Shell from './TutorV2Shell';
 
-type Row = { subject_id: string; label: string; curriculum: string | null; rate: number | null; saved: boolean };
+type Row = { subject_id: string; label: string; rate: number | null; saved: boolean };
 type Found = { id: string; label: string; curriculum: string | null };
 
 const subjectLabel = (s: { name?: string | null; label?: string | null } | null) => s?.label || s?.name || 'Subject';
 
-export default function TutorSubjectsRatesV2() {
+const BACK = {
+  profile: { href: '/tutor/profile/edit', label: 'Edit profile' },
+  availability: { href: '/tutor/availability', label: 'One-on-one lessons' },
+} as const;
+
+export default function TutorSubjectsRatesV2({ from = 'profile' }: { from?: keyof typeof BACK }) {
+  const back = BACK[from];
   const addRef = useRef<HTMLElement>(null);
   const hadQuery = useRef(false);
   const router = useRouter();
@@ -69,23 +75,21 @@ export default function TutorSubjectsRatesV2() {
 
   const load = useCallback(async (id: string) => {
     const [{ data: subs }, { data: payout }] = await Promise.all([
-      supabase.from('tutor_subjects').select('subject_id, price_per_hour_ttd, subjects(name, label, curriculum)').eq('tutor_id', id),
+      supabase.from('tutor_subjects').select('subject_id, price_per_hour_ttd, subjects(name, label)').eq('tutor_id', id),
       supabase.from('tutor_payout_accounts').select('payout_account_identifier').eq('tutor_id', id).maybeSingle(),
     ]);
     setHasPayout(Boolean(payout?.payout_account_identifier));
     let list: Row[] = ((subs ?? []) as any[]).map((s) => ({
       subject_id: s.subject_id,
       label: subjectLabel(s.subjects),
-      curriculum: s.subjects?.curriculum ?? null,
       rate: s.price_per_hour_ttd ?? null,
       saved: true,
     }));
     if (list.length === 0) {
-      const { data: picked } = await supabase.from('user_subjects').select('subject_id, subjects(name, label, curriculum)').eq('user_id', id);
+      const { data: picked } = await supabase.from('user_subjects').select('subject_id, subjects(name, label)').eq('user_id', id);
       list = ((picked ?? []) as any[]).map((s) => ({
         subject_id: s.subject_id,
         label: subjectLabel(s.subjects),
-        curriculum: s.subjects?.curriculum ?? null,
         rate: null,
         saved: false,
       }));
@@ -199,13 +203,13 @@ export default function TutorSubjectsRatesV2() {
     <TutorV2Shell title="Subjects and rates" bottomBar={bar}>
       <div className="flex max-w-[640px] flex-col gap-ds-4">
         <Link
-          href="/tutor/profile/edit"
-          className="ds-press -ml-ds-1 inline-flex min-h-[44px] items-center gap-[6px] self-start px-ds-1 font-body text-[15px] font-extrabold text-ink no-underline"
+          href={back.href}
+          className="ds-press -mb-ds-2 -ml-ds-1 -mt-ds-3 inline-flex min-h-[44px] items-center gap-[6px] self-start px-ds-1 font-body text-[15px] font-extrabold text-ink no-underline"
         >
           <span className="rotate-180" aria-hidden>
             <CaretRight size={18} weight="bold" />
           </span>
-          Edit profile
+          {back.label}
         </Link>
         <header className="flex flex-col gap-ds-1">
           <h1 className="m-0 font-display text-[28px] font-extrabold leading-tight text-ink">Subjects and rates</h1>
@@ -243,13 +247,13 @@ export default function TutorSubjectsRatesV2() {
         ) : (
           <ul className="m-0 flex list-none flex-col overflow-hidden rounded-ds-card bw-hair border-border bg-surface-card p-0">
             {rows.map((r, i) => (
-              <li key={r.subject_id} className={cn('relative flex flex-wrap items-center gap-ds-3 px-ds-card py-ds-3', i > 0 && 'bw-t-hair border-line-soft')}>
-                <span className="min-w-0 flex-1 basis-[160px] pr-8">
-                  <span className="block text-[16px] font-extrabold text-ink">{r.label}</span>
-                  <span className="block text-[13px] text-ink-muted">
-                    {r.curriculum ? `${r.curriculum} · ` : ''}
-                    {r.rate ? `TT${r.rate}/hr now${approxUsdLabel(r.rate) ? ` (${approxUsdLabel(r.rate)}/hr before fees)` : ''}` : 'No rate yet'}
-                  </span>
+              <li key={r.subject_id} className={cn('flex flex-wrap items-center gap-ds-2 px-ds-card py-ds-3', i > 0 && 'bw-t-hair border-line-soft')}>
+                <span className="min-w-0 flex-1 basis-[128px]">
+                  <span className="block text-[16px] font-extrabold leading-[22px] text-ink">{r.label}</span>
+                  {/* Only tutors paid in US$ get a line here; the rate itself is in the box. */}
+                  {r.rate && approxUsdLabel(r.rate) ? (
+                    <span className="block text-[13px] text-ink-muted">{approxUsdLabel(r.rate)}/hr before fees</span>
+                  ) : null}
                 </span>
                 <label className="flex items-center gap-1 rounded-ds-btn bw-hair border-border-strong bg-surface-card pl-ds-3 pr-ds-2 focus-within:border-brand-edge">
                   <span className="text-[15px] font-bold text-ink-muted">TT$</span>
@@ -261,7 +265,7 @@ export default function TutorSubjectsRatesV2() {
                     value={inputs[r.subject_id] ?? ''}
                     disabled={!hasPayout || busy}
                     onChange={(e) => setInputs((m) => ({ ...m, [r.subject_id]: e.target.value }))}
-                    className="h-[44px] w-[76px] border-0 bg-transparent p-0 text-right text-[16px] font-extrabold tabular-nums text-ink focus:outline-none disabled:text-ink-muted [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                    className="h-[44px] w-[60px] border-0 bg-transparent p-0 text-right text-[16px] font-extrabold tabular-nums text-ink focus:outline-none disabled:text-ink-muted [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                   />
                   <span className="text-[14px] text-ink-muted">/hr</span>
                 </label>
@@ -271,7 +275,7 @@ export default function TutorSubjectsRatesV2() {
                     disabled={busy}
                     onClick={() => void remove(r)}
                     aria-label={`Remove ${r.label}`}
-                    className="ds-press absolute right-[2px] top-[2px] grid size-10 place-items-center rounded-full text-ink-muted hover:bg-surface-sunken hover:text-ink disabled:opacity-45"
+                    className="ds-press -mr-ds-2 grid size-10 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-surface-sunken hover:text-ink disabled:opacity-45"
                   >
                     <X size={16} weight="bold" aria-hidden />
                   </button>

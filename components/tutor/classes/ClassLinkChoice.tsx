@@ -39,6 +39,7 @@ import { useEffect, useId, useState } from 'react';
 import { AlertTriangle, Check, Copy, ExternalLink, Link as LinkIcon, Pencil, RefreshCw, Video } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
+import { Button } from '@/components/ui';
 import { supabase } from '@/lib/supabase/client';
 import { normalizeClassLinkUrl, isClassLinkExpired, linkExpiresAt, liveClassLink } from '@/lib/utils/meetingLink';
 import { inRotationWindow, isRotationDue, rotationWindowStart } from '@/lib/classes/linkRotation';
@@ -420,7 +421,7 @@ export default function ClassLinkChoice({
           {value.mode === 'custom' ? (
             <div>
               <label htmlFor={inputId} className={K.label}>
-                Class link <span className="text-rose-600">*</span>
+                Class link <span className={isNewUiEnabled() ? 'text-danger' : 'text-rose-600'}>*</span>
               </label>
               <input
                 id={inputId}
@@ -443,7 +444,7 @@ export default function ClassLinkChoice({
               {linkError && <p className={K.err}>{linkError}</p>}
               {normalised?.ok && (
                 <div className={K.okLine}>
-                  <Check className="size-3.5 shrink-0 text-brand-deep" />
+                  <Check className={cn('size-3.5 shrink-0', isNewUiEnabled() ? 'text-brand-edge' : 'text-brand-deep')} />
                   <span className="min-w-0 truncate">
                     Students will open <span className="font-medium text-ink">{normalised.url}</span>
                   </span>
@@ -514,6 +515,57 @@ function OptionCard({
         </span>
       </button>
       {children ? <div className={K.kids}>{children}</div> : null}
+    </div>
+  );
+}
+
+// ── New UI card ─────────────────────────────────────────────────────────────
+
+/**
+ * The design-system card behind ClassLinkPanel and LinkRotationBanner when the
+ * new UI is on. `attention` is the same yellow as the Sessions tab's "No
+ * schedule yet" notice, for a class students can't join yet.
+ */
+function LinkCardV2({
+  icon: Icon,
+  title,
+  children,
+  actions,
+  attention,
+  role,
+}: {
+  icon: any;
+  title: string;
+  children?: React.ReactNode;
+  actions?: React.ReactNode;
+  attention?: boolean;
+  role?: 'status';
+}) {
+  return (
+    <div
+      role={role}
+      className={cn(
+        'flex min-w-0 flex-col gap-ds-3 rounded-ds-card bw-hair p-ds-card sm:flex-row sm:items-center',
+        attention ? 'border-accent-yellow bg-accent-yellow/20' : 'border-border bg-surface-card',
+      )}
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-ds-3">
+        <span
+          className={cn(
+            'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink',
+            attention ? 'bg-surface-card' : 'bg-surface-sunken',
+          )}
+        >
+          <Icon className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[15px] font-extrabold leading-5 text-ink [text-wrap:pretty]">{title}</div>
+          <div className="mt-[2px] text-[14px] leading-5 text-ink-muted [text-wrap:pretty]">{children}</div>
+        </div>
+      </div>
+      {actions ? (
+        <div className="flex flex-wrap gap-ds-2 sm:shrink-0 [&>button]:flex-1 sm:[&>button]:flex-none">{actions}</div>
+      ) : null}
     </div>
   );
 }
@@ -692,6 +744,8 @@ export function ClassLinkPanel({
       </span>
     ) : null;
 
+  const newUi = isNewUiEnabled();
+
   const editor = editing && (
     <div className="space-y-3">
       <ClassLinkChoice
@@ -703,7 +757,17 @@ export function ClassLinkPanel({
         busy={saving}
         showErrors={showErrors}
       />
-      {error && <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-rose-700">{error}</div>}
+      {error && (
+        newUi
+          ? <p role="alert" className="m-0 text-[14px] font-bold text-danger">{error}</p>
+          : <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-rose-700">{error}</div>
+      )}
+      {newUi ? (
+        <div className="flex flex-wrap gap-ds-2 sm:justify-end [&>button]:flex-1 sm:[&>button]:flex-none">
+          <Button variant="outline" onClick={() => setEditing(false)} disabled={saving}>Cancel</Button>
+          <Button onClick={() => save(false)} disabled={saving}>{saving ? 'Saving…' : 'Save class link'}</Button>
+        </div>
+      ) : (
       <div className="flex justify-end gap-2">
         <button
           type="button"
@@ -722,6 +786,7 @@ export function ClassLinkPanel({
           {saving ? 'Saving…' : 'Save class link'}
         </button>
       </div>
+      )}
     </div>
   );
 
@@ -738,6 +803,78 @@ export function ClassLinkPanel({
       <LinkIcon className="size-3.5" /> Add link
     </button>
   );
+
+  // New UI: one card for both places. Same states and actions as below.
+  if (newUi) {
+    if (editing) return <div className="min-w-0">{editor}</div>;
+
+    const title = pending
+      ? 'Add your class link'
+      : mode === 'custom'
+        ? 'Your own class link'
+        : generatedLive
+          ? `Your ${provider} link for this month`
+          : generatedExpired
+            ? `Your ${provider} link expired${expiredOn ? ` on ${formatLinkDate(expiredOn)}` : ''}`
+            : 'No meeting link yet';
+
+    const body = pending
+      ? "Students can't join until you do."
+      : mode === 'custom' || generatedLive
+        ? 'Every Join button for this class opens it.'
+        : generatedExpired
+          ? "Students can't join until you generate a new one."
+          : `Generate one with ${provider}. Every Join button opens it for 30 days.`;
+
+    return (
+      <LinkCardV2
+        icon={pending || generatedExpired ? AlertTriangle : mode === 'custom' ? LinkIcon : Video}
+        title={title}
+        attention={pending || generatedExpired}
+        actions={
+          pending ? (
+            <Button size="sm" onClick={startEdit}><LinkIcon className="size-4" /> Add link</Button>
+          ) : (
+            <>
+              {mode === 'generated' && !generatedLive && (
+                <Button size="sm" onClick={generate} disabled={generating || connection.status === 'not_connected'}>
+                  <RefreshCw className={cn('size-4', generating && 'animate-spin')} />
+                  {generating ? 'Generating…' : 'Generate link'}
+                </Button>
+              )}
+              {shownUrl && (
+                <Button variant="outline" size="sm" onClick={copy}>
+                  {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                  {copied ? 'Copied' : 'Copy'}
+                </Button>
+              )}
+              {canEdit && (
+                <Button variant="outline" size="sm" onClick={startEdit}>
+                  <Pencil className="size-4" /> {mode === 'custom' ? 'Edit' : 'Change'}
+                </Button>
+              )}
+            </>
+          )
+        }
+      >
+        {shownUrl && (
+          <span className="block font-extrabold text-ink break-all">{compact ? displayLink(shownUrl) : shownUrl}</span>
+        )}
+        {body}
+        {mode === 'generated' && connection.status === 'not_connected' && (
+          <span className="mt-ds-1 block">
+            Google Meet isn&apos;t connected yet.{' '}
+            <a href={connectUrl(groupId)} className="font-extrabold text-ink underline">Connect it</a>
+            {' '}before your first class.
+          </span>
+        )}
+        {mode === 'custom' && !compact && <span className="mt-ds-1 block text-[13px]">{OWN_LINK_NOTE}</span>}
+        {generateError && (
+          <span role="alert" className="mt-ds-1 block font-bold text-danger">{generateError}</span>
+        )}
+      </LinkCardV2>
+    );
+  }
 
   if (compact) {
     return (
@@ -906,6 +1043,24 @@ export function LinkRotationBanner({
   const body = inRotationWindow(today)
     ? "It's the end of the month. We recommend creating a new meeting link in Zoom, Teams or Meet and pasting it here, so students who have left the class can't keep joining. Your current link keeps working either way."
     : "This class is still using a link from before the last month end. We recommend creating a new meeting link in Zoom, Teams or Meet and pasting it here, so students who have left the class can't keep joining. Your current link keeps working either way.";
+
+  if (isNewUiEnabled()) {
+    return (
+      <LinkCardV2
+        role="status"
+        icon={RefreshCw}
+        title="Recommended: rotate your class link"
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={dismiss}>Not now</Button>
+            <Button size="sm" onClick={onRotate}><LinkIcon className="size-4" /> Paste new link</Button>
+          </>
+        }
+      >
+        {body}
+      </LinkCardV2>
+    );
+  }
 
   return (
     <div role="status" className="rounded-2xl border border-border bg-muted/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
