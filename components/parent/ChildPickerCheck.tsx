@@ -54,6 +54,7 @@ export default function ChildPickerCheck({
   showHeading = true,
   variant = 'legacy',
   onClash,
+  fixedChildId,
 }: {
   groupId?: string | null;
   start?: string | null;
@@ -66,6 +67,13 @@ export default function ChildPickerCheck({
   variant?: 'legacy' | 'ds';
   /** The clash warning for the chosen child and time, or null when there is none. */
   onClash?: (message: string | null) => void;
+  /**
+   * The child is already known (a child asked to join this class), so there is
+   * nothing to pick: the list is narrowed to that one child and the checks run
+   * for them straight away, exactly as for a parent with a single linked child.
+   * Ignored if that child is not one of the parent's.
+   */
+  fixedChildId?: string | null;
 }) {
   const [children, setChildren] = useState<Child[]>([]);
   const [childId, setChildId] = useState<string | null>(null);
@@ -87,14 +95,18 @@ export default function ChildPickerCheck({
               formLevel: c.form_level ?? null,
             })
           );
-          setChildren(list);
-          // §5: skipped entirely when the parent has one linked child.
-          if (list.length === 1) setChildId(list[0].id);
+          const only = fixedChildId ? list.filter((c) => c.id === fixedChildId) : [];
+          const shown = only.length === 1 ? only : list;
+          setChildren(shown);
+          // §5: skipped entirely when the parent has one linked child, or when
+          // a child already asked to join (fixedChildId).
+          if (shown.length === 1) setChildId(shown[0].id);
         }
       } finally {
         setLoaded(true);
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, on mount
   }, []);
 
   const runCheck = useCallback(

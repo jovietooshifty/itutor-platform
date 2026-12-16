@@ -236,6 +236,8 @@ export interface ParentClassDetailV2Props {
   hasChildren: boolean;
   isPaid: boolean;
   isPreorder: boolean;
+  /** A child already asked to join: the parent is not asked to choose one. */
+  childKnown?: boolean;
   onJoin: () => void;
   /**
    * 'page' (default): the class's own page, two columns from lg up.
@@ -418,6 +420,7 @@ function BrowseView({
   hasChildren,
   isPaid,
   isPreorder,
+  childKnown,
   onJoin,
   layout = 'page',
 }: ParentClassDetailV2Props) {
@@ -449,7 +452,9 @@ function BrowseView({
       ? 'Add another child'
       : isPreorder
         ? 'Secure a spot'
-        : 'Choose a child and pay'
+        : childKnown
+          ? 'Continue to payment'
+          : 'Choose a child and pay'
     : group.require_join_requests
       ? anyEnrolled
         ? 'Request for another child'
@@ -557,8 +562,12 @@ function BrowseView({
       ) : isPaid ? (
         <p className="pt-ds-2 text-center font-body text-[13px] text-ink-muted">
           {charge
-            ? `You choose the child next, then pay ${money(charge.total)} by card. Nothing is charged before that.`
-            : 'You choose the child next. Nothing is charged until you pay.'}
+            ? childKnown
+              ? `You pay ${money(charge.total)} by card, for the child who asked to join. Nothing is charged before that.`
+              : `You choose the child next, then pay ${money(charge.total)} by card. Nothing is charged before that.`
+            : childKnown
+              ? 'This is for the child who asked to join. Nothing is charged until you pay.'
+              : 'You choose the child next. Nothing is charged until you pay.'}
         </p>
       ) : null}
     </>

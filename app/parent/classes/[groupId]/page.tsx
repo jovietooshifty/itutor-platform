@@ -15,7 +15,7 @@
 // can refuse the enrolment. That has to happen before a card is entered, which is
 // the whole reason it is a step and not a dropdown on the payment form.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { Check, Clock, Loader2, Users, X } from 'lucide-react';
@@ -174,6 +174,25 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
     const child = new URLSearchParams(window.location.search).get('child');
     if (child) setViewChildId(child);
   }, []);
+  // A child asked to join and the parent came from that request
+  // (`?forChild=`): the child is known, so nothing asks the parent to pick one
+  // and the payment sheet opens by itself once the page has loaded.
+  const [forChildId, setForChildId] = useState<string | null>(null);
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const child = new URLSearchParams(window.location.search).get('forChild');
+    if (child) setForChildId(child);
+  }, []);
+  useEffect(() => {
+    if (!v2 || !forChildId || autoOpened.current) return;
+    if (loading || !group || inClass === null || childCount === null) return;
+    autoOpened.current = true;
+    // A child already in this class has nothing to pay for here.
+    if (inClass.children.length > 0) return;
+    setReadyChildId(null);
+    setPickerOpen(true);
+  }, [v2, forChildId, loading, group, inClass, childCount]);
   useEffect(() => {
     if (!v2) return;
     let cancelled = false;
@@ -344,7 +363,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
             setPickerOpen(false);
             setDone(null);
           }}
-          title={done ? 'Done' : 'Who is this for?'}
+          title={done ? 'Done' : forChildId ? 'Ready to continue?' : 'Who is this for?'}
           footer={
             done ? (
               <>
@@ -385,7 +404,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
               </p>
               {/* ChildPickerCheck runs the §5 checks (schedule clash, level)
                   before any card is entered. Reused as is. */}
-              <ChildPickerCheck groupId={group.id} onReady={setReadyChildId} showHeading={false} variant="ds" />
+              <ChildPickerCheck groupId={group.id} onReady={setReadyChildId} showHeading={false} variant="ds" fixedChildId={forChildId} />
               {/* The chosen child's price: a coupon from the link, their
                   scholarship, or the class promotion. */}
               {isPaid && !isPreorder && readyChildId ? <CouponPriceNote quote={childQuote} /> : null}
@@ -484,6 +503,7 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
           canAddChild={childCount === null ? false : childEnrolments.length < kids}
           isPaid={isPaid}
           isPreorder={isPreorder}
+          childKnown={Boolean(forChildId)}
           onJoin={() => {
             setError(null);
             setReadyChildId(null);

@@ -17,8 +17,9 @@
  * - Group class, free: POST /api/parent/class-requests/:id/approve. When the
  *   tutor also gates joins, the reply says so (`awaitingTutor`).
  * - Group class, priced: there is no "approve" that grants a paid seat (the
- *   server refuses it), so the button goes to the class page to choose the
- *   child and pay, exactly as before. `payment_required` from the server does
+ *   server refuses it), so the button goes to the class page to pay. The child
+ *   who asked is passed along (`forChild`), so the parent is not asked to
+ *   choose one. `payment_required` from the server does
  *   the same.
  *
  * THE SEAT NOTICE. "No place is held" and the closing time always appear
@@ -56,6 +57,8 @@ export type ClassRequest = {
   isFree: boolean;
   scheduleLabel: string | null;
   requiresTutorApproval?: boolean;
+  /** The child who asked, so the class page need not ask the parent to pick one. */
+  childId?: string | null;
   /** The coupon the child's link carried; the class page applies it at checkout. */
   couponCode?: string | null;
 };
@@ -122,9 +125,14 @@ export function ParentRequestSheet({
       }
 
       // The pay step: the class page, with the child's coupon when there is one.
+      // `forChild`: the child who asked. The class page then pays for them
+      // directly instead of asking the parent to choose.
       const coupon = request.couponCode;
-      const payHref = (groupId: string) =>
-        `/parent/classes/${groupId}${coupon ? `?coupon=${encodeURIComponent(coupon)}` : ''}`;
+      const params = new URLSearchParams();
+      if (coupon) params.set('coupon', coupon);
+      if (request.childId) params.set('forChild', request.childId);
+      const qs = params.toString();
+      const payHref = (groupId: string) => `/parent/classes/${groupId}${qs ? `?${qs}` : ''}`;
       if (!free) {
         router.push(payHref(request.groupId));
         return;
@@ -195,7 +203,7 @@ export function ParentRequestSheet({
       ? 'Approve'
       : isSession
         ? `Approve and pay ${money(price)}`
-        : 'Choose and pay';
+        : 'Continue to pay';
 
   return (
     <Sheet
@@ -255,7 +263,7 @@ export function ParentRequestSheet({
           ? 'No payment is involved. You are approving the enrolment itself.'
           : isSession
             ? 'Approving takes you to payment. The tutor’s current price may differ from when it was asked.'
-            : 'You choose the child and pay on the class page. Nothing is charged until then.'}
+            : `You pay on the class page, for ${first}. Nothing is charged until then.`}
       </p>
 
       {/* The seat notice: both halves, together. */}
