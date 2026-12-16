@@ -271,24 +271,31 @@ export function ParentSettingsV2() {
             onClick={() => router.push(r.href)}
           />
         ))}
-        <DeleteAccount row />
       </div>
 
-      <button
-        type="button"
-        onClick={async () => {
-          await supabase.auth.signOut();
-          router.push('/login');
-        }}
-        className={cn(
-          'flex w-full items-center justify-center gap-ds-2 rounded-ds-btn bw-bold border-ink bg-surface-card py-ds-3',
-          'font-body text-[15px] font-extrabold text-danger cursor-pointer',
-          'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink'
-        )}
-      >
-        <SignOut size={24} aria-hidden />
-        Log out
-      </button>
+      {/* As on the student settings page: an outlined Log out button, then a
+          small Delete account link beneath it (Terms and Privacy are already
+          in the group above). */}
+      <div className="flex flex-col gap-[10px] pt-ds-1">
+        <button
+          type="button"
+          onClick={async () => {
+            await supabase.auth.signOut();
+            router.push('/login');
+          }}
+          className={cn(
+            'ds-press flex h-[50px] w-full items-center justify-center gap-ds-2 rounded-ds-sm bw-bold border-danger bg-surface-card',
+            'font-body text-[16px] font-extrabold text-danger cursor-pointer',
+            'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink'
+          )}
+        >
+          <SignOut size={18} weight="bold" aria-hidden />
+          Log out
+        </button>
+        <div className="flex items-center">
+          <DeleteAccount />
+        </div>
+      </div>
     </div>
   );
 }
@@ -368,12 +375,11 @@ function DeleteAccount({ row }: { row?: boolean }) {
           type="button"
           onClick={() => setStep('explain')}
           className={cn(
-            'flex min-h-[44px] items-center justify-center gap-ds-2 self-center border-0 bg-transparent px-ds-3',
+            'flex min-h-[44px] items-center border-0 bg-transparent p-0',
             'font-body text-[14px] font-extrabold text-danger cursor-pointer',
             'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink'
           )}
         >
-          <Trash size={18} aria-hidden />
           Delete account
         </button>
       )}

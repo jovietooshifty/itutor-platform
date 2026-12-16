@@ -266,25 +266,35 @@ function SettingsBody() {
         <LinkRow href="/tutor/settings?section=profile" icon={<IdentificationCard size={20} weight="bold" />} title="Account details" detail="Username, email, school and country" />
         <LinkRow href="/tutor/settings?section=security" icon={<LockKey size={20} weight="bold" />} title="Password and security" detail="Change your password" />
         <LinkRow href="/tutor/video-setup" icon={<VideoCamera size={20} weight="bold" />} title="Video setup" detail="Google Meet for your lessons" />
+      </Section>
+
+      {/* Exactly the student settings page: an outlined Log out button, then
+          a small Delete account link with Terms and Privacy opposite. */}
+      <div className="flex flex-col gap-[10px] pt-ds-1">
         <button
           type="button"
           onClick={() => void logout()}
-          className="ds-press flex min-h-[56px] w-full items-center gap-ds-3 bw-t-hair border-line-soft bg-transparent px-ds-card text-left cursor-pointer"
+          className="ds-press flex h-[50px] w-full items-center justify-center gap-ds-2 rounded-ds-sm bw-bold border-danger bg-surface-card font-body text-[16px] font-extrabold text-danger cursor-pointer"
         >
-          <span className="text-danger" aria-hidden>
-            <SignOut size={20} weight="bold" />
-          </span>
-          <span className="flex-1 text-[15px] font-extrabold text-danger">Log out</span>
+          <SignOut size={18} weight="bold" aria-hidden /> Log out
         </button>
-      </Section>
-
-      {/* Not a row: a small text link, as on the student settings page. */}
-      <Link
-        href="/tutor/settings?section=delete"
-        className="flex min-h-[44px] items-center self-start font-body text-[14px] font-extrabold text-danger no-underline"
-      >
-        Delete account
-      </Link>
+        <div className="flex items-center justify-between gap-ds-3">
+          <Link
+            href="/tutor/settings?section=delete"
+            className="flex min-h-[44px] items-center font-body text-[14px] font-extrabold text-danger no-underline"
+          >
+            Delete account
+          </Link>
+          <span className="flex gap-[14px]">
+            <Link href="/terms/tutor" className="flex min-h-[44px] items-center font-body text-[14px] font-bold text-ink-muted underline">
+              Terms
+            </Link>
+            <Link href="/privacy" className="flex min-h-[44px] items-center font-body text-[14px] font-bold text-ink-muted underline">
+              Privacy
+            </Link>
+          </span>
+        </div>
+      </div>
     </div>
   );
 }
