@@ -37,7 +37,6 @@ import {
   ShieldCheck,
   SignOut,
   Star,
-  Trash,
   UsersThree,
 } from '@phosphor-icons/react';
 import { Button, Card, Tag } from '@/components/ui';
@@ -284,6 +283,7 @@ function ProfileBody() {
   // Desktop shows the badge and payout account as cards above the list, so
   // the list there starts at Reviews.
   const rows = (desktop: boolean) => (
+    <>
     <nav
       className={cn(
         'flex-col overflow-hidden rounded-ds-card bw-hair border-border bg-surface-card',
@@ -323,23 +323,29 @@ function ProfileBody() {
         <Row href="/tutor/coupons" icon={<Ticket size={20} weight="bold" />} title="Coupons & promotions" detail="Coupons, scholarships and class offers" />
       )}
       <Row href="/tutor/settings" icon={<GearSix size={20} weight="bold" />} title="Settings" detail="Notifications, account and password" />
-      {/* Help and support, the policies and deleting the account sit together. */}
+      {/* Help and support and the policies. Log out and Delete account sit below the
+          list, as on the student settings page. */}
       <Row href="/help" icon={<Lifebuoy size={20} weight="bold" />} title="Help and support" />
       <Row href="/terms" icon={<FileText size={20} weight="bold" />} title="Terms of Service" />
       <Row href="/terms/tutor" icon={<FileText size={20} weight="bold" />} title="Tutor terms" />
       <Row href="/privacy" icon={<ShieldCheck size={20} weight="bold" />} title="Privacy Policy" />
-      <Row href="/tutor/settings?section=delete" icon={<Trash size={20} weight="bold" />} title="Delete account" danger />
+    </nav>
+    <div className={cn('flex-col gap-[10px] pt-ds-1', desktop ? 'hidden lg:flex' : 'flex lg:hidden')}>
       <button
         type="button"
         onClick={() => void logout()}
-        className="ds-press flex min-h-[56px] w-full items-center gap-ds-3 bw-t-hair border-line-soft bg-transparent px-ds-card text-left cursor-pointer"
+        className="ds-press flex h-[50px] w-full items-center justify-center gap-ds-2 rounded-ds-sm bw-bold border-danger bg-surface-card font-body text-[16px] font-extrabold text-danger cursor-pointer"
       >
-        <span className="text-danger" aria-hidden>
-          <SignOut size={20} weight="bold" />
-        </span>
-        <span className="flex-1 text-[15px] font-extrabold text-danger">Log out</span>
+        <SignOut size={18} weight="bold" aria-hidden /> Log out
       </button>
-    </nav>
+      <Link
+        href="/tutor/settings?section=delete"
+        className="flex min-h-[44px] items-center self-start font-body text-[14px] font-extrabold text-danger no-underline"
+      >
+        Delete account
+      </Link>
+    </div>
+    </>
   );
 
   return (
