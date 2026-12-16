@@ -1,7 +1,7 @@
 // POST /api/tutor/classes/[classId]/pause — the tutor-pause spec, §2 and §4.
 //
-// Four actions: pause (announce), extend, resume-early, cancel (take the break
-// off altogether, announced or running; no notice period, see cancelTutorPause).
+// Four actions: pause (announce), extend, resume-early, cancel (take an
+// announced break off, only BEFORE its start date; see cancelTutorPause).
 //
 // AUTHORITY: the tutor of this class, alone. No admin approval — §2 is explicit.
 // That is safe specifically because pause_end is mandatory and auto-resume fires
@@ -328,28 +328,14 @@ export async function POST(request: NextRequest, { params }: Params) {
       const result = await cancelTutorPause(admin, { groupId: classId, tutorId: user.id });
       if (!result.ok) return failure(result.reason);
 
-      // Paying households first: their renewal date is part of the message and
-      // their break records are already cleared, so they are named explicitly.
+      // Paying households first: their break records are already cleared, so
+      // they are named explicitly.
       const { notified } = await notifyBreakCancelled(admin, {
         groupId: classId,
         families: result.families,
         from: result.breakFrom,
         until: result.breakUntil,
       });
-
-      // Some family's billing could not be restarted: their break is still on,
-      // so the class is NOT off the break yet. Nothing more is announced or
-      // restored; pressing the button again picks up the rest.
-      if (result.failed > 0) {
-        return NextResponse.json(
-          {
-            error: 'could_not_resume_billing',
-            message: `${plural(result.failed, 'family', 'families')} could not be taken off the break just now. The rest were. Try again in a minute.`,
-            familiesAffected: result.families.length,
-          },
-          { status: 502 }
-        );
-      }
 
       const roster = await announceBreakToRoster(admin, {
         groupId: classId,
@@ -388,10 +374,8 @@ export async function POST(request: NextRequest, { params }: Params) {
   }
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 function failure(reason: string) {
-  const status = reason === 'no_active_tutor_pause' ? 409 : 400;
+  const status = reason === 'no_active_tutor_pause' || reason === 'break_already_started' ? 409 : 400;
   const message =
     reason === 'insufficient_notice'
       ? NOTICE_MESSAGE
@@ -399,7 +383,11 @@ function failure(reason: string) {
         ? 'The break has to end after it starts.'
         : reason === 'not_earlier_than_current_end'
           ? 'That is not earlier than the date families were already given.'
-          : reason === 'no_active_tutor_pause'
+          : reason === 'break_already_started'
+            ? 'This break has already started, so it can no longer be cancelled. You can extend it or bring the return date forward instead.'
+            : reason === 'could_not_clear_break'
+              ? 'The break could not be cancelled for every family. Try again in a minute.'
+              : reason === 'no_active_tutor_pause'
             ? 'This class does not have a break to change.'
             : reason === 'could_not_record_break'
               ? 'The break could not be saved, so nobody was told. Try again in a minute.'

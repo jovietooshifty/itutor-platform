@@ -17,9 +17,10 @@
 // the end date has a visible placeholder and the button explains what is
 // missing instead of sitting greyed out with no reason.
 //
-// 16 Dec 2026 (owner): "Cancel break" takes the break off altogether, announced
-// or running, with a confirm step (it tells every family and restarts billing
-// for a break that had begun). No notice period applies; see cancelTutorPause.
+// 16 Dec 2026 (owner): "Cancel break" takes an announced break off, with a
+// confirm step that tells every family, and ONLY before the break's start date.
+// From that day it is gone (extend or come back sooner instead); the server
+// refuses too, see cancelTutorPause.
 
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarClock, CheckCircle2, PauseCircle, PlayCircle } from 'lucide-react';
@@ -165,6 +166,9 @@ export default function ClassPausePanel({ classId, onChanged }: { classId: strin
   };
 
   const p = state.pause;
+  // Judged by the date, not just `active`: the job that stamps a break as running
+  // is a cron, so a break whose start has passed may not read as active yet.
+  const canCancel = p.scheduled && !p.active && !(p.start && new Date(p.start).getTime() <= Date.now());
   const families = plural(state.familyCount, 'family', 'families');
   const startError =
     mode === 'pause' && startDate && startDate < state.earliestStart
@@ -242,18 +246,20 @@ export default function ClassPausePanel({ classId, onChanged }: { classId: strin
               <Button variant="outline" size="sm" onClick={openEdit}>
                 Edit break
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setError(null);
-                  setNotice(null);
-                  setConfirmCancel(true);
-                }}
-                disabled={confirmCancel}
-              >
-                Cancel break
-              </Button>
+              {canCancel ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setError(null);
+                    setNotice(null);
+                    setConfirmCancel(true);
+                  }}
+                  disabled={confirmCancel}
+                >
+                  Cancel break
+                </Button>
+              ) : null}
             </>
           ) : (
             <Button
@@ -280,10 +286,7 @@ export default function ClassPausePanel({ classId, onChanged }: { classId: strin
         >
           <p className="m-0 text-[14px] font-bold leading-5 text-ink [text-wrap:pretty]">Cancel this break?</p>
           <p className="m-0 text-[13px] leading-[18px] text-ink-muted [text-wrap:pretty]">
-            {p.active
-              ? 'The class comes back on today. Billing restarts, with the renewal date moved by the days already missed, and sessions in the break come back on the schedule.'
-              : 'Nothing has stopped yet, so payments do not change. New students can join again, and sessions that were cancelled for the break come back on the schedule.'}{' '}
-            Families are told.
+            Nothing has stopped yet, so payments do not change. New students can join again, and sessions that were cancelled for the break come back on the schedule. Families are told.{p.start ? ` You can only cancel before the break starts on ${fmt(p.start)}.` : ''}
           </p>
           {error ? (
             <p role="alert" className="m-0 text-[13px] font-bold text-danger">{error}</p>
@@ -365,7 +368,7 @@ export default function ClassPausePanel({ classId, onChanged }: { classId: strin
             <Button variant="outline" size="md" onClick={() => { setOpen(false); setError(null); }}>
               {p.scheduled ? 'Back' : 'Cancel'}
             </Button>
-            {p.scheduled ? (
+            {canCancel ? (
               <Button
                 variant="outline"
                 size="md"

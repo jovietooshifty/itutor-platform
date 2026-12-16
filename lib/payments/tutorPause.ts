@@ -559,30 +559,29 @@ export type TutorPauseCancelOutcome =
       ok: true;
       /** Families whose break was taken off. */
       families: Array<{ studentId: string; renewal: string | null }>;
-      /** The break had already begun (billing was suspended, sessions were being missed). */
-      started: boolean;
       breakFrom: string | null;
       breakUntil: string | null;
-      /** Families whose Stripe subscription could not be restarted; their break is still on. */
-      failed: number;
     }
   | { ok: false; reason: string };
 
 /**
- * Takes a break off a class altogether: announced or running.
+ * Takes an ANNOUNCED break off a class, and only before its start date.
  *
- * Unlike coming back sooner this needs NO notice period. The notice rule exists
- * so billing never restarts unannounced; cancelling a break that has not begun
- * changes nothing a family is paying for, and cancelling a running one is the
- * tutor choosing to teach again from today, which the families are told.
+ * Owner rule (16 Dec 2026): once the start date arrives the break is running
+ * and can no longer be cancelled; it can still be extended or ended early
+ * through the usual notice. That is also what keeps this simple and safe: a
+ * break that has not begun has suspended nothing at Stripe and moved no renewal
+ * date, so cancelling only clears our own records. There is no billing to
+ * restart.
  *
- * A break that has not begun: only our own records are cleared (nothing was
- * suspended at Stripe yet). A running one: collection is restarted, and the
- * renewal date moves by the days actually missed, never the planned length —
- * the same "original + days paused" rule as every other path, so nobody is
- * charged early and nobody loses teaching they paid for.
+ * No notice period: families were told about a break that is now off, and
+ * nothing they pay for changes.
  *
- * Per family and idempotent: a row whose Stripe call fails keeps its break, so
+ * "Begun" is judged by the date, not by paused_at: the activation job runs on a
+ * cron, so a break whose start has passed may not have been stamped yet, and it
+ * must not be cancellable in that gap.
+ *
+ * Per family and idempotent: a row that fails to clear keeps its break, and
  * pressing the button again picks up exactly the rows that are left.
  */
 export async function cancelTutorPause(
@@ -609,48 +608,21 @@ export async function cancelTutorPause(
     return { ok: false, reason: 'no_active_tutor_pause' };
   }
 
+  const startedByDate = (iso: string | null) => Boolean(iso) && new Date(iso as string).getTime() <= now.getTime();
+  if (
+    classBreak.state === 'active' ||
+    rows.some((r) => Boolean(r.paused_at) || startedByDate(r.pause_start))
+  ) {
+    return { ok: false, reason: 'break_already_started' };
+  }
+
   const families: Array<{ studentId: string; renewal: string | null }> = [];
   let failed = 0;
 
   for (const row of rows) {
-    const began = Boolean(row.paused_at);
-    let renewal: string | null = row.original_renewal_date ?? row.next_payment_due_at ?? row.current_period_end ?? null;
-
-    if (began) {
-      // Only the days actually missed move the renewal.
-      const adjusted =
-        row.original_renewal_date && row.pause_start
-          ? computeAdjustedRenewal({
-              originalRenewal: row.original_renewal_date,
-              pauseStart: row.pause_start,
-              pauseEnd: now,
-            })
-          : null;
-      renewal = adjusted ?? renewal;
-
-      if (row.stripe_subscription_id) {
-        try {
-          const stripe = getStripeClient();
-          const update: Record<string, unknown> = { pause_collection: null };
-          // A trial_end in the past is refused by Stripe; if the date has
-          // already gone, collection simply restarts on the next cycle.
-          if (adjusted && new Date(adjusted).getTime() > now.getTime()) {
-            update.trial_end = Math.floor(new Date(adjusted).getTime() / 1000);
-            update.proration_behavior = 'none';
-          }
-          await stripe.subscriptions.update(row.stripe_subscription_id, update);
-        } catch (e) {
-          console.error(`[tutorPause] cancel failed for ${row.id}:`, e);
-          failed += 1;
-          continue;
-        }
-      }
-    }
-
     const { error } = await admin
       .from('group_enrollments')
       .update({
-        paused_at: null,
         paused_by: null,
         pause_reason: null,
         pause_start: null,
@@ -660,45 +632,45 @@ export async function cancelTutorPause(
         // make the NEXT break start from a stale renewal date.
         original_renewal_date: null,
         pause_notified_at: null,
-        ...(began ? { resume_at: now.toISOString() } : {}),
-        ...(began && renewal ? { next_payment_due_at: renewal } : {}),
       })
-      .eq('id', row.id);
+      .eq('id', row.id)
+      // Never touch a row the activation job stamped while we were working.
+      .is('paused_at', null);
     if (error) {
       console.error(`[tutorPause] could not clear the break on enrolment ${row.id}:`, error.message);
       failed += 1;
       continue;
     }
-
-    families.push({ studentId: row.student_id, renewal });
+    families.push({
+      studentId: row.student_id,
+      renewal: row.original_renewal_date ?? row.next_payment_due_at ?? row.current_period_end ?? null,
+    });
   }
 
   // The class itself only comes off the break once every family has.
-  if (failed === 0) {
-    const { data: g } = await admin
+  if (failed > 0) return { ok: false, reason: 'could_not_clear_break' };
+
+  const { data: g } = await admin
+    .from('groups')
+    .select('enrolment_closed_until')
+    .eq('id', params.groupId)
+    .maybeSingle();
+  const closed = (g as { enrolment_closed_until: string | null } | null)?.enrolment_closed_until ?? null;
+  // Reopened only if the break is what closed it: a date set for another
+  // reason is not ours to lift.
+  if (closed && classBreak.until && new Date(closed).getTime() === new Date(classBreak.until).getTime()) {
+    const { error: openErr } = await admin
       .from('groups')
-      .select('enrolment_closed_until')
-      .eq('id', params.groupId)
-      .maybeSingle();
-    const closed = (g as { enrolment_closed_until: string | null } | null)?.enrolment_closed_until ?? null;
-    // Reopened only if the break is what closed it: a date set for another
-    // reason is not ours to lift.
-    if (closed && classBreak.until && new Date(closed).getTime() === new Date(classBreak.until).getTime()) {
-      const { error: openErr } = await admin
-        .from('groups')
-        .update({ enrolment_closed_until: null })
-        .eq('id', params.groupId);
-      if (openErr) console.error('[tutorPause] could not reopen enrolment:', openErr.message);
-    }
-    await writeClassBreakWindow(admin, params.groupId, { paused_from: null, paused_until: null });
+      .update({ enrolment_closed_until: null })
+      .eq('id', params.groupId);
+    if (openErr) console.error('[tutorPause] could not reopen enrolment:', openErr.message);
   }
+  await writeClassBreakWindow(admin, params.groupId, { paused_from: null, paused_until: null });
 
   return {
     ok: true,
     families,
-    started: classBreak.state === 'active' || rows.some((r) => Boolean(r.paused_at)),
     breakFrom: classBreak.from ?? rows[0]?.pause_start ?? null,
     breakUntil: classBreak.until ?? rows[0]?.pause_end ?? null,
-    failed,
   };
 }
