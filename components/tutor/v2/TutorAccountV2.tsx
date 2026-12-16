@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { supabase } from '@/lib/supabase/client';
 import { useInstitutionsSearch } from '@/lib/hooks/useInstitutionsSearch';
+import { institutionIdForName } from '@/lib/institutions/lookup';
 import CountrySelect from '@/components/CountrySelect';
 import { FloatField, FormError, FormNote, Switch } from '@/components/parent/v2/accountKit';
 import TutorV2Shell from './TutorV2Shell';
@@ -81,8 +82,9 @@ const initialsOf = (s: string) =>
  * School or institution, with search. The old screen was a bare text box, so
  * typing a school found nothing. This searches the institutions list
  * (/api/institutions/search) as you type; picking a result fills in its exact
- * name. A school that isn't listed can still be kept as typed. Only the name is
- * saved (profiles.school), as before.
+ * name. A school that isn't listed can still be kept as typed. The name is saved
+ * (profiles.school) and, when it is a listed school, its id too
+ * (profiles.institution_id), which is what Explore's School filter reads.
  */
 function SchoolSearchField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [focused, setFocused] = useState(false);
@@ -214,7 +216,10 @@ export function TutorAccountDetailsV2() {
       updates.display_name = form.displayName.trim() || null;
     }
     if (email !== saved.email) updates.email = email;
-    if (form.school.trim() !== saved.school.trim()) updates.school = form.school.trim() || null;
+    if (form.school.trim() !== saved.school.trim()) {
+      updates.school = form.school.trim() || null;
+      updates.institution_id = await institutionIdForName(form.school);
+    }
     if (form.country !== saved.country) updates.country = form.country;
     if (isTestAccount && sameDay !== Boolean(profile?.allow_same_day_bookings)) updates.allow_same_day_bookings = sameDay;
     if (Object.keys(updates).length === 0) return;

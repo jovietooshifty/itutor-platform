@@ -60,6 +60,9 @@ export type CompleteRoleV2Props = {
   setYear: (y: string) => void;
   school: Institution | null;
   setSchool: (i: Institution | null) => void;
+  /** The school a teacher teaches at (optional). */
+  tutorSchool: Institution | null;
+  setTutorSchool: (i: Institution | null) => void;
   markSchoolOptional: () => void;
   onStudentSave: () => void;
   // tutor
@@ -195,6 +198,12 @@ export default function CompleteRoleV2(p: CompleteRoleV2Props) {
               ) : null}
             </AuthField>
           ) : null}
+          <SchoolPickerV2
+            value={p.tutorSchool}
+            onChange={p.setTutorSchool}
+            label="School you teach at (optional)"
+            placeholder="Start typing the school"
+          />
           <AuthButton tone="tutor" onClick={p.onTutorSave} busy={p.loading} disabled={!ready}>
             Continue
           </AuthButton>

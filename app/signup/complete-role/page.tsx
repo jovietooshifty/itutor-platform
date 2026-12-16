@@ -86,6 +86,7 @@ export default function CompleteRolePage() {
   // Student profile
   const [affiliation, setAffiliation] = useState<'attend' | 'teach' | 'no' | null>(null);
   const [studentInstitution, setStudentInstitution] = useState<Institution | null>(null);
+  const [tutorInstitution, setTutorInstitution] = useState<Institution | null>(null);
   const [year, setYear] = useState('');
   // Subjects picked in the Finder before this account existed; saved with the
   // student profile so the Google path keeps them too.
@@ -236,7 +237,12 @@ export default function CompleteRolePage() {
     setError('');
     setLoading(true);
     try {
-      await saveProfile({ role: 'tutor', teaching_levels: tLevels });
+      await saveProfile({
+        role: 'tutor',
+        teaching_levels: tLevels,
+        school: tutorInstitution ? tutorInstitution.name : undefined,
+        institution_id: tutorInstitution ? tutorInstitution.id : undefined,
+      });
       if (tSubjects.length > 0) await setUserSubjects(userId!, tSubjects);
       // Same as the student branch: honour `returnTo`. This is the path a
       // teacher takes when they choose Google from the Class Match Week card,
@@ -269,6 +275,8 @@ export default function CompleteRolePage() {
         setYear={setYear}
         school={studentInstitution}
         setSchool={setStudentInstitution}
+        tutorSchool={tutorInstitution}
+        setTutorSchool={setTutorInstitution}
         markSchoolOptional={() => setAffiliation('attend')}
         onStudentSave={handleStudentProfile}
         tutorLevels={TUTOR_LEVELS}

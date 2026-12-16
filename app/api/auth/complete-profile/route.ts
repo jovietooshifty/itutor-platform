@@ -36,13 +36,16 @@ export async function POST(req: Request) {
     }
 
     if (role === 'tutor') {
-      const { teaching_levels } = body;
+      const { teaching_levels, school, institution_id } = body;
       if (!teaching_levels || teaching_levels.length === 0) {
         return NextResponse.json({ error: 'Select at least one teaching level' }, { status: 400 });
       }
 
       const { error } = await service.from('profiles').update({
         teaching_levels,
+        // The school they teach at is optional: only written when one was given,
+        // so a tutor who skips it does not have an existing school wiped.
+        ...(institution_id ? { school: school ?? null, institution_id } : {}),
       }).eq('id', user.id);
 
       if (error) {

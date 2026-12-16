@@ -14,16 +14,21 @@ import { AuthField, AuthInput } from './AuthKit';
 export default function SchoolPickerV2({
   value,
   onChange,
+  label = 'School (optional)',
+  placeholder = 'Start typing your school',
 }: {
   value: Institution | null;
   onChange: (next: Institution | null) => void;
+  /** "School you teach at (optional)" for teachers. */
+  label?: string;
+  placeholder?: string;
 }) {
   const [q, setQ] = useState('');
   const { results, loading } = useInstitutionsSearch(q, { institution_level: 'secondary' });
 
   if (value) {
     return (
-      <AuthField label="School (optional)">
+      <AuthField label={label}>
         <div className="flex min-h-[50px] items-center gap-3 rounded-[8px] bw-hair border-border-strong bg-surface-card pl-[14px] pr-1">
           <span className="min-w-0 flex-1 text-[16px] text-ink">{value.name}</span>
           <button type="button" onClick={() => onChange(null)} className="min-h-[44px] px-3 text-[14px] font-extrabold text-ink underline">
@@ -35,11 +40,11 @@ export default function SchoolPickerV2({
   }
   return (
     <AuthField
-      label="School (optional)"
+      label={label}
       htmlFor="su-school"
       hint={q && !loading && results.length === 0 ? 'No school matches that yet. You can skip this.' : undefined}
     >
-      <AuthInput id="su-school" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Start typing your school" autoComplete="off" />
+      <AuthInput id="su-school" value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} autoComplete="off" />
       {q.trim() && results.length > 0 ? (
         <ul className="m-0 list-none overflow-hidden rounded-[8px] bw-hair border-border-strong bg-surface-card p-0">
           {results.slice(0, 6).map((r) => (

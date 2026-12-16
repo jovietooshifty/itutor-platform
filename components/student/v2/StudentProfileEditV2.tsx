@@ -30,6 +30,8 @@ import { useProfile } from '@/lib/hooks/useProfile';
 import { useAvatarUpload } from '@/lib/hooks/useAvatarUpload';
 import { supabase } from '@/lib/supabase/client';
 import { ensureSchoolCommunityAndMembership } from '@/lib/actions/community';
+import { institutionIdForName } from '@/lib/institutions/lookup';
+import { useInstitutionsSearch } from '@/lib/hooks/useInstitutionsSearch';
 import { FORM_LEVELS } from '@/lib/subject-communities';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
 import { levelLabel } from './StudentSettingsV2';
@@ -60,6 +62,7 @@ export default function StudentProfileEditV2() {
   const [bio, setBio] = useState('');
   const [level, setLevel] = useState('');
   const [school, setSchool] = useState('');
+  const { results: schoolMatches } = useInstitutionsSearch(school);
   const [subjects, setSubjects] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +92,9 @@ export default function StudentProfileEditV2() {
     if (u !== profile.username && !/^[A-Za-z0-9_-]+$/.test(u)) return setError('Usernames use letters, numbers, _ and - only.');
     setSaving(true);
     try {
+      // A listed school also gets its id, which the school communities and
+      // Explore's School filter use; a school typed freely has none.
+      const institutionId = await institutionIdForName(school);
       const { error: err } = await supabase
         .from('profiles')
         .update({
@@ -96,6 +102,7 @@ export default function StudentProfileEditV2() {
           display_name: displayName.trim() || null,
           bio: bio.trim() || null,
           school: school.trim() || null,
+          institution_id: institutionId,
           form_level: level || null,
           subjects_of_study: subjects.length > 0 ? subjects : null,
         })
@@ -224,7 +231,19 @@ export default function StudentProfileEditV2() {
             </button>
           </div>
           <Field label="School">
-            <input value={school} onChange={(e) => setSchool(e.target.value)} autoComplete="organization" className={inputCls} />
+            <input
+              value={school}
+              onChange={(e) => setSchool(e.target.value)}
+              list="student-school-options"
+              autoComplete="off"
+              placeholder="Start typing to search schools"
+              className={inputCls}
+            />
+            <datalist id="student-school-options">
+              {schoolMatches.slice(0, 8).map((r) => (
+                <option key={r.id} value={r.name} />
+              ))}
+            </datalist>
           </Field>
           <div className="flex flex-col gap-ds-2">
             <span className="font-body text-[15px] font-extrabold text-ink">Subjects</span>

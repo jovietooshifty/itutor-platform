@@ -189,6 +189,8 @@ export function useSignupFlow({
   // a blank select that silently fails the "year required" check on submit.
   const [affiliation, setAffiliation] = useState<SchoolAffiliation | null>(null);
   const [studentInstitution, setStudentInstitution] = useState<Institution | null>(null);
+  // Step 5 — tutor: the school they teach at, optional.
+  const [tutorInstitution, setTutorInstitution] = useState<Institution | null>(null);
   const [year, setYear] = useState(
     prefillFormLevel && YEAR_LEVELS.some((l) => l.value === prefillFormLevel) ? prefillFormLevel : ''
   );
@@ -528,7 +530,11 @@ export function useSignupFlow({
     setError('');
     setLoading(true);
     try {
-      const { error: levelsError } = await supabase.from('profiles').update({ teaching_levels: levels }).eq('id', userId);
+      const { error: levelsError } = await supabase.from('profiles').update({
+        teaching_levels: levels,
+        // The school they teach at, when they named one. Left untouched otherwise.
+        ...(tutorInstitution ? { school: tutorInstitution.name, institution_id: tutorInstitution.id } : {}),
+      }).eq('id', userId);
       if (levelsError) throw new Error('We couldn’t save your levels. Please try again.');
       if (tSubjects.length > 0) {
         // This used to be fire-and-forget, so a failed save looked like success
@@ -577,7 +583,7 @@ export function useSignupFlow({
     detailsValid,
     role, setRole, parentAccountsEnabled,
     code, setCode, resendIn, resendLoading, verifyError, verifying,
-    affiliation, setAffiliation, studentInstitution, setStudentInstitution, year, setYear,
+    affiliation, setAffiliation, studentInstitution, setStudentInstitution, tutorInstitution, setTutorInstitution, year, setYear,
     studentSubjects, setStudentSubjects, finder, nameValid,
     tLevels, tSubjects, tQuery, setTQuery, toggleLevel, addTutorSubject, removeTutorSubject, filteredTutorSubjects,
     loading, error, setError,

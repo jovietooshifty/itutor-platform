@@ -124,6 +124,9 @@ type GroupLesson = {
    */
   tutorRating: number | null;
   tutorReviews: number;
+  /** The school the class's tutor teaches at, for the School filter. */
+  tutorInstitutionId?: string | null;
+  tutorSchool?: string | null;
   /**
    * The class's OWN rating (group_reviews, the 3-category class ratings), from
    * /api/groups/ratings. The new-UI card shows this; null with no ratings.
@@ -427,8 +430,8 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
       }
       
       const tutorSelectTiers = [
-        'id, full_name, username, display_name, avatar_url, profile_banner_url, updated_at, institution_id, country, bio, tutor_verification_status, teaching_mode, tutor_type',
-        'id, full_name, username, display_name, avatar_url, updated_at, institution_id, country, bio, tutor_verification_status, teaching_mode, tutor_type',
+        'id, full_name, username, display_name, avatar_url, profile_banner_url, updated_at, institution_id, school, country, bio, tutor_verification_status, teaching_mode, tutor_type',
+        'id, full_name, username, display_name, avatar_url, updated_at, institution_id, school, country, bio, tutor_verification_status, teaching_mode, tutor_type',
         'id, full_name, username, display_name, avatar_url, country, bio, tutor_verification_status, teaching_mode, tutor_type',
         'id, full_name, username, display_name, avatar_url, country, bio, tutor_verification_status',
         'id, full_name, username, display_name, country, bio, tutor_verification_status',
@@ -693,7 +696,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
       // counts and the marketplace ranking in parallel
       const [{ data: tutorProfiles }, { data: tutorRatingRows }, { data: memberRows }, { data: subEnrollments }, countsRes, { data: rankRows }, classRatingsRes] = await Promise.all([
         tutorIds.length
-          ? supabase.from('profiles').select('id, full_name, display_name, avatar_url, is_dev_account').in('id', tutorIds)
+          ? supabase.from('profiles').select('id, full_name, display_name, avatar_url, is_dev_account, institution_id, school').in('id', tutorIds)
           : Promise.resolve({ data: [] as any[] }),
         // The Rating filter has to mean something on this tab too. Classes have
         // no rating of their own yet, so it goes on the tutor who runs them.
@@ -822,6 +825,8 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           tutorId: g.tutor_id,
           // The profiles row can be absent (RLS, deleted tutor), so guard.
           tutorAvatar: tutor?.avatar_url ?? null,
+          tutorInstitutionId: tutor?.institution_id ?? null,
+          tutorSchool: tutor?.school ?? null,
           tutorHue: 145,
           subject: g.subject || 'General',
           // The level without its age range: "Form 4", never "Form 4 (14–15)"
@@ -1071,6 +1076,17 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     }
   }
 
+  // A tutor's school is their institution_id when they picked one from the
+  // list. Older profiles (and ones typed into Account details) only carry the
+  // school's NAME, so a name that matches a listed institution counts too.
+  // Without this the filter would miss every tutor who never picked from the list.
+  const resolveSchoolId = (institutionId?: string | null, schoolName?: string | null): string | null => {
+    if (institutionId) return institutionId;
+    const n = (schoolName ?? '').trim().toLowerCase();
+    if (!n) return null;
+    return institutions.find((i) => i.name.trim().toLowerCase() === n)?.id ?? null;
+  };
+
   const filteredTutors = useMemo(() => {
     let filtered = [...tutors];
 
@@ -1098,7 +1114,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     // Filter by school/institution
     if (selectedSchool) {
       filtered = filtered.filter(tutor =>
-        tutor.institution_id === selectedSchool
+        resolveSchoolId(tutor.institution_id, tutor.school) === selectedSchool
       );
     }
 
@@ -1151,7 +1167,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     // higher-scored one).
 
     return filtered;
-  }, [tutors, searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, profile, sortOrder]);
+  }, [tutors, institutions, searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, profile, sortOrder]);
 
   // Reset to page 1 whenever filters change
   useEffect(() => { setCurrentPage(1); }, [searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, sortOrder]);
@@ -1248,6 +1264,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     // price" and are correctly absent from every band starting at 100+.
     .filter((l) => priceInBand(l.monthlyPrice, classPriceBand))
     .filter((l) => selectedRating === null || (l.tutorRating !== null && l.tutorRating >= selectedRating))
+    .filter((l) => !selectedSchool || resolveSchoolId(l.tutorInstitutionId, l.tutorSchool) === selectedSchool)
     .filter((l) => matchesLocation({ classFormat: l.classFormat, venueRegionId: l.venueRegionId }, locationFilter))
     .filter((l) => !searchQuery || l.title.toLowerCase().includes(searchQuery.toLowerCase()) || l.tutor.toLowerCase().includes(searchQuery.toLowerCase()) || l.subject.toLowerCase().includes(searchQuery.toLowerCase()));
 
@@ -1267,7 +1284,26 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
   // Parent AND student since the student Explore frames (2:673, 2:812) match
   // the parent ones. The student variant's hrefs are already student routes.
   if (isNewUiEnabled()) {
+    // Schools a tutor teaches at, from the tutors and the classes on this page,
+    // so every option has something behind it. (Not the whole institutions list.)
+    const schoolIds = new Set<string>();
+    tutors.forEach((t) => { const id = resolveSchoolId(t.institution_id, t.school); if (id) schoolIds.add(id); });
+    groupLessons.forEach((l) => { const id = resolveSchoolId(l.tutorInstitutionId, l.tutorSchool); if (id) schoolIds.add(id); });
+    const schoolOptions = institutions
+      .filter((i) => schoolIds.has(i.id))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((i) => ({ value: i.id, label: i.name, selected: selectedSchool === i.id }));
+
     const filterGroups = [
+      ...(schoolOptions.length
+        ? [{
+            id: 'school',
+            label: 'School',
+            multi: false,
+            kind: 'select' as const,
+            options: [{ value: '', label: 'Any school', selected: !selectedSchool }, ...schoolOptions],
+          }]
+        : []),
       {
         id: 'price',
         label: tab === 'lessons' ? 'Price per month' : 'Price per hour',
@@ -1337,6 +1373,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     // the old pills use: the sheet shows its result count on the button, so
     // the list has to move as each chip is pressed.
     const onFilterToggle = (groupId, value) => {
+      if (groupId === 'school') setSelectedSchool(value);
       if (groupId === 'price') setPriceBand(value);
       if (groupId === 'rating') setSelectedRating(value === 'any' ? null : Number(value));
       if (groupId === 'days') {

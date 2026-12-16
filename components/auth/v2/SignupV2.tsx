@@ -731,6 +731,13 @@ function TutorProfileStep({ f }: { f: SignupFlow }) {
           </div>
         </fieldset>
 
+        <SchoolPickerV2
+          value={f.tutorInstitution}
+          onChange={f.setTutorInstitution}
+          label="School you teach at (optional)"
+          placeholder="Start typing the school"
+        />
+
         <AuthButton tone="tutor" onClick={f.handleTutorProfile} busy={f.loading} disabled={!ready}>
           Finish
         </AuthButton>

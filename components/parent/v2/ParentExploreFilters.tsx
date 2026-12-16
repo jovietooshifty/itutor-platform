@@ -35,6 +35,12 @@ export interface ExploreFilterGroup {
   /** Multi-select groups (days, time of day) render as toggles that stack. */
   multi: boolean;
   options: ExploreFilterOption[];
+  /**
+   * 'select' draws one native dropdown instead of chips: for a long list (the
+   * schools tutors teach at) where a wall of chips would bury the other filters.
+   * The option with value '' is the "any" choice.
+   */
+  kind?: 'chips' | 'select';
 }
 
 export interface ParentExploreFiltersProps {
@@ -136,6 +142,24 @@ export function ParentExploreFilters({
                 <h3 className="font-body text-[13px] font-extrabold uppercase tracking-[0.55px] text-ink-muted">
                   {group.label}
                 </h3>
+                {group.kind === 'select' ? (
+                  <select
+                    aria-label={group.label}
+                    value={group.options.find((o) => o.selected)?.value ?? ''}
+                    onChange={(e) => onToggle(group.id, e.target.value)}
+                    className={cn(
+                      'min-h-[44px] w-full rounded-ds-sm bw-hair border-border bg-surface-card px-ds-3',
+                      'font-body text-[15px] text-ink cursor-pointer',
+                      'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink'
+                    )}
+                  >
+                    {group.options.map((option) => (
+                      <option key={group.id + ':' + option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
                 <div className="flex flex-wrap gap-ds-2">
                   {group.options.map((option) => (
                     <button
@@ -156,6 +180,7 @@ export function ParentExploreFilters({
                     </button>
                   ))}
                 </div>
+                )}
               </section>
             ))}
           </div>
