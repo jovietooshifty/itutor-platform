@@ -26,6 +26,7 @@ import { Button, Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { markFeedbackSeen } from '@/lib/parent/feedbackSeen';
 import { DetailScreen, DetailSkeleton, EmptyCard } from './DetailScreen';
+import { participationSentence } from '@/lib/utils/participationSentence';
 
 type Report = {
   id: string;
@@ -44,6 +45,7 @@ type Report = {
     excluded: number | null;
   };
   attendanceNote: string | null;
+  participation?: string;
   participationLabel: string;
   sections: Array<{ key: string; label: string; body: string }>;
 };
@@ -157,8 +159,7 @@ function ReportCard({ f }: { f: Report }) {
         </p>
       ) : null}
       <p className="font-body text-[14px] text-ink">
-        <span className="text-ink-muted">Participation: </span>
-        {f.participationLabel}
+        {participationSentence(f.participation, f.childName.split(' ')[0], f.participationLabel)}
       </p>
 
       {f.sections.length > 0 ? (
