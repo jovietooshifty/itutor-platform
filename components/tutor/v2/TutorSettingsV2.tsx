@@ -26,7 +26,7 @@
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Bank, CaretRight, IdentificationCard, LockKey, SignOut, Trash, VideoCamera } from '@phosphor-icons/react';
+import { Bank, CaretRight, IdentificationCard, LockKey, SignOut, VideoCamera } from '@phosphor-icons/react';
 import { Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
@@ -276,8 +276,15 @@ function SettingsBody() {
           </span>
           <span className="flex-1 text-[15px] font-extrabold text-danger">Log out</span>
         </button>
-        <LinkRow href="/tutor/settings?section=delete" icon={<Trash size={20} weight="bold" />} title="Delete account" detail="Close your iTutor account for good" />
       </Section>
+
+      {/* Not a row: a small text link, as on the student settings page. */}
+      <Link
+        href="/tutor/settings?section=delete"
+        className="flex min-h-[44px] items-center self-start font-body text-[14px] font-extrabold text-danger no-underline"
+      >
+        Delete account
+      </Link>
     </div>
   );
 }
