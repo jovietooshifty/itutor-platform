@@ -4,7 +4,8 @@
  * StudentV2Shell — the new student app's chrome (Figma `rwytRx6xmRHf4AMzpxAznd`,
  * 25 Oct core screens, section 2:2705).
  *
- * Three tabs: Home · Explore · Classes. The core frames drew a fourth,
+ * Four tabs: Home · Explore · Classes · Messages (Messages moved out of the
+ * header into the tab bar, owner, 16 Dec 2026, and carries the unread count). The core frames drew a fourth,
  * Billing; the owner moved it into Settings on 13 Dec 2026 (the route,
  * /student/subscriptions, is unchanged). The old StudentShell had six (My
  * Bookings, Subscriptions and Rewards on top); the approved student
@@ -51,12 +52,13 @@ const TABS: Array<NavItem & { href: string }> = [
   { id: 'home', label: 'Home', icon: 'home', href: '/student/dashboard' },
   { id: 'explore', label: 'Explore', icon: 'explore', href: '/student/find-tutors' },
   { id: 'classes', label: 'Classes', icon: 'classes', href: '/student/classes' },
+  { id: 'messages', label: 'Messages', icon: 'messages', href: '/student/messages' },
 ];
 
 /** Explore has its own "Subject or tutor" search field, so the header's search
  *  icon (which only leads to Explore) is dropped there (owner, 13 Dec 2026). */
 function headerActionsFor(pathname: string | null): Array<'search' | 'chat' | 'bell'> {
-  return pathname === '/student/find-tutors' ? ['chat', 'bell'] : ['search', 'chat', 'bell'];
+  return pathname === '/student/find-tutors' ? ['bell'] : ['search', 'bell'];
 }
 
 function activeFromPath(pathname: string | null): string | undefined {
@@ -118,6 +120,9 @@ export default function StudentV2Shell({
   }, [profile?.id, pathname]);
 
   const active = activeFromPath(pathname);
+  const items: NavItem[] = TABS.map((t) =>
+    t.id === 'messages' ? { ...t, count: unreadMessages } : t
+  );
 
   return (
     <>
@@ -125,7 +130,7 @@ export default function StudentV2Shell({
       <NewUiShell
         active={active}
         title={title ?? TABS.find((t) => t.id === active)?.label}
-        items={TABS}
+        items={items}
         nav={nav}
         header={header}
         width={width}
@@ -135,9 +140,6 @@ export default function StudentV2Shell({
         // The chip showed initials only, even with a photo on the account
         // (Liam, 6 Dec 2026).
         avatarUrl={profile?.avatar_url ?? null}
-        // Inbox between search and the bell (owner, 2026-11-30), with a dot
-        // while any message is unread (get_unread_count, mig 293).
-        chatUnread={unreadMessages > 0}
         headerActions={headerActionsFor(pathname)}
         headerExtra={<CreditsGiftButton href="/student/rewards" enabled={Boolean(profile?.id)} />}
         onHeaderAction={(action) => {
