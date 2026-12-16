@@ -53,6 +53,10 @@
       "schedule": "15 4 * * *"
     },
     {
+      "path": "/api/cron/progress-student-levels",
+      "schedule": "20 4 * * *"
+    },
+    {
       "path": "/api/cron/credits-nightly",
       "schedule": "15 6 * * *"
     },

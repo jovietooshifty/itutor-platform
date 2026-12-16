@@ -41,6 +41,10 @@ const StudentNotificationsV2 = dynamic(() => import('./StudentNotificationsV2'),
 
 // The old shell registered the push token; the new one has to as well, or a
 // student on the new UI silently stops getting class reminders.
+const StudentLevelCheck = dynamic(() => import('./StudentLevelCheck').then((m) => m.StudentLevelCheck), {
+  ssr: false,
+});
+
 const PushTokenRegistrar = dynamic(() => import('@/components/push/PushTokenRegistrar'), {
   ssr: false,
 });
@@ -192,6 +196,7 @@ export default function StudentV2Shell({
       >
         {children}
       </NewUiShell>
+      <StudentLevelCheck />
       <NotificationsPopover open={notifOpen} onClose={closeNotif}>
         {notifOpen ? <StudentNotificationsV2 variant="panel" onUnreadChange={onUnreadChange} /> : null}
       </NotificationsPopover>
