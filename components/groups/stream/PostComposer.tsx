@@ -6,6 +6,7 @@ import type { CreateStreamPostInput, StreamPostType } from '@/lib/types/groupStr
 import { uploadStreamAttachment } from '@/lib/utils/streamAttachments';
 import { getInitials } from './timeAgo';
 
+import DateTimeInput from '@/components/ui/DateTimeInput';
 interface PostComposerProps {
   groupId: string;
   currentUserId: string;
@@ -209,7 +210,7 @@ export default function PostComposer({
             </div>
             <div className="flex-1">
               <label className="block text-[11px] font-semibold text-[#047857] mb-1">Due date (optional)</label>
-              <input
+              <DateTimeInput
                 type="datetime-local"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}

@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
 import { createBookingRequest, getSessionTypes } from '@/lib/services/bookingService';
 
+import DateTimeInput from '@/components/ui/DateTimeInput';
 interface SuggestTimeModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -158,7 +159,7 @@ export default function SuggestTimeModal({
             <div className="space-y-3">
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">Suggested date & time</label>
-                <input
+                <DateTimeInput
                   type="datetime-local"
                   value={suggestedStartAt}
                   onChange={(e) => setSuggestedStartAt(e.target.value)}

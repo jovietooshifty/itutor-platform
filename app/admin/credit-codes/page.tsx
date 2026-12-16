@@ -27,6 +27,7 @@ import CreditsAdminNav from '@/components/admin/credits/CreditsAdminNav';
 import { ShowMoreFooter, useShowMore } from '@/components/admin/ShowMore';
 import { PUBLIC_BASE, downloadFile, renderBrandedQr, renderBrandedQrSvg } from '@/lib/qr/brandedQr';
 
+import DateTimeInput from '@/components/ui/DateTimeInput';
 type Campaign = {
   id: string;
   name: string;
@@ -184,11 +185,11 @@ function CreateCampaign({ onCreated }: { onCreated: (id: string) => void }) {
         )}
         <label>
           <span className={label}>Starts</span>
-          <input className={input} type="datetime-local" value={form.starts_at} onChange={set('starts_at')} />
+          <DateTimeInput className={input} type="datetime-local" value={form.starts_at} onChange={set('starts_at')} />
         </label>
         <label>
           <span className={label}>Ends (blank = open-ended)</span>
-          <input className={input} type="datetime-local" value={form.ends_at} onChange={set('ends_at')} />
+          <DateTimeInput className={input} type="datetime-local" value={form.ends_at} onChange={set('ends_at')} />
         </label>
         <label>
           <span className={label}>Maximum redemptions (blank = no cap)</span>
@@ -398,11 +399,11 @@ function CampaignDetail({ id, canEdit, canAdmin, onChanged }: { id: string; canE
         <div className="mt-3 grid gap-3 rounded-lg border border-gray-200 p-3 sm:grid-cols-4">
           <label className="text-xs font-semibold text-gray-700">
             Starts
-            <input type="datetime-local" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.starts_at} onChange={(e) => setEdit({ ...edit, starts_at: e.target.value })} />
+            <DateTimeInput type="datetime-local" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.starts_at} onChange={(e) => setEdit({ ...edit, starts_at: e.target.value })} />
           </label>
           <label className="text-xs font-semibold text-gray-700">
             Ends
-            <input type="datetime-local" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.ends_at} onChange={(e) => setEdit({ ...edit, ends_at: e.target.value })} />
+            <DateTimeInput type="datetime-local" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.ends_at} onChange={(e) => setEdit({ ...edit, ends_at: e.target.value })} />
           </label>
           <label className="text-xs font-semibold text-gray-700">
             Max redemptions

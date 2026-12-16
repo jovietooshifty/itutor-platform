@@ -58,6 +58,7 @@ import { SETTINGS_SECTIONS, SettingsSectionId, SettingsTab, ClassBannerUpload, C
 import { AnalyticsTab } from './analytics';
 import { ShareCard, shareBase } from '@/components/tutor/v2/TutorClassManageV2';
 
+import DateTimeInput from '@/components/ui/DateTimeInput';
 type TagTone = 'outline' | 'brand' | 'dark' | 'warning' | 'danger' | 'orange';
 
 export const SUB_STATUS_CFG: Record<string, { label: string; tone: TagTone }> = {
@@ -826,7 +827,7 @@ export function RosterRow({ m, groupId, onUpdate, onRemoved, externalChannels, s
                     <label htmlFor={`suspend-until-${m.studentId}`} className={DS_LABEL}>
                       Suspended until <span className="text-danger">*</span>
                     </label>
-                    <input
+                    <DateTimeInput
                       id={`suspend-until-${m.studentId}`}
                       type="datetime-local"
                       value={suspendedUntil || defaultSuspendUntil}
