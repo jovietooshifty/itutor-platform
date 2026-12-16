@@ -579,7 +579,7 @@ function BrowseView({
       <div className={cn('flex flex-col gap-ds-4', !pane && 'lg:col-start-1')}>
         {/* Same cover as its Explore card (banner or colour block, 4:1), so
             opening a card reads as that card growing. */}
-        <ClassCover image={group.cover_image} subject={label} className="aspect-[4/1] rounded-ds-card" />
+        <ClassCover image={group.cover_image} subject={label} hideWhenEmpty className="aspect-[4/1] rounded-ds-card" />
         <div className="flex min-w-0 flex-col gap-ds-2">
           <h1 className="ds-page-title">{group.name}</h1>
           <p className="m-0 font-body text-[15px] font-bold text-ink-muted">

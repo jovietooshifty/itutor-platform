@@ -466,7 +466,7 @@ export default function StudentEnrolledClassV2({ groupId, parentView }: { groupI
 
       <div className="flex flex-col gap-ds-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-ds-6">
         <div className="flex min-w-0 flex-col gap-ds-4">
-          {group.cover ? <ClassCover image={group.cover} subject={group.subject || group.name} className="aspect-[4/1] rounded-ds-card" /> : null}
+          {group.cover ? <ClassCover image={group.cover} subject={group.subject || group.name} hideWhenEmpty className="aspect-[4/1] rounded-ds-card" /> : null}
           <Hero
             group={group}
             occs={occsView}

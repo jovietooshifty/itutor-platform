@@ -21,6 +21,10 @@
  * (the clipped "CC") and once as a chip. Both are gone; nothing is positioned
  * past the box any more, so nothing can be clipped.
  *
+ * ON A CLASS'S OWN PAGE (16 Dec 2026, owner) a class with no banner shows NO
+ * cover at all: a solid colour block above the title says nothing. Callers pass
+ * `hideWhenEmpty` there. Cards in a grid keep the block, for the shared rhythm.
+ *
  * PROVISIONAL VISUALS: no frame draws a cover-less class.
  */
 
@@ -50,9 +54,11 @@ export interface ClassCoverProps {
   /** Subject, or the class name when there is no subject. */
   subject: string | null | undefined;
   className?: string;
+  /** Render nothing, instead of the colour block, when there is no real banner. */
+  hideWhenEmpty?: boolean;
 }
 
-export function ClassCover({ image, subject, className }: ClassCoverProps) {
+export function ClassCover({ image, subject, className, hideWhenEmpty }: ClassCoverProps) {
   const [failed, setFailed] = useState(false);
   if (image && !failed && !isDefaultThumbnail(image)) {
     // eslint-disable-next-line @next/next/no-img-element -- class covers are user
@@ -67,6 +73,7 @@ export function ClassCover({ image, subject, className }: ClassCoverProps) {
       />
     );
   }
+  if (hideWhenEmpty) return null;
   const color = subjectColor(subject);
   return (
     <div

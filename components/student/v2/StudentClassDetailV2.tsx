@@ -377,6 +377,7 @@ export function StudentClassDetailV2({ group, parentGate, onJoin, quote }: Stude
         <ClassCover
           image={group.cover_image}
           subject={subject}
+          hideWhenEmpty
           className="aspect-[4/1] rounded-ds-card"
         />
 
