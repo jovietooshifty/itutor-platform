@@ -29,6 +29,8 @@
  * - Price is a plain TT$ input; m09c's scroll wheel is PROVISIONAL-skipped.
  */
 
+import DateInput from '@/components/ui/DateInput';
+import NumberInput from '@/components/ui/NumberInput';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Card, Segmented } from '@/components/ui';
@@ -403,7 +405,7 @@ export default function TutorClassNewV2() {
                 <Field label="Price for the whole course">
                   <div className="relative">
                     <span className="pointer-events-none absolute left-ds-3 top-1/2 -translate-y-1/2 text-[16px] font-bold text-ink-muted">TT$</span>
-                    <input
+                    <NumberInput
                       type="number"
                       inputMode="numeric"
                       min={1}
@@ -417,7 +419,7 @@ export default function TutorClassNewV2() {
               <Field label="Price per month">
                 <div className="relative">
                   <span className="pointer-events-none absolute left-ds-3 top-1/2 -translate-y-1/2 text-[16px] font-bold text-ink-muted">TT$</span>
-                  <input
+                  <NumberInput
                     type="number"
                     inputMode="numeric"
                     min={0}
@@ -453,7 +455,7 @@ export default function TutorClassNewV2() {
             )}
 
             <Field label={crashCourse ? 'Course ends on' : 'Class ends on'}>
-              <input
+              <DateInput
                 type="date"
                 value={endDate}
                 min={today}
@@ -555,7 +557,7 @@ export default function TutorClassNewV2() {
                 ) : null}
                 {autoSuspend && !crashCourse ? (
                   <Field label="Grace window (days)">
-                    <input type="number" min={0} value={graceDays} onChange={(e) => setGraceDays(Number(e.target.value))} className={cn(inputCls, 'w-32')} />
+                    <NumberInput type="number" min={0} value={graceDays} onChange={(e) => setGraceDays(Number(e.target.value))} className={cn(inputCls, 'w-32')} />
                   </Field>
                 ) : null}
                 <Field label="WhatsApp group link">
@@ -642,7 +644,7 @@ function Stepper({ value, min, max, unit, onChange }: { value: number; min: numb
       <button type="button" aria-label={`Fewer ${unit}`} className={btn} onClick={() => onChange(clamp(value - 1))}>
         −
       </button>
-      <input
+      <NumberInput
         type="number"
         inputMode="numeric"
         aria-label={unit}

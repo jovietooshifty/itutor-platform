@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -452,7 +453,7 @@ export default function VerificationDetailPage({ params }: { params: { requestId
                       <label className="block text-sm font-medium text-gray-700 mb-1">
                         Grade (1-9) *
                       </label>
-                      <input
+                      <NumberInput
                         type="number"
                         min="1"
                         max="9"
@@ -468,7 +469,7 @@ export default function VerificationDetailPage({ params }: { params: { requestId
                         <label className="block text-sm font-medium text-gray-700 mb-1">
                           Year (optional)
                         </label>
-                        <input
+                        <NumberInput
                           type="number"
                           min="2000"
                           max="2030"

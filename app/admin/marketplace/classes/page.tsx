@@ -17,6 +17,7 @@
 // vertical list, and the dependency isn't worth it. Native DnD is not
 // keyboard-accessible, so every row also has move up/down buttons.
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
@@ -87,7 +88,7 @@ function BoostModal({
                 onChange={(e) => setBoost(Number(e.target.value))}
                 className="flex-1 accent-green-600"
               />
-              <input
+              <NumberInput
                 type="number" min={0} max={100} value={boost}
                 onChange={(e) => setBoost(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
                 className="w-20 rounded-lg border border-gray-300 px-2 py-1.5 text-sm focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500"

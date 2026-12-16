@@ -7,6 +7,7 @@
 // name/bio/avatar; tutor_subjects for subjects + rates), and fire
 // notifyCompletionUpdated() so the completion gate stays in sync.
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useEffect, useRef, useState } from 'react';
 import { MapPin, Pencil, Check, X, Camera, Loader2, Plus, Trash2, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -264,7 +265,7 @@ export default function EditableProfilePanel({ profile, onUpdated }: { profile: 
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className="text-xs text-muted-foreground">TT$</span>
-                  <input
+                  <NumberInput
                     type="number" min={1} inputMode="numeric"
                     value={rateInputs[s.subject_id] ?? ''}
                     onChange={(e) => setRateInputs((p) => ({ ...p, [s.subject_id]: e.target.value }))}

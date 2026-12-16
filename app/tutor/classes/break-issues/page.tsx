@@ -9,6 +9,7 @@
  * explanation, the classes it affects and the button that fixes it.
  */
 
+import DateInput from '@/components/ui/DateInput';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -158,11 +159,11 @@ function Body() {
           <div className="grid min-w-0 grid-cols-1 gap-ds-2 sm:grid-cols-2">
             <label className="block min-w-0 text-[13px] font-bold text-ink-muted">
               Break starts
-              <input type="date" value={start} min={issues.earliest} onChange={(e) => setStart(e.target.value)} className={FIELD} />
+              <DateInput type="date" value={start} min={issues.earliest} onChange={(e) => setStart(e.target.value)} className={FIELD} />
             </label>
             <label className="block min-w-0 text-[13px] font-bold text-ink-muted">
               Break ends
-              <input type="date" value={end} min={start || issues.earliest} onChange={(e) => setEnd(e.target.value)} className={FIELD} />
+              <DateInput type="date" value={end} min={start || issues.earliest} onChange={(e) => setEnd(e.target.value)} className={FIELD} />
             </label>
           </div>
           {(dateError || error) && <p role="alert" className="m-0 text-[13px] font-bold text-danger">{dateError ?? error}</p>}

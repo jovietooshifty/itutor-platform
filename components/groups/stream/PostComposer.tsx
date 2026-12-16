@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useRef, useState } from 'react';
 import type { CreateStreamPostInput, StreamPostType } from '@/lib/types/groupStream';
 import { uploadStreamAttachment } from '@/lib/utils/streamAttachments';
@@ -196,7 +197,7 @@ export default function PostComposer({
           <div className="mt-3 flex flex-col sm:flex-row gap-3 p-3 bg-[#f0fdf4] border border-[#bbf7d0] rounded-[10px]">
             <div className="flex-1">
               <label className="block text-[11px] font-semibold text-[#047857] mb-1">Marks available *</label>
-              <input
+              <NumberInput
                 type="number"
                 min={1}
                 placeholder="e.g. 30"

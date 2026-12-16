@@ -1,5 +1,6 @@
 'use client';
 
+import DateInput from '@/components/ui/DateInput';
 import { useState } from 'react';
 import { Session } from '@/lib/types/sessions';
 import { tutorCancelSession } from '@/lib/services/tutorSessionService';
@@ -192,7 +193,7 @@ export default function CancelSessionModal({ session, isOpen, onClose, onSuccess
                   <label className="block text-sm font-semibold text-gray-700 mb-2">
                     Proposed Date <span className="text-red-500">*</span>
                   </label>
-                  <input
+                  <DateInput
                     type="date"
                     value={rescheduleDate}
                     onChange={(e) => setRescheduleDate(e.target.value)}

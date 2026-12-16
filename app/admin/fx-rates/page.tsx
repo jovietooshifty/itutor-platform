@@ -3,6 +3,8 @@
 // Shows the stored CBTT rates and lets an admin enter the day's rate by hand
 // when the scraper fails. A manual rate is never overwritten by the cron.
 
+import DateInput from '@/components/ui/DateInput';
+import NumberInput from '@/components/ui/NumberInput';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
@@ -132,12 +134,12 @@ export default function AdminFxRatesPage() {
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-xs font-medium text-gray-700">
               Date
-              <input type="date" value={rateDate} max={today} onChange={(e) => setRateDate(e.target.value)}
+              <DateInput type="date" value={rateDate} max={today} onChange={(e) => setRateDate(e.target.value)}
                 className="mt-1 block rounded-lg border border-gray-300 px-3 py-2 text-sm" />
             </label>
             <label className="text-xs font-medium text-gray-700">
               TT$ per US$1
-              <input type="number" step="0.0001" min="6" max="7.5" value={rateValue} placeholder="6.7950"
+              <NumberInput type="number" step="0.0001" min="6" max="7.5" value={rateValue} placeholder="6.7950"
                 onChange={(e) => setRateValue(e.target.value)}
                 className="mt-1 block w-36 rounded-lg border border-gray-300 px-3 py-2 text-sm tabular-nums" />
             </label>

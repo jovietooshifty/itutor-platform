@@ -1,5 +1,7 @@
 'use client';
 
+import DateInput from '@/components/ui/DateInput';
+import NumberInput from '@/components/ui/NumberInput';
 import { useCallback, useRef, useState } from 'react';
 import Cropper from 'react-easy-crop';
 import type { CreateGroupInput, DayOfWeek, RecurrenceType } from '@/lib/types/groups';
@@ -393,7 +395,7 @@ export default function CreateGroupModal({ onCreated, onClose }: CreateGroupModa
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Class End Date <span className="text-red-400">*</span></label>
                   <p className="text-xs text-gray-500 mb-1.5">Billing stops after this date. Students are charged monthly until it passes.</p>
-                  <input type="date" value={endDate} min={new Date().toISOString().slice(0, 10)}
+                  <DateInput type="date" value={endDate} min={new Date().toISOString().slice(0, 10)}
                     onChange={(e) => setEndDate(e.target.value)}
                     className="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                 </div>
@@ -402,7 +404,7 @@ export default function CreateGroupModal({ onCreated, onClose }: CreateGroupModa
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Session Date <span className="text-red-400">*</span></label>
                     <p className="text-xs text-gray-500 mb-1.5">The date this one-time session will take place.</p>
-                    <input type="date" value={sessionDate} onChange={(e) => setSessionDate(e.target.value)}
+                    <DateInput type="date" value={sessionDate} onChange={(e) => setSessionDate(e.target.value)}
                       className="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                   </div>
                 )}
@@ -431,7 +433,7 @@ export default function CreateGroupModal({ onCreated, onClose }: CreateGroupModa
                       {recurrenceType === 'none' && <option value={-1}>Custom</option>}
                     </select>
                     {durationMinutes === -1 && recurrenceType === 'none' && (
-                      <input
+                      <NumberInput
                         type="number"
                         min={1}
                         max={600}

@@ -244,7 +244,6 @@ export default function PauseAllClasses({ onChanged }: { onChanged?: () => void 
               value={endDate}
               min={startDate && startDate >= state.earliestStart ? startDate : state.earliestStart}
               onChange={setEndDate}
-              placeholder="Choose the last day"
             />
           </div>
 

@@ -253,7 +253,6 @@ export default function ClassPausePanel({ classId, onChanged }: { classId: strin
               value={endDate}
               min={mode === 'pause' && startDate ? startDate : state.earliestStart}
               onChange={setEndDate}
-              placeholder={mode === 'resume-early' ? 'Choose the return day' : 'Choose the last day'}
             />
           </div>
 

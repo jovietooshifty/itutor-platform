@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { TutorSubject, Subject } from '@/lib/types/database';
@@ -139,7 +140,7 @@ export default function EditSubjectModal({
                 <p className="text-xs text-gray-500 mb-3">Set your hourly rate (can be $0 for free sessions)</p>
                 <div className="relative">
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">$</span>
-                  <input
+                  <NumberInput
                     type="number"
                     min="1"
                     step="1"

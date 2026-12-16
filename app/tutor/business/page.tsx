@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -522,13 +523,13 @@ function PromotionsTab({ classes }: { classes: any[] }) {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <div className="text-sm font-semibold text-ink mb-2">Student cap</div>
-                <input type="number" min={1} placeholder="e.g. 10" value={studentCap}
+                <NumberInput type="number" min={1} placeholder="e.g. 10" value={studentCap}
                   onChange={(e) => setStudentCap(e.target.value)} className={fieldClass} />
                 <p className="text-[11px] text-muted-foreground mt-1">Max students who get the deal</p>
               </div>
               <div>
                 <div className="text-sm font-semibold text-ink mb-2">Discount (%)</div>
-                <input type="number" min={1} max={100} placeholder="e.g. 20" value={discount}
+                <NumberInput type="number" min={1} max={100} placeholder="e.g. 20" value={discount}
                   onChange={(e) => setDiscount(e.target.value)} className={fieldClass} />
               </div>
             </div>
@@ -538,13 +539,13 @@ function PromotionsTab({ classes }: { classes: any[] }) {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <div className="text-sm font-semibold text-ink mb-2">Duration (days)</div>
-                <input type="number" min={1} placeholder="e.g. 7" value={durationDays}
+                <NumberInput type="number" min={1} placeholder="e.g. 7" value={durationDays}
                   onChange={(e) => setDurationDays(e.target.value)} className={fieldClass} />
                 <p className="text-[11px] text-muted-foreground mt-1">How long the deal runs</p>
               </div>
               <div>
                 <div className="text-sm font-semibold text-ink mb-2">Discount (%)</div>
-                <input type="number" min={1} max={100} placeholder="e.g. 20" value={discount}
+                <NumberInput type="number" min={1} max={100} placeholder="e.g. 20" value={discount}
                   onChange={(e) => setDiscount(e.target.value)} className={fieldClass} />
               </div>
             </div>
@@ -553,7 +554,7 @@ function PromotionsTab({ classes }: { classes: any[] }) {
           {kind === 'open-ended' && (
             <div className="max-w-xs">
               <div className="text-sm font-semibold text-ink mb-2">Discount (%)</div>
-              <input type="number" min={1} max={100} placeholder="e.g. 20" value={discount}
+              <NumberInput type="number" min={1} max={100} placeholder="e.g. 20" value={discount}
                 onChange={(e) => setDiscount(e.target.value)} className={fieldClass} />
             </div>
           )}

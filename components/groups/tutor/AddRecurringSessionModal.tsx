@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useEffect, useMemo, useState } from 'react';
 
 interface AddRecurringSessionModalProps {
@@ -359,7 +360,7 @@ export default function AddRecurringSessionModal({ groupId, onCreated, onClose }
           {endsType === 'count' && (
             <div style={{ marginBottom: 20 }}>
               <label style={{ fontSize: 13, fontWeight: 600, color: '#374151', display: 'block', marginBottom: 8 }}>Number of sessions</label>
-              <input type="number" value={sessionCount} onChange={(e) => setSessionCount(Math.max(1, Math.min(200, parseInt(e.target.value) || 1)))} min={1} max={200}
+              <NumberInput type="number" value={sessionCount} onChange={(e) => setSessionCount(Math.max(1, Math.min(200, parseInt(e.target.value) || 1)))} min={1} max={200}
                 style={{ padding: '9px 14px', border: '1.5px solid #e5e7eb', borderRadius: 8, fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 140, boxSizing: 'border-box' }} />
             </div>
           )}

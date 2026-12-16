@@ -22,6 +22,8 @@
  * tile sends. A scholarship goes straight to its student.
  */
 
+import DateInput from '@/components/ui/DateInput';
+import NumberInput from '@/components/ui/NumberInput';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChatCircle, Check, Copy, GraduationCap, Megaphone, ShareNetwork, Ticket } from '@phosphor-icons/react';
@@ -456,7 +458,7 @@ function CreateSheet({
               hint={cls ? `This class is currently ${ttd(base)}${monthly ? ' a month' : ''}.` : undefined}
             >
               <span className="flex items-center gap-1 rounded-ds-btn bw-hair border-border-strong bg-surface-card px-ds-3 focus-within:border-brand-edge">
-                <input
+                <NumberInput
                   type="number"
                   inputMode="numeric"
                   min={1}
@@ -482,7 +484,7 @@ function CreateSheet({
             >
               <span className="flex items-center gap-1 rounded-ds-btn bw-hair border-border-strong bg-surface-card px-ds-3 focus-within:border-brand-edge">
                 <span className="text-[15px] font-bold text-ink-muted">TT$</span>
-                <input
+                <NumberInput
                   type="number"
                   inputMode="decimal"
                   min={0}
@@ -521,7 +523,7 @@ function CreateSheet({
               <Choice selected={effectiveMode === 'first'} onSelect={() => setMode('first')} title="First payment only" />
               <Choice selected={effectiveMode === 'months'} onSelect={() => setMode('months')} title="First">
                 <span className="flex items-center gap-ds-1" onClick={(e) => e.stopPropagation()}>
-                  <input
+                  <NumberInput
                     type="number"
                     inputMode="numeric"
                     min={2}
@@ -554,13 +556,13 @@ function CreateSheet({
                   : 'After this day the link no longer gives the discount.'
               }
             >
-              <input type="date" min={todayInput()} value={expiry} onChange={(e) => setExpiry(e.target.value)} className={inputCls} />
+              <DateInput type="date" min={todayInput()} value={expiry} onChange={(e) => setExpiry(e.target.value)} className={inputCls} />
             </Field>
           ) : null}
 
           {kind === 'coupon' ? (
             <Field label="Max number of uses (optional)" hint="Leave empty for no limit. A use counts when a family pays.">
-              <input
+              <NumberInput
                 type="number"
                 inputMode="numeric"
                 min={1}

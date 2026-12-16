@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useMemo, useState } from 'react';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
 import { createBookingRequest, getSessionTypes } from '@/lib/services/bookingService';
@@ -168,7 +169,7 @@ export default function SuggestTimeModal({
 
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">Duration (minutes)</label>
-                <input
+                <NumberInput
                   type="number"
                   min={30}
                   max={300}

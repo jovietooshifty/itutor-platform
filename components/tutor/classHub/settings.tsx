@@ -4,6 +4,7 @@
 // tab can be redrawn in the new UI on its own. Redrawn in the design system the
 // same day; behaviour (draft, dirty tracking, save, delete) unchanged.
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -662,7 +663,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                       disabled={draft.capacity <= capacityFloor}
                       className={STEP_BTN}
                     >−</button>
-                    <input
+                    <NumberInput
                       type="number" value={draft.capacity} min={capacityFloor} max={500}
                       aria-label="Student limit"
                       onChange={(e) => setCapacity(Math.max(capacityFloor, Math.min(500, Number(e.target.value))))}
@@ -765,7 +766,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                           : 'You can change this until the first student pays.'
                       }
                     >
-                      <input
+                      <NumberInput
                         type="number"
                         min={1}
                         value={draft.coursePrice ?? 0}
@@ -789,7 +790,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
                   </div>
                   <div className="grid gap-ds-3 sm:grid-cols-2">
                     <SetField label="Monthly price (TTD)">
-                      <input type="number" value={draft.pricePerSession ?? 0} onChange={(e) => d('pricePerSession', Number(e.target.value))}
+                      <NumberInput type="number" value={draft.pricePerSession ?? 0} onChange={(e) => d('pricePerSession', Number(e.target.value))}
                         className={cn(DS_INPUT, 'tabular-nums')} />
                     </SetField>
                   </div>
@@ -864,7 +865,7 @@ export function SettingsTab({ group, setGroup, isOneOnOne, onDirtyChange, enroll
               </div>
               {draft.autoSuspendMissedPayment && (
                 <SetField label="Grace window (days)" infoTitle="Grace window" infoBlurb="How many days after a missed payment before the member is auto-suspended. Set to 0 to suspend immediately.">
-                  <input type="number" value={draft.gracePeriodDays} onChange={(e) => d('gracePeriodDays', Number(e.target.value))}
+                  <NumberInput type="number" value={draft.gracePeriodDays} onChange={(e) => d('gracePeriodDays', Number(e.target.value))}
                     className={cn(DS_INPUT, 'w-32 tabular-nums')} />
                 </SetField>
               )}

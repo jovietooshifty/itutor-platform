@@ -16,6 +16,7 @@
 // and the gate stops firing permanently once it's empty.
 // =====================================================
 
+import DateInput from '@/components/ui/DateInput';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
@@ -123,7 +124,7 @@ export default function EndDateGate({ children }: { children: React.ReactNode })
               </div>
               <label className="flex flex-col gap-ds-1 text-[13px] font-extrabold">
                 Ends on
-                <input
+                <DateInput
                   type="date"
                   min={today}
                   max={maxDate}
@@ -179,7 +180,7 @@ export default function EndDateGate({ children }: { children: React.ReactNode })
                     <div className="mt-1 text-xs text-red-600">{fieldErrors[c.id]}</div>
                   )}
                 </div>
-                <input
+                <DateInput
                   type="date"
                   min={today}
                   max={maxDate}

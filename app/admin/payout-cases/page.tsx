@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
@@ -598,7 +599,7 @@ function ResolveForm({
             <label className="block text-xs font-medium text-gray-700 mb-1">
               Refund to student (TTD)
             </label>
-            <input
+            <NumberInput
               type="number" min="0" step="0.01"
               value={refundAmt}
               onChange={(e) => setRefundAmt(e.target.value)}
@@ -610,7 +611,7 @@ function ResolveForm({
             <label className="block text-xs font-medium text-gray-700 mb-1">
               Release to tutor (TTD)
             </label>
-            <input
+            <NumberInput
               type="number" min="0" step="0.01"
               value={releaseAmt}
               onChange={(e) => setReleaseAmt(e.target.value)}

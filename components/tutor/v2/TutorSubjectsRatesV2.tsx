@@ -19,6 +19,7 @@
  * Differences: rates save on a button instead of a 900 ms autosave.
  */
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -257,7 +258,7 @@ export default function TutorSubjectsRatesV2({ from = 'profile' }: { from?: keyo
                 </span>
                 <label className="flex items-center gap-1 rounded-ds-btn bw-hair border-border-strong bg-surface-card pl-ds-3 pr-ds-2 focus-within:border-brand-edge">
                   <span className="text-[15px] font-bold text-ink-muted">TT$</span>
-                  <input
+                  <NumberInput
                     type="number"
                     inputMode="numeric"
                     min={1}

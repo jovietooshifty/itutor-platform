@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Play, Pause, RotateCcw, Settings2, Coffee, Brain, ChevronUp, ChevronDown, X, Volume2, VolumeX, CheckCircle2 } from 'lucide-react';
@@ -389,7 +390,7 @@ export default function PomodoroPage() {
             <h3 className="font-semibold text-ink text-sm mb-0.5">Plan your session</h3>
             <p className="text-xs text-muted-foreground mb-3">Enter total study time — auto-split into 3 sessions with 2 breaks</p>
             <div className="flex gap-2 mb-2">
-              <input
+              <NumberInput
                 type="number"
                 min={15}
                 max={480}
@@ -402,7 +403,7 @@ export default function PomodoroPage() {
               <span className="self-center text-sm text-muted-foreground">min study</span>
             </div>
             <div className="flex gap-2">
-              <input
+              <NumberInput
                 type="number"
                 min={1}
                 max={60}

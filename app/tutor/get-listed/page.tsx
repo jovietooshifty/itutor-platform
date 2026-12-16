@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { Suspense, useEffect, useRef, useState, Fragment } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -617,7 +618,7 @@ function GetListedContent() {
                   <span className="w-36 text-sm font-medium text-ink truncate">{label}</span>
                   <div className="relative">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">TTD</span>
-                    <input
+                    <NumberInput
                       type="number"
                       min={0}
                       value={rateInputs[s.subject_id] ?? ''}
@@ -694,7 +695,7 @@ function GetListedContent() {
             <span className="text-xs text-muted-foreground shrink-0">Apply same rate to all:</span>
             <div className="relative">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">TTD</span>
-              <input
+              <NumberInput
                 type="number"
                 min={0}
                 value={applyAllInput}

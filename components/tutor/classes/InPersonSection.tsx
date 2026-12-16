@@ -23,6 +23,7 @@
  * are left blank for unlimited rather than defaulted to a number.
  */
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, MapPin } from 'lucide-react';
 import {
@@ -434,7 +435,7 @@ function SeatFields({
       <p className="text-sm font-semibold">{title}</p>
       <label className="block">
         <span className="mb-1 block text-xs text-muted-foreground">Limit</span>
-        <input
+        <NumberInput
           className={FIELD}
           type="number"
           min={enrolled}
@@ -454,7 +455,7 @@ function SeatFields({
         <span className="mb-1 block text-xs text-muted-foreground">
           Price / month (TTD)
         </span>
-        <input
+        <NumberInput
           className={FIELD}
           type="number"
           min={0}

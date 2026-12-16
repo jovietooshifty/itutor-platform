@@ -34,6 +34,7 @@
  * "Try again" repeats only the sessions.
  */
 
+import DateInput from '@/components/ui/DateInput';
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Clock, Link as LinkIcon, Repeat, Video, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -616,7 +617,7 @@ export default function ScheduleSessionsModal({
                   <label className={K.label}>
                     {isRecurring ? 'First session' : 'Date'}
                   </label>
-                  <input
+                  <DateInput
                     type="date"
                     value={form.date}
                     min={today}
@@ -733,7 +734,7 @@ export default function ScheduleSessionsModal({
               {isRecurring && (
                 <div>
                   <label className={K.label}>Last session</label>
-                  <input
+                  <DateInput
                     type="date"
                     value={form.endDate}
                     min={dateValid ? form.date : today}

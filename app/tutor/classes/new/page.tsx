@@ -1,5 +1,7 @@
 'use client';
 
+import DateInput from '@/components/ui/DateInput';
+import NumberInput from '@/components/ui/NumberInput';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -449,7 +451,7 @@ function CreateClassContent() {
               <Field label="Student limit" hint={`Min ${minSeats} · Max 500.`}>
                 <div className="inline-flex items-center gap-2">
                   <button onClick={() => setStudentLimit(Math.max(minSeats, studentLimit - 1))} disabled={studentLimit <= minSeats} className="size-9 grid place-items-center rounded-lg border border-border hover:bg-muted text-lg font-semibold disabled:opacity-40 disabled:hover:bg-transparent">−</button>
-                  <input type="number" value={studentLimit} min={minSeats} max={500} onChange={(e) => setStudentLimit(Math.max(minSeats, Math.min(500, Number(e.target.value) || minSeats)))}
+                  <NumberInput type="number" value={studentLimit} min={minSeats} max={500} onChange={(e) => setStudentLimit(Math.max(minSeats, Math.min(500, Number(e.target.value) || minSeats)))}
                     className="w-20 text-center px-3 py-2 rounded-lg border border-border bg-background text-sm" />
                   <button onClick={() => setStudentLimit(Math.min(500, studentLimit + 1))} className="size-9 grid place-items-center rounded-lg border border-border hover:bg-muted text-lg font-semibold">+</button>
                 </div>
@@ -459,7 +461,7 @@ function CreateClassContent() {
               <Field label="Monthly price (TTD)">
                 <div className="relative">
                   <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                  <input type="number" value={price} onChange={(e) => setPrice(Number(e.target.value))}
+                  <NumberInput type="number" value={price} onChange={(e) => setPrice(Number(e.target.value))}
                     className="w-full pl-8 pr-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-brand" />
                 </div>
               </Field>
@@ -468,7 +470,7 @@ function CreateClassContent() {
               label="Class end date"
               hint="Billing stops after this date. Every class needs one — students are charged monthly until it passes."
             >
-              <input
+              <DateInput
                 type="date"
                 value={endDate}
                 min={today}
@@ -555,7 +557,7 @@ function CreateClassContent() {
             />
             {autoSuspend && (
               <Field label="Grace window (days)" infoTitle="Grace period" infoBlurb="How many days after a missed payment before access is suspended. Gives students time to pay without being cut off immediately.">
-                <input type="number" value={graceDays} onChange={(e) => setGraceDays(Number(e.target.value))}
+                <NumberInput type="number" value={graceDays} onChange={(e) => setGraceDays(Number(e.target.value))}
                   className="w-32 px-3 py-2 rounded-lg border border-border bg-background text-sm" />
               </Field>
             )}

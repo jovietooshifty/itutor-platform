@@ -33,6 +33,7 @@
  * nothing but the name, class and time has a valid session.
  */
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -775,7 +776,7 @@ export default function SessionCreateFlow({
                 </div>
                 {/* Typed values can leave the slider's range, so the number
                     input stays authoritative and validates on its own. */}
-                <input
+                <NumberInput
                   type="number"
                   min={DISCOUNT_MIN}
                   max={DISCOUNT_MAX}
