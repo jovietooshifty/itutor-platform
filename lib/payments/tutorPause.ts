@@ -549,3 +549,156 @@ export async function resumeDuePauses(
 
   return { resumed, failed };
 }
+
+// ---------------------------------------------------------------------------
+// Cancelling a break
+// ---------------------------------------------------------------------------
+
+export type TutorPauseCancelOutcome =
+  | {
+      ok: true;
+      /** Families whose break was taken off. */
+      families: Array<{ studentId: string; renewal: string | null }>;
+      /** The break had already begun (billing was suspended, sessions were being missed). */
+      started: boolean;
+      breakFrom: string | null;
+      breakUntil: string | null;
+      /** Families whose Stripe subscription could not be restarted; their break is still on. */
+      failed: number;
+    }
+  | { ok: false; reason: string };
+
+/**
+ * Takes a break off a class altogether: announced or running.
+ *
+ * Unlike coming back sooner this needs NO notice period. The notice rule exists
+ * so billing never restarts unannounced; cancelling a break that has not begun
+ * changes nothing a family is paying for, and cancelling a running one is the
+ * tutor choosing to teach again from today, which the families are told.
+ *
+ * A break that has not begun: only our own records are cleared (nothing was
+ * suspended at Stripe yet). A running one: collection is restarted, and the
+ * renewal date moves by the days actually missed, never the planned length —
+ * the same "original + days paused" rule as every other path, so nobody is
+ * charged early and nobody loses teaching they paid for.
+ *
+ * Per family and idempotent: a row whose Stripe call fails keeps its break, so
+ * pressing the button again picks up exactly the rows that are left.
+ */
+export async function cancelTutorPause(
+  admin: SupabaseClient,
+  params: { groupId: string; tutorId: string; now?: Date }
+): Promise<TutorPauseCancelOutcome> {
+  const now = params.now ?? new Date();
+  const classBreak = await loadClassBreak(admin, params.groupId, now);
+
+  const { data } = await admin
+    .from('group_enrollments')
+    .select(`${COLUMNS}, pause_start, pause_end`)
+    .eq('group_id', params.groupId)
+    .eq('pause_reason', 'tutor_break')
+    .in('status', BILLABLE_STATUSES)
+    .is('cancelled_at', null)
+    .limit(500);
+
+  const rows = (data ?? []) as unknown as Array<
+    EnrolmentRow & { pause_start: string | null; pause_end: string | null }
+  >;
+
+  if (rows.length === 0 && classBreak.state === 'none') {
+    return { ok: false, reason: 'no_active_tutor_pause' };
+  }
+
+  const families: Array<{ studentId: string; renewal: string | null }> = [];
+  let failed = 0;
+
+  for (const row of rows) {
+    const began = Boolean(row.paused_at);
+    let renewal: string | null = row.original_renewal_date ?? row.next_payment_due_at ?? row.current_period_end ?? null;
+
+    if (began) {
+      // Only the days actually missed move the renewal.
+      const adjusted =
+        row.original_renewal_date && row.pause_start
+          ? computeAdjustedRenewal({
+              originalRenewal: row.original_renewal_date,
+              pauseStart: row.pause_start,
+              pauseEnd: now,
+            })
+          : null;
+      renewal = adjusted ?? renewal;
+
+      if (row.stripe_subscription_id) {
+        try {
+          const stripe = getStripeClient();
+          const update: Record<string, unknown> = { pause_collection: null };
+          // A trial_end in the past is refused by Stripe; if the date has
+          // already gone, collection simply restarts on the next cycle.
+          if (adjusted && new Date(adjusted).getTime() > now.getTime()) {
+            update.trial_end = Math.floor(new Date(adjusted).getTime() / 1000);
+            update.proration_behavior = 'none';
+          }
+          await stripe.subscriptions.update(row.stripe_subscription_id, update);
+        } catch (e) {
+          console.error(`[tutorPause] cancel failed for ${row.id}:`, e);
+          failed += 1;
+          continue;
+        }
+      }
+    }
+
+    const { error } = await admin
+      .from('group_enrollments')
+      .update({
+        paused_at: null,
+        paused_by: null,
+        pause_reason: null,
+        pause_start: null,
+        pause_end: null,
+        adjusted_renewal_date: null,
+        // The baseline belongs to the break that just ended; leaving it would
+        // make the NEXT break start from a stale renewal date.
+        original_renewal_date: null,
+        pause_notified_at: null,
+        ...(began ? { resume_at: now.toISOString() } : {}),
+        ...(began && renewal ? { next_payment_due_at: renewal } : {}),
+      })
+      .eq('id', row.id);
+    if (error) {
+      console.error(`[tutorPause] could not clear the break on enrolment ${row.id}:`, error.message);
+      failed += 1;
+      continue;
+    }
+
+    families.push({ studentId: row.student_id, renewal });
+  }
+
+  // The class itself only comes off the break once every family has.
+  if (failed === 0) {
+    const { data: g } = await admin
+      .from('groups')
+      .select('enrolment_closed_until')
+      .eq('id', params.groupId)
+      .maybeSingle();
+    const closed = (g as { enrolment_closed_until: string | null } | null)?.enrolment_closed_until ?? null;
+    // Reopened only if the break is what closed it: a date set for another
+    // reason is not ours to lift.
+    if (closed && classBreak.until && new Date(closed).getTime() === new Date(classBreak.until).getTime()) {
+      const { error: openErr } = await admin
+        .from('groups')
+        .update({ enrolment_closed_until: null })
+        .eq('id', params.groupId);
+      if (openErr) console.error('[tutorPause] could not reopen enrolment:', openErr.message);
+    }
+    await writeClassBreakWindow(admin, params.groupId, { paused_from: null, paused_until: null });
+  }
+
+  return {
+    ok: true,
+    families,
+    started: classBreak.state === 'active' || rows.some((r) => Boolean(r.paused_at)),
+    breakFrom: classBreak.from ?? rows[0]?.pause_start ?? null,
+    breakUntil: classBreak.until ?? rows[0]?.pause_end ?? null,
+    failed,
+  };
+}

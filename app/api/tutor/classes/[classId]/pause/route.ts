@@ -1,6 +1,7 @@
 // POST /api/tutor/classes/[classId]/pause — the tutor-pause spec, §2 and §4.
 //
-// Three actions: pause (announce), extend, resume-early.
+// Four actions: pause (announce), extend, resume-early, cancel (take the break
+// off altogether, announced or running; no notice period, see cancelTutorPause).
 //
 // AUTHORITY: the tutor of this class, alone. No admin approval — §2 is explicit.
 // That is safe specifically because pause_end is mandatory and auto-resume fires
@@ -16,11 +17,12 @@ import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import {
   PAUSE_NOTICE_DAYS,
   earliestPauseStartDate,
+  cancelTutorPause,
   extendTutorPause,
   resumeTutorPauseEarly,
   scheduleTutorPause,
 } from '@/lib/payments/tutorPause';
-import { announceBreakToRoster, fanOutPauseNotice } from '@/lib/server/tutorPauseNotify';
+import { announceBreakToRoster, fanOutPauseNotice, notifyBreakCancelled } from '@/lib/server/tutorPauseNotify';
 import {
   cancelOccurrencesInBreak,
   loadClassBreak,
@@ -322,8 +324,62 @@ export async function POST(request: NextRequest, { params }: Params) {
       });
     }
 
+    if (body.action === 'cancel') {
+      const result = await cancelTutorPause(admin, { groupId: classId, tutorId: user.id });
+      if (!result.ok) return failure(result.reason);
+
+      // Paying households first: their renewal date is part of the message and
+      // their break records are already cleared, so they are named explicitly.
+      const { notified } = await notifyBreakCancelled(admin, {
+        groupId: classId,
+        families: result.families,
+        from: result.breakFrom,
+        until: result.breakUntil,
+      });
+
+      // Some family's billing could not be restarted: their break is still on,
+      // so the class is NOT off the break yet. Nothing more is announced or
+      // restored; pressing the button again picks up the rest.
+      if (result.failed > 0) {
+        return NextResponse.json(
+          {
+            error: 'could_not_resume_billing',
+            message: `${plural(result.failed, 'family', 'families')} could not be taken off the break just now. The rest were. Try again in a minute.`,
+            familiesAffected: result.families.length,
+          },
+          { status: 502 }
+        );
+      }
+
+      const roster = await announceBreakToRoster(admin, {
+        groupId: classId,
+        kind: 'cancelled',
+        from: result.breakFrom,
+        until: result.breakUntil,
+        // Already told above.
+        excludeStudentIds: result.families.map((f) => f.studentId),
+      });
+
+      // Sessions the break cancelled come back (only those it cancelled, and
+      // only ones still ahead). The cancellation notice says so; no second one.
+      const restored = await restoreBreakOccurrences(admin, {
+        groupId: classId,
+        fromInstant: result.breakFrom ?? new Date().toISOString(),
+      });
+
+      return NextResponse.json({
+        ok: true,
+        action: 'cancel',
+        familiesAffected: result.families.length,
+        familiesNotified: notified,
+        othersNotified: roster.notified,
+        studentsTold: notified + roster.notified,
+        sessionsRestored: restored.length,
+      });
+    }
+
     return NextResponse.json(
-      { error: 'action must be pause, extend or resume-early' },
+      { error: 'action must be pause, extend, resume-early or cancel' },
       { status: 400 }
     );
   } catch (err) {
@@ -331,6 +387,8 @@ export async function POST(request: NextRequest, { params }: Params) {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function failure(reason: string) {
   const status = reason === 'no_active_tutor_pause' ? 409 : 400;

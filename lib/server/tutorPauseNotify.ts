@@ -23,7 +23,7 @@ import { resolveBreakRoster } from '@/lib/server/breakAudience';
 import { shouldNotify } from '@/lib/server/notificationPreferences';
 import { LONG_PAUSE_WEEKS, isLongPause } from '@/lib/payments/tutorPause';
 
-export type PauseNoticeKind = 'paused' | 'extended' | 'resuming_early';
+export type PauseNoticeKind = 'paused' | 'extended' | 'resuming_early' | 'cancelled';
 
 function appUrl(path: string): string {
   return `${(process.env.NEXT_PUBLIC_APP_URL ?? 'https://myitutor.com').replace(/\/$/, '')}${path}`;
@@ -215,6 +215,103 @@ export async function fanOutPauseNotice(
   return { notified };
 }
 
+/**
+ * Tells the paying households that a break was cancelled.
+ *
+ * fanOutPauseNotice cannot do this: it finds families through the very
+ * pause_reason the cancellation just cleared. So the caller hands over who was
+ * affected, and the renewal date each one now has.
+ */
+export async function notifyBreakCancelled(
+  admin: SupabaseClient,
+  params: {
+    groupId: string;
+    families: Array<{ studentId: string; renewal: string | null }>;
+    from: string | null;
+    until: string | null;
+  }
+): Promise<{ notified: number }> {
+  if (params.families.length === 0) return { notified: 0 };
+
+  const { data: group } = await admin
+    .from('groups')
+    .select('id, name, subject, tutor_id')
+    .eq('id', params.groupId)
+    .maybeSingle();
+  const g = group as { id: string; name: string | null; subject: string | null; tutor_id: string } | null;
+  if (!g) return { notified: 0 };
+
+  const className = g.name || g.subject || 'Your class';
+  const { data: tutor } = await admin
+    .from('profiles')
+    .select('full_name, display_name')
+    .eq('id', g.tutor_id)
+    .maybeSingle();
+  const t = tutor as { full_name: string | null; display_name: string | null } | null;
+  const tutorFirst = (t?.display_name || t?.full_name || 'Your tutor').split(' ')[0];
+
+  let notified = 0;
+  for (const family of params.families) {
+    try {
+      const recipients = await resolveFamily(admin, family.studentId);
+      for (const r of recipients) {
+        const { subject, html, text, inAppTitle, inAppBody } = compose({
+          kind: 'cancelled',
+          className,
+          tutorFirst,
+          pauseStart: params.from,
+          pauseEnd: params.until,
+          previousEnd: null,
+          renewal: family.renewal,
+          long: false,
+          forParent: r.isParent,
+          firstName: (r.name ?? 'there').split(' ')[0],
+        });
+
+        await notifyInApp(admin, {
+          userId: r.id,
+          type: 'subscription_reactivation',
+          title: inAppTitle,
+          message: inAppBody,
+          link: r.isParent ? '/parent/subscriptions' : '/student/classes',
+        });
+        if (!r.email) continue;
+
+        const allowed = await shouldNotify(admin, {
+          userId: r.id,
+          category: 'subscription',
+          channel: 'email',
+          childId: r.isParent ? family.studentId : null,
+        });
+        if (!allowed) {
+          await logEmailSend({
+            userId: r.id,
+            emailType: 'tutor_pause_cancelled',
+            recipientEmail: r.email,
+            subject,
+            status: 'failed',
+            errorMessage: 'skipped: muted by notification preferences',
+          });
+          continue;
+        }
+        const result = await sendEmail({ to: r.email, subject, html, text });
+        await logEmailSend({
+          userId: r.id,
+          emailType: 'tutor_pause_cancelled',
+          recipientEmail: r.email,
+          subject,
+          status: result.success ? 'success' : 'failed',
+          errorMessage: result.error,
+        });
+      }
+      notified += 1;
+    } catch (e) {
+      console.error('[notifyBreakCancelled] could not notify', family.studentId, e);
+    }
+  }
+  return { notified };
+}
+
 async function resolveFamily(
   admin: SupabaseClient,
   studentId: string
@@ -305,6 +402,39 @@ function compose(params: {
   const classesCta = { label: 'View class', href: appUrl('/student/classes') };
   const cancelCta = { label: 'Cancel this class instead', href: appUrl('/parent/subscriptions') };
   const showCancel = long && params.forParent;
+
+  if (params.kind === 'cancelled') {
+    // The tutor took the break off. Said plainly, with what it means for money:
+    // a break that never began changes nothing; one that had begun restarts
+    // billing on the renewal date shown.
+    const began = pauseStart ? new Date(pauseStart).getTime() <= Date.now() : false;
+    const subject = began ? `${className} is back on` : `The break for ${className} is cancelled`;
+    const email = renderEmail({
+      family: 'schedule-change',
+      subject,
+      heading: began ? `${className} is back on` : `The break for ${className} is off`,
+      intro: `Hi ${params.firstName}, ${tutorFirst} has cancelled the break.`,
+      eyebrow: 'Break cancelled',
+      blocks: [
+        {
+          kind: 'details',
+          rows: [
+            { label: 'Your place', value: 'Held', strong: true },
+            { label: began ? chargeLabel : 'Your payments', value: began ? charge : 'No change' },
+          ],
+        },
+        { kind: 'paragraph', text: 'Sessions are back on the schedule as normal.' },
+      ],
+      cta: classesCta,
+    });
+    return {
+      subject,
+      inAppTitle: began ? `${className} is back on` : `The break for ${className} is cancelled`,
+      inAppBody: began ? `Sessions are back on. Next charge ${charge}.` : 'Sessions carry on as normal. No change to your payments.',
+      html: email.html,
+      text: email.text,
+    };
+  }
 
   if (params.kind === 'resuming_early') {
     // §9.4 — the whole purpose is preventing an unexpected charge.
@@ -441,6 +571,8 @@ export async function announceBreakToRoster(
     until: string | null;
     /** Only for 'extended' and 'resuming_early'. */
     previousEnd?: string | null;
+    /** Students already told another way (the paying households of a cancelled break). */
+    excludeStudentIds?: string[];
   }
 ): Promise<{ notified: number }> {
   const { data: group } = await admin
@@ -460,7 +592,9 @@ export async function announceBreakToRoster(
   const t = tutor as { full_name: string | null; display_name: string | null } | null;
   const tutorFirst = (t?.display_name || t?.full_name || 'Your tutor').split(' ')[0];
 
-  const { recipients } = await resolveBreakRoster(admin, params.groupId);
+  const resolved = await resolveBreakRoster(admin, params.groupId);
+  const skip = new Set(params.excludeStudentIds ?? []);
+  const recipients = resolved.recipients.filter((r) => !skip.has(r.studentId));
   if (recipients.length === 0) return { notified: 0 };
 
   const told = new Set<string>();
@@ -523,6 +657,29 @@ function composeRoster(params: {
   const until = fmtDate(params.until);
   const started = params.from ? new Date(params.from).getTime() <= Date.now() : false;
   const cta = { label: 'View class', href: appUrl(params.forParent ? '/parent/classes' : '/student/classes') };
+
+  if (params.kind === 'cancelled') {
+    const subject = started ? `${className} is back on` : `The break for ${className} is cancelled`;
+    const email = renderEmail({
+      family: 'schedule-change',
+      subject,
+      heading: started ? `${className} is back on` : `The break for ${className} is off`,
+      intro: `Hi ${params.firstName}, ${tutorFirst} has cancelled the break.`,
+      eyebrow: 'Break cancelled',
+      blocks: [
+        { kind: 'details', rows: [{ label: 'Your place', value: 'Held', strong: true }] },
+        { kind: 'paragraph', text: 'Sessions are back on the schedule as normal.' },
+      ],
+      cta,
+    });
+    return {
+      subject,
+      inAppTitle: started ? `${className} is back on` : `The break for ${className} is cancelled`,
+      inAppBody: 'Sessions are back on the schedule as normal.',
+      html: email.html,
+      text: email.text,
+    };
+  }
 
   if (params.kind === 'resuming_early') {
     const subject = `${className} resumes on ${until}`;

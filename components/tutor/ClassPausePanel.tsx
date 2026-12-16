@@ -16,6 +16,10 @@
 // rather than bold text; once a break exists the action reads "Edit break";
 // the end date has a visible placeholder and the button explains what is
 // missing instead of sitting greyed out with no reason.
+//
+// 16 Dec 2026 (owner): "Cancel break" takes the break off altogether, announced
+// or running, with a confirm step (it tells every family and restarts billing
+// for a break that had begun). No notice period applies; see cancelTutorPause.
 
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarClock, CheckCircle2, PauseCircle, PlayCircle } from 'lucide-react';
@@ -67,6 +71,7 @@ export default function ClassPausePanel({ classId, onChanged }: { classId: strin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -126,6 +131,39 @@ export default function ClassPausePanel({ classId, onChanged }: { classId: strin
     }
   };
 
+  const cancelBreak = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/tutor/classes/${classId}/pause`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel' }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.message ?? json.error ?? 'The break could not be cancelled.');
+        // Part of the class may have come off: show what is true now.
+        await load();
+        return;
+      }
+      const told: number = json.studentsTold ?? 0;
+      const back: number = typeof json.sessionsRestored === 'number' ? json.sessionsRestored : 0;
+      const toldLine = told > 0 ? ` ${plural(told, 'family', 'families')} told.` : '';
+      const backLine = back > 0 ? ` ${plural(back, 'session', 'sessions')} back on the schedule.` : '';
+      setNotice(`Break cancelled.${toldLine}${backLine}`);
+      setConfirmCancel(false);
+      setOpen(false);
+      setEndDate('');
+      await load();
+      onChanged?.();
+    } catch {
+      setError('The break could not be cancelled.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const p = state.pause;
   const families = plural(state.familyCount, 'family', 'families');
   const startError =
@@ -146,6 +184,7 @@ export default function ClassPausePanel({ classId, onChanged }: { classId: strin
       : null;
 
   const openEdit = () => {
+    setConfirmCancel(false);
     setMode('extend');
     setEndDate('');
     setError(null);
@@ -199,9 +238,23 @@ export default function ClassPausePanel({ classId, onChanged }: { classId: strin
       {!open && (
         <div className="mt-ds-3 flex flex-wrap gap-ds-2">
           {p.scheduled ? (
-            <Button variant="outline" size="sm" onClick={openEdit}>
-              Edit break
-            </Button>
+            <>
+              <Button variant="outline" size="sm" onClick={openEdit}>
+                Edit break
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setError(null);
+                  setNotice(null);
+                  setConfirmCancel(true);
+                }}
+                disabled={confirmCancel}
+              >
+                Cancel break
+              </Button>
+            </>
           ) : (
             <Button
               variant="outline"
@@ -216,6 +269,34 @@ export default function ClassPausePanel({ classId, onChanged }: { classId: strin
               Schedule a break
             </Button>
           )}
+        </div>
+      )}
+
+      {confirmCancel && !open && (
+        <div
+          role="alertdialog"
+          aria-label="Cancel this break"
+          className="mt-ds-3 flex min-w-0 flex-col gap-ds-3 bw-t-hair border-line-soft pt-ds-3"
+        >
+          <p className="m-0 text-[14px] font-bold leading-5 text-ink [text-wrap:pretty]">Cancel this break?</p>
+          <p className="m-0 text-[13px] leading-[18px] text-ink-muted [text-wrap:pretty]">
+            {p.active
+              ? 'The class comes back on today. Billing restarts, with the renewal date moved by the days already missed, and sessions in the break come back on the schedule.'
+              : 'Nothing has stopped yet, so payments do not change. New students can join again, and sessions that were cancelled for the break come back on the schedule.'}{' '}
+            Families are told.
+          </p>
+          {error ? (
+            <p role="alert" className="m-0 text-[13px] font-bold text-danger">{error}</p>
+          ) : null}
+          <div className="flex flex-wrap gap-ds-2">
+            <Button variant="danger" size="md" onClick={cancelBreak} disabled={busy}>
+              {busy ? <DsSpinner /> : null}
+              Yes, cancel the break
+            </Button>
+            <Button variant="outline" size="md" onClick={() => { setConfirmCancel(false); setError(null); }} disabled={busy}>
+              Keep the break
+            </Button>
+          </div>
         </div>
       )}
 
@@ -282,8 +363,23 @@ export default function ClassPausePanel({ classId, onChanged }: { classId: strin
                   : 'Confirm and notify'}
             </Button>
             <Button variant="outline" size="md" onClick={() => { setOpen(false); setError(null); }}>
-              Cancel
+              {p.scheduled ? 'Back' : 'Cancel'}
             </Button>
+            {p.scheduled ? (
+              <Button
+                variant="outline"
+                size="md"
+                onClick={() => {
+                  setOpen(false);
+                  setError(null);
+                  setNotice(null);
+                  setConfirmCancel(true);
+                }}
+                disabled={busy}
+              >
+                Cancel break
+              </Button>
+            ) : null}
           </div>
         </div>
       )}
