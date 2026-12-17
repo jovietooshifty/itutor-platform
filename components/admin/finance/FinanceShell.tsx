@@ -6,6 +6,8 @@ import { type ReactNode, useState } from 'react';
 import DashboardLayout from '@/components/DashboardLayout';
 
 export const FINANCE_TABS = [
+  { key: 'overview', href: '/admin/finance', label: 'Overview' },
+  { key: 'tracker', href: '/admin/finance/tracker', label: 'Tracker' },
   { key: 'subscriptions', href: '/admin/finance/subscriptions', label: 'Subscriptions' },
   { key: 'commission', href: '/admin/finance/commission', label: 'Commission' },
   { key: 'payouts', href: '/admin/finance/payouts', label: 'Payouts' },

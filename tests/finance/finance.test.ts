@@ -271,10 +271,14 @@ describe('stripe sync mapping', () => {
 
 describe('row colours', () => {
   const now = Date.parse('2026-12-17T16:00:00Z');
-  it('payment lines: red overdue, amber within 7 days, blue scheduled, green done, grey cancelled', () => {
+  it('payment lines: red overdue or due today, amber within 7 days, blue later, green paid, grey cancelled', () => {
     expect(paymentLineTone({ payout_status: 'scheduled', due_date: '2026-12-16' }, now).tone).toBe('red');
-    expect(paymentLineTone({ payout_status: 'scheduled', due_date: '2026-12-17' }, now).tone).toBe('amber');
-    expect(paymentLineTone({ payout_status: 'scheduled', due_date: '2026-12-23' }, now).tone).toBe('amber');
+    expect(paymentLineTone({ payout_status: 'scheduled', due_date: '2026-12-17' }, now)).toEqual({ tone: 'red', label: 'Due today' });
+    expect(paymentLineTone({ payout_status: 'scheduled', due_date: '2026-12-18' }, now).tone).toBe('amber');
+    expect(paymentLineTone({ payout_status: 'scheduled', due_date: '2026-12-24' }, now).tone).toBe('amber');
+    expect(paymentLineTone({ payout_status: 'scheduled', due_date: '2026-12-25' }, now).tone).toBe('blue');
+    expect(paymentLineTone({ payout_status: 'scheduled', due_date: '2026-12-25' }, now, { onHold: true })).toEqual({ tone: 'amber', label: 'On hold' });
+    expect(paymentLineTone({ payout_status: 'in_batch', due_date: '2026-12-16' }, now)).toEqual({ tone: 'red', label: 'Payout prepared' });
     expect(paymentLineTone({ payout_status: 'scheduled', due_date: '2027-01-10' }, now).tone).toBe('blue');
     expect(paymentLineTone({ payout_status: 'paid', due_date: '2026-12-01' }, now).tone).toBe('green');
     expect(paymentLineTone({ payout_status: 'cancelled', due_date: '2026-12-01' }, now).tone).toBe('grey');

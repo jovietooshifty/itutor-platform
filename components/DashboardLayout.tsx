@@ -43,6 +43,8 @@ type NavLeafItem = {
   label: string;
   badge?: string;
   icon: ReactNode;
+  /** Highlight only on this exact path (for a section home like /admin/finance). */
+  exact?: boolean;
 };
 
 type NavGroupItem = {
@@ -335,6 +337,8 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
         // The new finance admin (migration 314). Opens only after the finance
         // password; the old Finance pages above stay until it replaces them.
         { label: 'Finance (new)', items: [
+          { href: '/admin/finance', label: 'Overview', icon: icons.dashboard, exact: true },
+          { href: '/admin/finance/tracker', label: 'Payout tracker', icon: icons.queue },
           { href: '/admin/finance/subscriptions', label: 'Subscriptions', icon: icons.creditCard },
           { href: '/admin/finance/commission', label: 'Commission', icon: icons.banknote },
           { href: '/admin/finance/payouts', label: 'Payouts', icon: icons.banknote },
@@ -471,7 +475,7 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
                       {(collapsed || isOpen) && item.children.map((sub) => {
                         const isActive =
                           pathname === sub.href ||
-                          (sub.href !== getDashboardLink() && pathname.startsWith(sub.href));
+                          (!sub.exact && sub.href !== getDashboardLink() && pathname.startsWith(sub.href));
                         const hasBadge = Boolean(sub.badge);
                         return (
                           <Link
@@ -503,7 +507,7 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
                 }
                 const isActive =
                   pathname === item.href ||
-                  (item.href !== getDashboardLink() && pathname.startsWith(item.href));
+                  (!item.exact && item.href !== getDashboardLink() && pathname.startsWith(item.href));
                 const hasBadge = Boolean(item.badge);
                 return (
                   <Link

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { formatDate, formatDateTime, formatPercent, formatTtd } from '@/lib/finance/money';
 import { financeFetch } from './financeFetch';
+import TutorPicker from './TutorPicker';
 
 type Proposal =
   | { kind: 'standard'; ratePercent: number; effectiveFrom: string }
@@ -176,7 +177,7 @@ export default function CommissionView() {
             <h2 className="font-semibold text-fin-navy">Per tutor</h2>
             <p className="text-xs text-gray-500">Rate in effect today and monthly pay from active subscriptions.</p>
           </div>
-          <TutorSearch
+          <TutorPicker
             onPick={(t) =>
               setExtraTutors((xs) => [
                 ...xs,
@@ -496,60 +497,6 @@ function TutorRowView({ t, today, onPreview }: { t: TutorRow; today: string; onP
       <td className="px-5 py-2 text-right tabular-nums">{formatTtd(t.monthlyPay)}</td>
       <td className="px-5 py-2 text-right tabular-nums">{formatTtd(t.monthlyItutor)}</td>
     </tr>
-  );
-}
-
-function TutorSearch({ onPick }: { onPick: (t: { id: string; name: string; email: string | null }) => void }) {
-  const [q, setQ] = useState('');
-  const [results, setResults] = useState<{ id: string; name: string; email: string | null }[]>([]);
-
-  useEffect(() => {
-    if (q.trim().length < 2) {
-      setResults([]);
-      return;
-    }
-    const h = setTimeout(async () => {
-      try {
-        const r = await financeFetch<{ tutors: any[] }>(`/api/admin/finance/tutors/search?q=${encodeURIComponent(q.trim())}`);
-        setResults(r.tutors);
-      } catch {
-        setResults([]);
-      }
-    }, 250);
-    return () => clearTimeout(h);
-  }, [q]);
-
-  return (
-    <div className="relative w-full sm:w-72">
-      <input
-        type="search"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Find a tutor…"
-        aria-label="Find a tutor"
-        className="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:border-fin-green focus:outline-none focus:ring-2 focus:ring-fin-green/30"
-      />
-      {results.length > 0 && (
-        <ul className="absolute right-0 z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
-          {results.map((r) => (
-            <li key={r.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  onPick(r);
-                  setQ('');
-                  setResults([]);
-                }}
-                className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-50"
-              >
-                <div className="font-medium text-gray-900">{r.name}</div>
-                {r.email && <div className="text-xs text-gray-500">{r.email}</div>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   );
 }
 

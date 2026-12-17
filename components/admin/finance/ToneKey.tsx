@@ -34,13 +34,19 @@ export function TonePill({ tone, label }: { tone: Tone; label: string }) {
 }
 
 /** The small colour key shown above every colour-coded table. */
-export default function ToneKey({ tones = ['red', 'amber', 'blue', 'green', 'grey'] as Tone[] }: { tones?: Tone[] }) {
+export default function ToneKey({
+  tones = ['red', 'amber', 'blue', 'green', 'grey'] as Tone[],
+  labels = {},
+}: {
+  tones?: Tone[];
+  labels?: Partial<Record<Tone, string>>;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600" aria-label="Colour key">
       {tones.map((t) => (
         <span key={t} className="inline-flex items-center gap-1.5">
           <span className={`h-2.5 w-2.5 rounded-sm ${TONE_DOT[t]}`} />
-          {TONE_LABEL[t]}
+          {labels[t] ?? TONE_LABEL[t]}
         </span>
       ))}
     </div>

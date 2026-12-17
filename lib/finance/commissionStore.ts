@@ -50,7 +50,9 @@ export async function recalculateScheduledLines(
     .from('fin_payment_lines')
     .select('id, tutor_id, paid_at, class_price_ttd, commission_rate_percent, tutor_amount_ttd')
     .eq('payout_status', 'scheduled')
-    .is('payout_id', null);
+    .is('payout_id', null)
+    // Nothing of it in any payout yet (migration 315).
+    .eq('allocated_ttd', 0);
   if (tutorId) q = q.eq('tutor_id', tutorId);
   const { data, error } = await q;
   if (error) throw new Error(`Could not load scheduled lines: ${error.message}`);
@@ -70,7 +72,8 @@ export async function recalculateScheduledLines(
       .eq('id', l.id)
       // Belt and braces: never touch a line that left 'scheduled' meanwhile.
       .eq('payout_status', 'scheduled')
-      .is('payout_id', null);
+      .is('payout_id', null)
+      .eq('allocated_ttd', 0);
     if (uErr) throw new Error(`Could not update line ${l.id}: ${uErr.message}`);
     changed += 1;
   }

@@ -61,6 +61,7 @@ export async function POST(request: Request) {
         .from('fin_payment_lines')
         .select('id', { count: 'exact', head: true })
         .eq('payout_status', 'scheduled')
+        .eq('allocated_ttd', 0)
         .gte('paid_at', `${proposal.effectiveFrom}T04:00:00Z`);
       if (proposal.kind === 'tutor_rate') q = q.eq('tutor_id', proposal.tutorId);
       affectedScheduledLines = (await q).count ?? 0;
@@ -71,6 +72,7 @@ export async function POST(request: Request) {
             .from('fin_payment_lines')
             .select('id', { count: 'exact', head: true })
             .eq('payout_status', 'scheduled')
+            .eq('allocated_ttd', 0)
             .eq('tutor_id', proposal.tutorId)
         ).count ?? 0;
     }

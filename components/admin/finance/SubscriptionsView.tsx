@@ -41,13 +41,6 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'billing7', label: 'Billing in 7 days' },
 ];
 
-const PAYOUT_STATUS_LABEL: Record<string, string> = {
-  scheduled: 'Scheduled',
-  in_batch: 'In a payout batch',
-  paid: 'Paid out',
-  cancelled: 'Cancelled',
-};
-
 export default function SubscriptionsView() {
   const [filter, setFilter] = useState<Filter>('all');
   const [data, setData] = useState<ListResponse | null>(null);
@@ -345,7 +338,7 @@ function SubscriptionDrawer({ id, onClose, onChanged }: { id: string; onClose: (
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap">{formatDate(l.due_date)}</td>
                         <td className="px-3 py-2">
-                          <TonePill tone={t.tone} label={t.tone === 'red' || t.tone === 'amber' ? t.label : PAYOUT_STATUS_LABEL[l.payout_status] ?? l.payout_status} />
+                          <TonePill tone={t.tone} label={t.label} />
                         </td>
                       </tr>
                     );
