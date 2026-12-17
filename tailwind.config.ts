@@ -62,6 +62,9 @@ const config: Config = {
         'itutor-border': '#1C1C1C',
         'itutor-muted': '#BDBDBD',
         'green-deep': '#052e1a',
+        // Finance (new) admin
+        'fin-green': '#44CF63',
+        'fin-navy': '#0A1822',
         brand: {
           DEFAULT: 'var(--brand)',
           dark: 'var(--brand-dark)',

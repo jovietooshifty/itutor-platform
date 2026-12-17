@@ -332,6 +332,15 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
           { href: '/admin/payout-cases', label: 'Payout Cases', icon: icons.banknote },
           { href: '/admin/refunds', label: 'Refunds', icon: icons.refund },
         ]},
+        // The new finance admin (migration 314). Opens only after the finance
+        // password; the old Finance pages above stay until it replaces them.
+        { label: 'Finance (new)', items: [
+          { href: '/admin/finance/subscriptions', label: 'Subscriptions', icon: icons.creditCard },
+          { href: '/admin/finance/commission', label: 'Commission', icon: icons.banknote },
+          { href: '/admin/finance/payouts', label: 'Payouts', icon: icons.banknote },
+          { href: '/admin/finance/batches', label: 'Payout batches', icon: icons.queue },
+          { href: '/admin/finance/activity', label: 'Activity log', icon: icons.book },
+        ]},
         // Company-funded TT$ credits (migrations 268/269): the programme's
         // settings, totals and referral review, and the campaign codes that
         // fill the same wallet. Its own section so it reads as one area.

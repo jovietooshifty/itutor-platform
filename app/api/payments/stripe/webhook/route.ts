@@ -50,6 +50,7 @@ import { markGroupPaymentRefunded } from '@/lib/payments/groupRefundStatus';
 import { invoicePaymentRefs } from '@/lib/credits/stripeLookup';
 import { confirmSecuredSpot } from '@/lib/services/secureSpotService';
 import { sendEmail } from '@/lib/services/emailService';
+import { mirrorStripeEventToFinance } from '@/lib/finance/stripeSync';
 import {
   buildReceiptData,
   buildSubscriptionReceiptData,
@@ -259,6 +260,12 @@ export async function POST(request: NextRequest) {
   );
 
   const admin = getAdminClient();
+
+  // Finance (new): copy subscriptions and paid invoices into the fin_* tables.
+  // Test mode only, idempotent, and never throws, so it cannot change how this
+  // webhook responds. Runs before the de-dup below on purpose: a redelivery is
+  // harmless here and repairs anything a first attempt missed.
+  await mirrorStripeEventToFinance(admin, event);
 
   // -----------------------------------------------------------
   // De-duplicate by event.id. Only a 'processed' row is terminal —
