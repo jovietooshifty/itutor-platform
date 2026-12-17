@@ -25,6 +25,9 @@ import { schoolYearOf, trinidadToday } from '@/lib/classes/academicCalendar';
 import { STUDENT_ASKED_LEVEL, STUDENT_SIXTH_FORM_ENTRY } from '@/lib/students/levelProgression';
 
 export const dynamic = 'force-dynamic';
+// Reads must be current. Without this, identical Supabase GETs can be answered
+// from Next's data cache, so a student changed since the last run looks unchanged.
+export const fetchCache = 'force-no-store';
 export const runtime = 'nodejs';
 
 function isSchemaMismatch(error: unknown): boolean {
