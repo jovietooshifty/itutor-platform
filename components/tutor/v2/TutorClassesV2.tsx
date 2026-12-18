@@ -145,7 +145,7 @@ export default function TutorClassesV2() {
   const header = (
     <div className="flex items-center justify-between gap-ds-3">
       <h1 className="ds-page-title m-0 font-display font-extrabold text-ink">Classes</h1>
-      <Button variant="primary" size="md" className="hidden lg:inline-flex" onClick={() => router.push('/tutor/classes/new')}>
+      <Button variant="primary" size="md" data-tour="create-class" className="hidden lg:inline-flex" onClick={() => router.push('/tutor/classes/new')}>
         Create a class
       </Button>
     </div>

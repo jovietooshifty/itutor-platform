@@ -425,7 +425,7 @@ function ProfileBody() {
                 </thead>
                 <tbody>
                   {steps.map((s) => (
-                    <tr key={s.step} className="bw-t-hair border-line-soft">
+                    <tr key={s.step} data-tour={s.step === 'Verification' ? 'verification-row' : undefined} className="bw-t-hair border-line-soft">
                       <td className="px-ds-4 py-ds-3 font-extrabold text-ink">
                         <Link href={s.href} className="ds-link text-ink">
                           {s.step}

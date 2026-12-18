@@ -31,6 +31,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import ReplayTourLink from '@/components/welcome/ReplayTourLink';
 import {
   BookOpen,
   Books,
@@ -540,6 +541,7 @@ export default function StudentSettingsV2() {
           </section>
 
           <div className="flex flex-col gap-[10px] pt-ds-1">
+            <ReplayTourLink role="student" />
             <button
               type="button"
               onClick={() => void logout()}

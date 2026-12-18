@@ -33,6 +33,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import ReplayTourLink from '@/components/welcome/ReplayTourLink';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabase/client';
 import { useProfile } from '@/lib/hooks/useProfile';
@@ -277,6 +278,7 @@ export function ParentSettingsV2() {
           small Delete account link beneath it (Terms and Privacy are already
           in the group above). */}
       <div className="flex flex-col gap-[10px] pt-ds-1">
+        <ReplayTourLink role="parent" />
         <button
           type="button"
           onClick={async () => {

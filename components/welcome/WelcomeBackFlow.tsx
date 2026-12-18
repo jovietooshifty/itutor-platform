@@ -18,6 +18,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AuthAlert, AuthFrame, AuthMain, Wordmark } from '@/components/auth/v2/AuthKit';
 import type { WelcomePlan, WelcomeStep } from '@/lib/welcome/plan';
 import WelcomeIntro from './WelcomeIntro';
+import { startTour } from '@/lib/welcome/tour';
 import {
   CountryScreen,
   FullNameScreen,
@@ -89,8 +90,14 @@ export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: We
         /* fall through to Home */
       }
     }
-    router.replace(HOME[plan.role] ?? '/');
-  }, [next, plan.role, router]);
+    // The tour starts only on the way to the role's own home: not over a deep link the
+    // user came for, and not in the middle of the Finder. It stays available from Settings.
+    const verification = plan.steps.find((s) => s.id === 'verification');
+    const first = startTour(window.sessionStorage, plan.role, {
+      reverify: verification?.verificationStatus === 'REVERIFICATION_REQUIRED',
+    });
+    router.replace(first ?? HOME[plan.role] ?? '/');
+  }, [next, plan, router]);
 
   /** The server decides whether the flow is really finished. */
   const finish = useCallback(async () => {
