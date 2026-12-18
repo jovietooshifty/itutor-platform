@@ -266,7 +266,6 @@ function DetailsStep({ f, role }: { f: SignupFlow; role: AuthRole }) {
             <AuthField
               label="Phone number"
               htmlFor="su-phone"
-              hint="So iTutor can reach you about your account"
               ok={f.phoneValid ? 'Looks good' : undefined}
             >
               <AuthInput
