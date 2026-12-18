@@ -8,15 +8,16 @@
  * has. Each answer is saved when they tap Next, so leaving halfway keeps what was
  * done and the flow resumes at the next missing step on the next visit.
  *
- * Phase 1 is a placeholder fade for now, and Phase 3 is not built yet; the host
+ * Phase 1 is placeholder motion for now (components/welcome/WelcomeIntro.tsx), and Phase 3 is not built yet; the host
  * ends the flow after the last screen.
  */
 
 import { useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { AuthAlert, AuthButton, AuthFrame, AuthLead, AuthMain, AuthTitle, Wordmark } from '@/components/auth/v2/AuthKit';
+import { AuthAlert, AuthFrame, AuthMain, Wordmark } from '@/components/auth/v2/AuthKit';
 import type { WelcomePlan, WelcomeStep } from '@/lib/welcome/plan';
+import WelcomeIntro from './WelcomeIntro';
 import {
   CountryScreen,
   FullNameScreen,
@@ -160,14 +161,8 @@ export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: We
           >
             {phase === 'welcome' ? (
               <>
-                <div className="mt-8 flex flex-1 flex-col gap-[14px]">
-                  <AuthTitle size={34}>Welcome back{plan.greetingName ? `, ${plan.greetingName}` : ''}</AuthTitle>
-                  <AuthLead>A lot has changed since you were gone.</AuthLead>
-                </div>
+                <WelcomeIntro firstName={plan.greetingName} onContinue={startSteps} />
                 {error ? <AuthAlert>{error}</AuthAlert> : null}
-                <AuthButton busy={finishing} onClick={startSteps}>
-                  Let’s go
-                </AuthButton>
               </>
             ) : current ? (
               <>
