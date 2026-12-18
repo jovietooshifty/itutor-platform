@@ -30,6 +30,7 @@ import CountrySelect from '@/components/CountrySelect';
 import { FloatField, FormError, FormNote, Switch } from '@/components/parent/v2/accountKit';
 import TutorV2Shell from './TutorV2Shell';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
+import { parsePhone } from '@/lib/welcome/answers';
 
 /* ─── Frame: back link + title, inside the tutor shell ─────────────── */
 
@@ -146,7 +147,7 @@ function SchoolSearchField({ value, onChange }: { value: string; onChange: (v: s
 
 export function TutorAccountDetailsV2() {
   const { profile, loading } = useTutorGuard();
-  const [form, setForm] = useState({ username: '', displayName: '', email: '', school: '', country: '' });
+  const [form, setForm] = useState({ username: '', displayName: '', email: '', phone: '', school: '', country: '' });
   const [saved, setSaved] = useState(form);
   const [sameDay, setSameDay] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -186,6 +187,7 @@ export function TutorAccountDetailsV2() {
       username: profile.username || '',
       displayName: profile.display_name || profile.full_name || '',
       email: profile.email || '',
+      phone: profile.phone_number || '',
       school: profile.school || '',
       country: profile.country || '',
     };
@@ -216,6 +218,11 @@ export function TutorAccountDetailsV2() {
       updates.display_name = form.displayName.trim() || null;
     }
     if (email !== saved.email) updates.email = email;
+    if (form.phone.trim() !== saved.phone.trim()) {
+      const parsed = parsePhone({ phone: form.phone });
+      if (!parsed.ok) throw new Error(parsed.error);
+      updates.phone_number = parsed.value.phone_number;
+    }
     if (form.school.trim() !== saved.school.trim()) {
       updates.school = form.school.trim() || null;
       updates.institution_id = await institutionIdForName(form.school);
@@ -238,7 +245,15 @@ export function TutorAccountDetailsV2() {
     setError(null);
     setNote(null);
     if (!form.username.trim()) return setError('Choose a username.');
-    if (!/^[a-z0-9_-]+$/.test(form.username.trim())) return setError('Usernames use letters, numbers, - and _ only.');
+    // Only a username being CHANGED is checked. An existing one may contain capitals
+    // (the old sign-up allowed them), and rejecting it here made every other edit fail.
+    if (form.username.trim() !== saved.username && !/^[a-z0-9_-]+$/.test(form.username.trim())) {
+      return setError('Usernames use letters, numbers, - and _ only.');
+    }
+    if (form.phone.trim() !== saved.phone.trim() && form.phone.trim() !== '') {
+      const parsed = parsePhone({ phone: form.phone });
+      if (!parsed.ok) return setError(parsed.error);
+    }
     if (!form.country) return setError('Choose your country.');
     if (form.email.trim() !== saved.email) {
       setAskPassword(true);
@@ -369,6 +384,14 @@ export function TutorAccountDetailsV2() {
               Set by your ID check. Contact support if it needs correcting.
             </p>
           ) : null}
+          <FloatField
+            label="Phone number"
+            type="tel"
+            value={form.phone}
+            onChange={set('phone')}
+            autoComplete="tel"
+            placeholder="+1 868 555 1234"
+          />
           <SchoolSearchField value={form.school} onChange={set('school')} />
           <label className="flex flex-col gap-[2px] rounded-ds-card bw-hair border-ink bg-surface-card px-ds-card py-ds-2 focus-within:[outline-style:solid] focus-within:outline-2 focus-within:outline-ink">
             <span className="font-body text-[11px] font-extrabold uppercase tracking-[0.55px] text-ink-muted">Country</span>

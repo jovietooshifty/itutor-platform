@@ -276,7 +276,7 @@ function ProfileBody() {
     { step: 'Public profile', provide: 'Photo and bio', result: 'Families see who is teaching', done: setup ? setup.done.profile : completion.avatar && completion.bio, href: '/tutor/profile/edit' },
     { step: 'Group class', provide: 'Details and schedule', result: 'Class goes live', done: setup ? setup.done.class : published === null ? null : published > 0, href: '/tutor/classes' },
     { step: 'One-on-one', provide: 'Times and price (or 1:1 turned off)', result: 'Families book a valid slot', done: setup ? setup.done.oneOnOne : completion.loading ? null : completion.availability && completion.rate, href: '/tutor/availability' },
-    { step: 'Verification', provide: 'One qualification document', result: 'Optional badge', done: step === null ? null : step === 'Approved', href: '/tutor/verification' },
+    { step: 'Verification', provide: 'A few quick steps', result: 'Optional badge', done: step === null ? null : step === 'Approved', href: '/tutor/verification' },
     { step: 'Payouts', provide: 'Bank details', result: 'You get paid out', done: setup ? setup.done.payouts : account === undefined ? null : Boolean(account), href: '/tutor/wallet?payout=1' },
   ];
 

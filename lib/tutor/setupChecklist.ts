@@ -14,16 +14,22 @@
  *              subject (tutor_subjects.price_per_hour_ttd) — or the tutor has
  *              turned 1:1 off (profiles.pause_1on1), which is a choice, not a
  *              missing step
- * - payouts:   a payout account (tutor_payout_accounts)
+ * - phone:     a phone number (profiles.phone_number)
+ * - payouts:   a payout account (tutor_payout_accounts) WITH an address on it. An
+ *              account saved before addresses were asked for stays an open item
+ *              until the address is added (it is required only once there is an
+ *              account; nobody is asked for an address without one).
  *
  * Email confirmation is deliberately NOT an item: there is no action in the
  * app to confirm it, and Google sign-ups are confirmed by definition, so it
  * would be an item the tutor cannot complete.
  */
 
+import { addressComplete, sanitizeAddress } from '@/lib/tutor/payoutAddress';
+
 type Db = { from: (table: string) => any };
 
-export type SetupItemId = 'profile' | 'class' | 'oneOnOne' | 'payouts';
+export type SetupItemId = 'profile' | 'class' | 'oneOnOne' | 'phone' | 'payouts';
 
 export type SetupItem = {
   id: SetupItemId;
@@ -42,7 +48,7 @@ export type TutorSetup = {
 
 export async function computeTutorSetup(db: Db, tutorId: string): Promise<TutorSetup> {
   const [profileRes, classRes, availRes, subjectsRes, payoutRes] = await Promise.all([
-    db.from('profiles').select('avatar_url, bio, pause_1on1').eq('id', tutorId).maybeSingle(),
+    db.from('profiles').select('avatar_url, bio, pause_1on1, phone_number').eq('id', tutorId).maybeSingle(),
     db
       .from('groups')
       .select('id', { count: 'exact', head: true })
@@ -51,7 +57,7 @@ export async function computeTutorSetup(db: Db, tutorId: string): Promise<TutorS
       .is('archived_at', null),
     db.from('tutor_availability_rules').select('id', { count: 'exact', head: true }).eq('tutor_id', tutorId),
     db.from('tutor_subjects').select('price_per_hour_ttd').eq('tutor_id', tutorId),
-    db.from('tutor_payout_accounts').select('tutor_id').eq('tutor_id', tutorId).maybeSingle(),
+    db.from('tutor_payout_accounts').select('tutor_id, payout_metadata').eq('tutor_id', tutorId).maybeSingle(),
   ]);
 
   const p: any = profileRes?.data ?? null;
@@ -60,7 +66,13 @@ export async function computeTutorSetup(db: Db, tutorId: string): Promise<TutorS
   const hasTimes = (availRes?.count ?? 0) > 0;
   const hasRate = ((subjectsRes?.data ?? []) as any[]).some((s) => Number(s?.price_per_hour_ttd ?? 0) > 0);
   const oneOnOneDone = (hasTimes && hasRate) || p?.pause_1on1 === true;
-  const payoutsDone = Boolean(payoutRes?.data);
+  const phoneDone = String(p?.phone_number ?? '').replace(/\D/g, '').length >= 7;
+  const account: any = payoutRes?.data ?? null;
+  const meta: any = account?.payout_metadata ?? {};
+  const addressOnFile =
+    (meta.address_details && addressComplete(sanitizeAddress(meta.address_details))) ||
+    (typeof meta.address === 'string' && meta.address.trim() !== '');
+  const payoutsDone = Boolean(account) && Boolean(addressOnFile);
 
   const items: SetupItem[] = [
     { id: 'profile', title: 'Add a photo and bio', detail: 'Families see who is teaching', href: '/tutor/profile/edit', done: profileDone },
@@ -72,12 +84,19 @@ export async function computeTutorSetup(db: Db, tutorId: string): Promise<TutorS
       href: '/tutor/availability',
       done: oneOnOneDone,
     },
-    { id: 'payouts', title: 'Add your payout account', detail: 'So you get paid', href: '/tutor/wallet?payout=1', done: payoutsDone },
+    { id: 'phone', title: 'Add your phone number', detail: 'So we can reach you about classes and payments', href: '/tutor/settings?section=profile', done: phoneDone },
+    {
+      id: 'payouts',
+      title: account ? 'Add your payout address' : 'Add your payout account',
+      detail: account ? 'It goes with your bank details' : 'So you get paid',
+      href: account ? '/tutor/payout-address' : '/tutor/wallet?payout=1',
+      done: payoutsDone,
+    },
   ];
 
   return {
     items,
-    done: { profile: profileDone, class: classDone, oneOnOne: oneOnOneDone, payouts: payoutsDone },
+    done: { profile: profileDone, class: classDone, oneOnOne: oneOnOneDone, phone: phoneDone, payouts: payoutsDone },
     allDone: items.every((i) => i.done),
   };
 }
