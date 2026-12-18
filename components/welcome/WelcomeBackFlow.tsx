@@ -67,8 +67,13 @@ function renderStep(step: WelcomeStep, plan: WelcomePlan, props: StepProps) {
 /** The flow's own page frame: the phone column on a phone, a wider readable column on a desktop. */
 function WelcomeFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`${DS_ROOT_CLASS} min-h-[100dvh] bg-surface-page font-body text-ink`}>
-      <div className="mx-auto flex min-h-[100dvh] w-full max-w-[440px] flex-col md:max-w-[760px] md:pt-10">{children}</div>
+    // No min-height: a page exactly one screen tall, with a button pinned to its bottom,
+    // is what made iOS shove the page up when the keyboard opened and push the field
+    // off the top. The page is as tall as its content; the colour comes from a fixed
+    // backdrop so a short page still fills the screen.
+    <div className={`${DS_ROOT_CLASS} bg-surface-page font-body text-ink`}>
+      <div aria-hidden className="fixed inset-0 -z-10 bg-surface-page" />
+      <div className="mx-auto flex w-full max-w-[440px] flex-col md:max-w-[760px] md:pt-10">{children}</div>
     </div>
   );
 }
@@ -172,7 +177,7 @@ export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: We
             key={phase === 'welcome' ? 'welcome' : `step-${current?.id ?? 'none'}-${index}`}
             {...slide}
             transition={{ duration: reduce ? 0.12 : 0.22 }}
-            className="flex flex-1 flex-col gap-[14px]"
+            className="flex flex-col gap-[14px]"
           >
             {phase === 'welcome' ? (
               <>

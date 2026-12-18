@@ -37,6 +37,7 @@ const log=(...a)=>console.log(`[${who}]`,...a);
    if(seen[seen.length-1]===t){ if(seen.filter(x=>x===t).length>3){log('STUCK on',t);await shot('stuck');break;} }
    seen.push(t);log('screen:',t);await shot('step-'+i);
    const next=p.getByRole('button',{name:/^(Next|Continue|Start|Verify now|Done)$/});
+   {const m=await p.evaluate(()=>{const nb=Array.from(document.querySelectorAll('button')).find(b=>/^(Next|Continue|Start|Verify now|Done)$/.test(b.innerText.trim()));const inp=document.querySelector('main input, main select');return {docH:document.documentElement.scrollHeight,vh:innerHeight,nextTop:nb?Math.round(nb.getBoundingClientRect().top):null,fieldTop:inp?Math.round(inp.getBoundingClientRect().top):null};});log('  layout:',JSON.stringify(m));}
    if(/full name/i.test(t)){
      const bad=p.locator('#wb-first');await bad.fill('');await p.locator('#wb-last').fill('');
      log(await next.isDisabled()?'PASS: Next disabled with an empty name':'FAIL: Next enabled with empty name');
@@ -76,7 +77,7 @@ const log=(...a)=>console.log(`[${who}]`,...a);
    const title=await dlg.locator('h2').innerText();const prog=await dlg.locator('p').first().innerText();
    if(title===prevTitle){await p.waitForTimeout(500);continue;}
    prevTitle=title;
-   log('tour',prog,'-',title,'@',new URL(p.url()).pathname);await shot('tour-'+k);
+   log('tour',prog,'-',title,'@',new URL(p.url()).pathname);await p.waitForTimeout(600);await shot('tour-'+k);
    if(cfg.vp.width<768){const nv=await p.evaluate(()=>{const n=Array.from(document.querySelectorAll('nav[aria-label="Main"]')).find(x=>x.getBoundingClientRect().width>0);if(!n)return null;const r=n.getBoundingClientRect();return {top:Math.round(r.top),bottom:Math.round(r.bottom),vh:innerHeight,scrollY:Math.round(scrollY),locked:document.body.style.overflow};});log('  nav bar:',JSON.stringify(nv),nv&&nv.bottom<=nv.vh+1&&nv.top<nv.vh-20?'VISIBLE':'NOT VISIBLE');}
    const btn=dlg.getByRole('button',{name:/^(Next|Done)$/});const label=await btn.innerText();const t0=Date.now();await btn.click();k++;global.__t0=t0;
    if(label==='Done') break;

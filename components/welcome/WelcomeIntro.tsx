@@ -52,7 +52,7 @@ export default function WelcomeIntro({ firstName, onContinue }: { firstName: str
     // Tap-to-skip is a convenience for pointer users; keyboard users get the same
     // result from the timeline, and the button below is reachable once it shows.
     <div
-      className="flex flex-1 flex-col md:justify-center md:gap-10"
+      className="flex min-h-[70dvh] flex-col md:min-h-[60dvh] md:justify-center md:gap-10"
       onClick={() => {
         if (beat !== LAST_BEAT) setBeat(LAST_BEAT);
       }}

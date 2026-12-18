@@ -20,6 +20,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { usePathname, useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
 import { HOME } from '@/lib/welcome/home';
+import { placeCard } from '@/lib/welcome/tourPlacement';
 import { endTour, nextStopIndex, readTour, resolveStop, saveTourIndex, stopsFor, type TourState, type TourStop } from '@/lib/welcome/tour';
 
 type Box = { top: number; left: number; width: number; height: number };
@@ -119,9 +120,10 @@ export default function WelcomeTour() {
         const el = best.el;
         const r = el.getBoundingClientRect();
         if (r.top < 70 || r.bottom > window.innerHeight - 70) {
-          // Jump (no smooth scroll to wait for), then measure on the next frame so the
-          // spotlight never lands where the target WAS.
-          el.scrollIntoView({ block: 'center', behavior: 'auto' });
+          // Jump, then measure on the next frame so the spotlight never lands where the
+          // target WAS. 'instant', not 'auto': <html> has scroll-smooth, which would turn
+          // 'auto' into an animated scroll and the first measurement would catch it mid-way.
+          el.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior });
           requestAnimationFrame(() => {
             if (cancelled) return;
             const r2 = el.getBoundingClientRect();
@@ -175,12 +177,38 @@ export default function WelcomeTour() {
     };
     window.addEventListener('resize', update);
     window.addEventListener('scroll', update, { passive: true });
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
+    // Safari moves things without telling anyone (its toolbars collapse, late data shifts
+    // the layout), so look again a few times a second and redraw only if the target moved.
+    const poll = setInterval(() => {
+      const el = targetEl.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      setBox((b) =>
+        b && Math.abs(b.top - r.top) < 0.5 && Math.abs(b.left - r.left) < 0.5 && Math.abs(b.width - r.width) < 0.5 && Math.abs(b.height - r.height) < 0.5
+          ? b
+          : { top: r.top, left: r.left, width: r.width, height: r.height }
+      );
+    }, 150);
     return () => {
       cancelAnimationFrame(frame);
+      clearInterval(poll);
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update);
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
     };
   }, [ready, tour?.index]);
+
+  // The card's own height, so it can be kept on screen whatever its text needs.
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const [cardH, setCardH] = useState(200);
+  useLayoutEffect(() => {
+    const h = cardRef.current?.offsetHeight;
+    if (h && Math.abs(h - cardH) > 1) setCardH(h);
+  });
 
   useEffect(() => {
     if (!tour) return;
@@ -211,18 +239,15 @@ export default function WelcomeTour() {
   const isLast = nextStopIndex(stops, tour.index) === null;
   const move = reduce ? 0 : 0.15;
 
-  // The card goes below the target if it fits, else above it; centred with no target.
-  const cardWidth = Math.min(320, (typeof window !== 'undefined' ? window.innerWidth : 360) - 24);
-  const vh = typeof window !== 'undefined' ? window.innerHeight : 700;
+  // The card goes below the target if it fits, else above it, else on the roomier side
+  // pulled back on screen; centred with no target. The visible height is the smaller of
+  // the window and the visual viewport: on a phone, Safari's toolbars take some of it.
   const vw = typeof window !== 'undefined' ? window.innerWidth : 360;
-  let cardStyle: React.CSSProperties = { width: cardWidth, left: '50%', top: '50%', transform: 'translate(-50%, -50%)' };
-  if (box) {
-    const left = Math.min(Math.max(box.left + box.width / 2 - cardWidth / 2, 12), vw - cardWidth - 12);
-    const below = box.top + box.height + PAD + 12 + 190 < vh;
-    cardStyle = below
-      ? { width: cardWidth, left, top: box.top + box.height + PAD + 12 }
-      : { width: cardWidth, left, top: box.top - PAD - 12, transform: 'translateY(-100%)' };
-  }
+  const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+  const vh = typeof window !== 'undefined' ? Math.min(window.innerHeight, vv ? vv.height + vv.offsetTop : Infinity) : 700;
+  const cardWidth = Math.min(320, vw - 24);
+  const at = placeCard(box, { width: vw, height: vh }, { width: cardWidth, height: cardH });
+  const cardStyle: React.CSSProperties = { width: cardWidth, left: at.left, top: at.top };
 
   return (
     <div className="fixed inset-0 z-[1000]" role="dialog" aria-modal="true" aria-label="Tour of what has changed" data-no-scroll-lock>
@@ -240,7 +265,7 @@ export default function WelcomeTour() {
       )}
       {/* The placement transform lives on this plain wrapper: framer-motion owns the
           transform of the element it animates and would overwrite it. */}
-      <div className="absolute" style={cardStyle}>
+      <div ref={cardRef} className="absolute" style={cardStyle}>
       <motion.div
         key={stop.id}
         initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}

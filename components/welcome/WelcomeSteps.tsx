@@ -78,7 +78,7 @@ function StepShell({
   const reduce = useReducedMotion();
   return (
     <form
-      className="flex flex-1 flex-col gap-[14px] md:flex-none md:gap-[18px]"
+      className="flex flex-col gap-[14px] md:gap-[18px]"
       onSubmit={(e) => {
         e.preventDefault();
         if (canContinue && !busy) onContinue();
@@ -96,7 +96,7 @@ function StepShell({
           <AuthAlert>{error}</AuthAlert>
         </motion.div>
       ) : null}
-      <div className="mt-auto flex flex-col gap-1 pt-2 md:mt-4">
+      <div className="flex flex-col gap-1 pt-2 md:mt-4">
         <AuthButton type="submit" disabled={!canContinue} busy={busy}>
           {continueLabel}
         </AuthButton>
