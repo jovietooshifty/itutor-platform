@@ -13,7 +13,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
-import { AuthAlert, AuthButton, AuthField, AuthInput, AuthSelect, ULink } from '@/components/auth/v2/AuthKit';
+import { AUTH_INPUT_CLASS, AuthAlert, AuthButton, AuthField, AuthInput, AuthSelect, ULink } from '@/components/auth/v2/AuthKit';
 import { Chip } from '@/components/auth/v2/SignupV2';
 import SchoolPickerV2 from '@/components/auth/v2/SchoolPickerV2';
 import CountrySelect from '@/components/CountrySelect';
@@ -473,7 +473,7 @@ export function CountryScreen({ onDone }: StepProps) {
       onContinue={() => run(() => saveStep('country', { country }))}
     >
       <AuthField label="Country" htmlFor="wb-cty">
-        <CountrySelect value={country} onChange={setCountry} />
+        <CountrySelect value={country} onChange={setCountry} className={`${AUTH_INPUT_CLASS} ${country ? '' : 'text-ink-muted'}`} />
       </AuthField>
     </StepShell>
   );

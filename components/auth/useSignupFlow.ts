@@ -36,14 +36,14 @@ export const STEPS: { id: Step; label: string }[] = [
 ];
 
 export const YEAR_LEVELS = [
-  { value: 'SEA', label: 'SEA (10–11)' },
-  { value: 'Form 1', label: 'Form 1 (11–12)' },
-  { value: 'Form 2', label: 'Form 2 (12–13)' },
-  { value: 'Form 3', label: 'Form 3 (13–14)' },
-  { value: 'Form 4', label: 'Form 4 (14–15)' },
-  { value: 'Form 5', label: 'Form 5 (15–16)' },
-  { value: 'Lower 6', label: 'Lower 6 (16–17)' },
-  { value: 'Upper 6', label: 'Upper 6 (17–18)' },
+  { value: 'SEA', label: 'SEA' },
+  { value: 'Form 1', label: 'Form 1' },
+  { value: 'Form 2', label: 'Form 2' },
+  { value: 'Form 3', label: 'Form 3' },
+  { value: 'Form 4', label: 'Form 4' },
+  { value: 'Form 5', label: 'Form 5' },
+  { value: 'Lower 6', label: 'Lower 6' },
+  { value: 'Upper 6', label: 'Upper 6' },
 ];
 
 export const TUTOR_LEVELS = [

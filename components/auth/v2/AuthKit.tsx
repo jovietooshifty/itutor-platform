@@ -250,10 +250,12 @@ function CheckMark() {
   );
 }
 
-const INPUT =
+/** The sign-up input look, for a control that is not one of the Auth components (CountrySelect). */
+export const AUTH_INPUT_CLASS =
   'h-[50px] w-full min-w-0 rounded-[8px] bw-hair border-border-strong bg-surface-card px-[14px] ' +
   'text-[16px] text-ink placeholder:text-[#6b7a70] outline-none ' +
   'focus:border-brand-edge focus:shadow-[0_0_0_1px_#0f6e3f] disabled:opacity-60';
+const INPUT = AUTH_INPUT_CLASS;
 
 export function AuthInput({
   invalid,
