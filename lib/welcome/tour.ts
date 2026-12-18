@@ -50,7 +50,7 @@ const nav = (id: string) => tourTarget(`nav-${id}`);
 
 const TUTOR: TourStop[] = [
   { id: 'home', route: '/tutor/dashboard', targets: [tourTarget('urgent'), nav('home')], title: 'Anything urgent shows here first', body: 'When something needs you, it is at the top of Home. With nothing urgent, this is where it will appear.' },
-  { id: 'create-class', route: '/tutor/classes', targets: [tourTarget('create-class'), nav('classes')], title: 'Create and manage your classes here', body: 'Your classes live in one place.' },
+  { id: 'create-class', route: '/tutor/classes', targets: [tourTarget('create-class'), nav('classes')], title: 'Create and manage your classes here', body: 'Your classes live in one place.', phone: { targets: [nav('classes')] } },
   { id: 'class-card', route: '/tutor/classes', targets: [tourTarget('class-card')], onlyIfTarget: true, title: 'Sessions now live inside each class', body: 'Open a class to see its sessions. Private classes ask you to approve join requests.' },
   { id: 'messages', route: '/tutor/messages', targets: [tourTarget('message-list'), nav('messages')], title: 'New messages arrive here', body: 'The badge counts what you have not read.' },
   { id: 'business', route: null, targets: [nav('insights'), nav('coupons'), nav('profile')], title: 'My Business moved here', body: 'Insights and Coupons & promotions each have their own place now.', phone: { route: '/tutor/profile', targets: [tourTarget('coupons-row')], body: 'Coupons & promotions has its own place now. On a phone it is under Profile.' } },

@@ -64,6 +64,10 @@ describe('phone stops', () => {
     expect(resolveStop(stop('business'), true).targets).toEqual(['[data-tour="coupons-row"]']);
     expect(resolveStop(stop('feedback'), true).targets).toEqual(['[data-tour="feedback-row"]']);
   });
+  it('spotlights the Classes tab on a phone, so the page never scrolls to a button far down the list', () => {
+    expect(resolveStop(stop('create-class'), true).targets).toEqual(['[data-tour="nav-classes"]']);
+    expect(resolveStop(stop('create-class'), false).targets[0]).toContain('create-class');
+  });
   it('keeps the side-navigation stop on a desktop', () => {
     expect(resolveStop(stop('business'), false).route).toBeNull();
     expect(resolveStop(stop('feedback'), false).targets[0]).toContain('nav-clients');

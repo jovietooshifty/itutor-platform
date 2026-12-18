@@ -19,12 +19,19 @@ describe('welcomeClassNameError', () => {
 });
 
 describe('suggestClassName', () => {
-  it('builds from level, subject and first name', () => {
-    expect(suggestClassName({ firstName: 'Sam Lee', subject: 'Maths', level: 'Form 4' })).toBe('Form 4 Maths with Sam');
-    expect(suggestClassName({ firstName: 'Sam', subject: 'Maths' })).toBe('Maths with Sam');
-    expect(suggestClassName({ firstName: 'Sam' })).toBe('Sam’s class');
+  it('uses the create-class format: exam, subject, form level, last name', () => {
+    expect(suggestClassName({ fullName: 'Sam Lee', subject: 'Mathematics', level: 'FORM_4' })).toBe('CSEC Mathematics Form 4 with Lee');
+    expect(suggestClassName({ fullName: 'Sam Lee', subject: 'Chemistry', level: 'Form 2 (12–13)' })).toBe('Chemistry Form 2 with Lee');
+    expect(suggestClassName({ fullName: 'Sam Lee', subject: 'CAPE Chemistry', level: 'CAPE' })).toBe('CAPE Chemistry with Lee');
+  });
+  it('falls back when the class has no subject or level', () => {
+    expect(suggestClassName({ fullName: 'Sam Lee', subject: 'Maths' })).toBe('Maths with Lee');
+    expect(suggestClassName({ fullName: 'Sam Lee' })).toBe('Lee’s class');
     expect(suggestClassName({})).toBe('My class');
-    expect(welcomeClassNameError(suggestClassName({ firstName: 'Sam', subject: 'Maths' }), 'Ma')).toBeNull();
+  });
+  it('always passes the welcome rule', () => {
+    expect(welcomeClassNameError(suggestClassName({ fullName: 'Sam Lee', subject: 'Maths', level: 'FORM_3' }), 'Ma')).toBeNull();
+    expect(welcomeClassNameError(suggestClassName({ fullName: 'Sam Lee' }), 'Ma')).toBeNull();
   });
 });
 

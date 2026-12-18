@@ -24,18 +24,39 @@ export function welcomeClassNameError(name: string, oldName?: string | null): st
   return null;
 }
 
-/** "Form 4 Maths with Sam": level and subject of the class, then the tutor's first name. */
+const levelCode = (raw?: string | null): string => {
+  const t = (raw ?? '').trim().toUpperCase();
+  const m = t.match(/FORM[\s_]*([1-6])/);
+  if (m) return `FORM_${m[1]}`;
+  if (/^SEA\b/.test(t)) return 'SEA';
+  if (/^CAPE\b/.test(t)) return 'CAPE';
+  return '';
+};
+
+/**
+ * "CSEC Mathematics Form 4 with Smith": the same shape the Create a class form suggests
+ * (TutorClassNewV2): the exam, the subject, the form level, then the tutor's last name.
+ * Without a subject it falls back to the level, then to the tutor's name.
+ */
 export function suggestClassName({
-  firstName,
+  fullName,
   subject,
   level,
 }: {
-  firstName?: string | null;
+  fullName?: string | null;
   subject?: string | null;
   level?: string | null;
 }): string {
-  const first = (firstName ?? '').trim().split(/\s+/)[0] ?? '';
-  const topic = [level?.trim(), subject?.trim()].filter(Boolean).join(' ');
-  const name = topic ? (first ? `${topic} with ${first}` : topic) : first ? `${first}’s class` : 'My class';
-  return name.slice(0, NAME_MAX_LENGTH);
+  const words = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
+  const last = words.length > 1 ? words[words.length - 1] : words[0] ?? '';
+  const code = levelCode(level);
+  const exam = code === 'FORM_4' || code === 'FORM_5' ? 'CSEC' : code === 'CAPE' || code === 'SEA' ? code : null;
+  const form = code.startsWith('FORM_') ? `Form ${code.slice(5)}` : '';
+  const sub = (subject ?? '').trim();
+  if (!sub && !code) return last ? `${last}’s class` : 'My class';
+  const hasExam = /^(CSEC|CAPE|SEA)\b/.test(sub);
+  const base = [exam && !hasExam ? exam : null, sub || (code === 'CAPE' || code === 'SEA' ? null : 'Class'), form || null]
+    .filter(Boolean)
+    .join(' ');
+  return (last ? `${base} with ${last}` : base).slice(0, NAME_MAX_LENGTH);
 }

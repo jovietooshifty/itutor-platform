@@ -251,12 +251,13 @@ export function VerificationScreen({ step, onDone }: StepProps) {
 }
 
 // ── Rename class ───────────────────────────────────────────────────────────
-type PreviewState = { group: Record<string, any>; tutor: { id: string; name: string; avatarUrl: string | null }; first: string } | null;
+type PreviewState = { group: Record<string, any>; tutor: { id: string; name: string; avatarUrl: string | null } } | null;
 
 export function RenameClassScreen({ step, onDone }: StepProps) {
   const target = step.classToRename;
   const [name, setName] = useState('');
   const [preview, setPreview] = useState<PreviewState>(null);
+  const [fullName, setFullName] = useState('');
   const [touched, setTouched] = useState(false);
   const { busy, serverError, run } = useSave(onDone);
 
@@ -277,9 +278,9 @@ export function RenameClassScreen({ step, onDone }: StepProps) {
         ]);
         if (!live || !g) return;
         const full = ((p as any)?.full_name || (p as any)?.display_name || '').trim();
-        const first = full.split(/\s+/)[0] ?? '';
-        setPreview({ group: g, tutor: { id: uid, name: full || 'You', avatarUrl: (p as any)?.avatar_url ?? null }, first });
-        setName((cur) => (cur ? cur : suggestClassName({ firstName: first, subject: (g as any).subject, level: (g as any).form_level || (g as any).difficulty })));
+        setFullName(full);
+        setPreview({ group: g, tutor: { id: uid, name: full || 'You', avatarUrl: (p as any)?.avatar_url ?? null } });
+        setName((cur) => (cur ? cur : suggestClassName({ fullName: full, subject: (g as any).subject, level: (g as any).form_level || (g as any).difficulty })));
       } catch {
         /* the card is a courtesy: the name box still works without it */
       }
@@ -291,7 +292,7 @@ export function RenameClassScreen({ step, onDone }: StepProps) {
 
   if (!target) return null;
   const suggestion = preview
-    ? suggestClassName({ firstName: preview.first, subject: preview.group.subject, level: preview.group.form_level || preview.group.difficulty })
+    ? suggestClassName({ fullName, subject: preview.group.subject, level: preview.group.form_level || preview.group.difficulty })
     : null;
   const problem = welcomeClassNameError(name, target.name);
   const shown = serverError ?? (touched && problem ? problem : null);

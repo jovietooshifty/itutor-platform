@@ -26,6 +26,7 @@ type Box = { top: number; left: number; width: number; height: number };
 
 const PREFER_MS = 700; // how long a page's own marker gets before a nav fallback is used
 const GIVE_UP_MS = 3000;
+const GIVE_UP_DATA_MS = 5000; // a stop that waits on the page's own data (a class card) gets longer before it is skipped
 const PAD = 6;
 
 function visibleBox(selector: string): { el: Element; box: Box } | null {
@@ -133,7 +134,7 @@ export default function WelcomeTour() {
         setReady(true);
         return;
       }
-      if (!best && elapsed >= GIVE_UP_MS) {
+      if (!best && elapsed >= (stop.onlyIfTarget ? GIVE_UP_DATA_MS : GIVE_UP_MS)) {
         if (stop.onlyIfTarget) {
           go(nextStopIndex(stops, tour.index));
         } else {
@@ -224,7 +225,7 @@ export default function WelcomeTour() {
   }
 
   return (
-    <div className="fixed inset-0 z-[1000]" role="dialog" aria-modal="true" aria-label="Tour of what has changed">
+    <div className="fixed inset-0 z-[1000]" role="dialog" aria-modal="true" aria-label="Tour of what has changed" data-no-scroll-lock>
       {box ? (
         <motion.div
           aria-hidden

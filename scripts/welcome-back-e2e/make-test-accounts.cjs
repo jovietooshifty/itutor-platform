@@ -33,7 +33,7 @@ const A=[
  const t=out.tutor&&out.tutor.id;
  if(out.tutor&&(!only.length||only.includes('tutor'))){
  await sb.from('groups').delete().eq('tutor_id',t);
- const g=await sb.from('groups').insert({name:'Ma',tutor_id:t}).select('id').single();
+ const g=await sb.from('groups').insert({name:'Ma',tutor_id:t,subject:'Mathematics',form_level:'FORM_4'}).select('id').single();
  if(g.error) throw new Error('group: '+g.error.message);
  // a second class that already has an end date, to prove only the first one is asked
  const end=new Date();end.setMonth(end.getMonth()+6);
