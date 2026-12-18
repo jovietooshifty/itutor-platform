@@ -6,9 +6,11 @@
 //
 // Classes created before migration 200 have end_date IS NULL. Every new
 // class is required to have one ("ongoing / no end date" is not an
-// allowed class type), so these have to be filled in before the tutor
-// can manage classes or payouts. The gate that enforces that reads this
-// endpoint — see components/tutor/EndDateGate.tsx.
+// allowed class type), so these have to be filled in. Each class asks for its
+// own date inside the class (components/tutor/v2/ClassEndDateCard.tsx), and the
+// Home card (EndDatesPrompt) lists the classes that still need one. Nothing is
+// blocked for it any more: the old EndDateGate held the whole Classes and
+// Business sections behind this form.
 // =====================================================
 
 import { NextRequest, NextResponse } from 'next/server';

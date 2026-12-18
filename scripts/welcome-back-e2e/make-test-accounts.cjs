@@ -13,9 +13,12 @@ const A=[
  {key:'control',email:'jovangoodluck+wbdone@myitutor.com',username:'wbdone26',name:'Done Student',role:'student',extra:{billing_mode:'self_allowed',form_level:'Form 4',welcome_back_version:1}},
 ];
 (async()=>{
- const out={};
+ const only=(process.env.WB_ONLY||'').split(',').filter(Boolean);
+ const prev=(()=>{try{return JSON.parse(fs.readFileSync(process.argv[2],'utf8'));}catch{return {};}})();
+ const out=only.length?{...prev}:{};
  let page=1,users=[];for(;;){const {data}=await sb.auth.admin.listUsers({page,perPage:1000});users=users.concat(data.users);if(data.users.length<1000)break;page++;}
  for(const a of A){
+  if(only.length&&!only.includes(a.key)) continue;
   const password=pw();
   let u=users.find(x=>(x.email||'').toLowerCase()===a.email);
   if(u){const {error}=await sb.auth.admin.updateUserById(u.id,{password,email_confirm:true});if(error)throw error;}
@@ -27,14 +30,20 @@ const A=[
   out[a.key]={email:a.email,password,id:u.id,username:a.username};
  }
  // tutor extras: a short-named class and a payout account with no address
- const t=out.tutor.id;
+ const t=out.tutor&&out.tutor.id;
+ if(out.tutor&&(!only.length||only.includes('tutor'))){
  await sb.from('groups').delete().eq('tutor_id',t);
  const g=await sb.from('groups').insert({name:'Ma',tutor_id:t}).select('id').single();
  if(g.error) throw new Error('group: '+g.error.message);
+ // a second class that already has an end date, to prove only the first one is asked
+ const end=new Date();end.setMonth(end.getMonth()+6);
+ const g2=await sb.from('groups').insert({name:'Form 4 Chemistry with Asha',tutor_id:t,subject:'Chemistry',end_date:end.toISOString().slice(0,10)});
+ if(g2.error) console.log('second class note:',g2.error.message);
  await sb.from('tutor_payout_accounts').delete().eq('tutor_id',t);
  const pa=await sb.from('tutor_payout_accounts').insert({tutor_id:t,account_type:'savings',payout_currency:'TTD',payout_metadata:{}});
  if(pa.error) console.log('payout account insert note:',pa.error.message);
  out.tutor.groupId=g.data.id;
+ }
  fs.writeFileSync(process.argv[2],JSON.stringify(out,null,2));
  console.log('ok',Object.keys(out).join());
 })().catch(e=>{console.log('ERR',e.message);process.exit(1);});

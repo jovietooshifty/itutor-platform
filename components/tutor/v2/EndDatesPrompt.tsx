@@ -1,13 +1,13 @@
 'use client';
 
 /**
- * The Home card that asks a tutor to give their older classes an end date.
+ * The Home card that points a tutor to the classes that still need an end date.
  *
- * It replaces meeting the form in the middle of the Welcome back tour (EndDateGate
- * stands aside while a tour runs, so the tutor sees their classes). The card waits
- * until the tour is over, then appears here once, with a button to the form.
- * Classes created since migration 200 always have an end date, so it only ever
- * shows for older ones and disappears for good when the list is empty.
+ * The date itself is entered inside each class (ClassEndDateCard), one class at a time;
+ * this card only names the classes and links to them. It waits until the Welcome back
+ * tour is over so it is not on screen while the tour points at Home. Classes made since
+ * migration 200 always have an end date, so it only shows for older ones and goes away
+ * once every class has one.
  */
 
 import { useEffect, useState } from 'react';
@@ -15,9 +15,11 @@ import { useRouter } from 'next/navigation';
 import { Button, Card } from '@/components/ui';
 import { TOUR_ENDED_EVENT, tourRunning } from '@/lib/welcome/tour';
 
+type Pending = { id: string; name: string };
+
 export default function EndDatesPrompt({ className }: { className?: string }) {
   const router = useRouter();
-  const [count, setCount] = useState(0);
+  const [classes, setClasses] = useState<Pending[]>([]);
   const [touring, setTouring] = useState(true);
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export default function EndDatesPrompt({ className }: { className?: string }) {
     fetch('/api/tutor/classes/end-dates', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (live && d && Array.isArray(d.classes)) setCount(d.classes.length);
+        if (live && d && Array.isArray(d.classes)) setClasses(d.classes);
       })
       .catch(() => undefined);
     return () => {
@@ -40,18 +42,23 @@ export default function EndDatesPrompt({ className }: { className?: string }) {
     };
   }, []);
 
-  if (touring || count === 0) return null;
+  if (touring || classes.length === 0) return null;
+  const one = classes.length === 1;
   return (
     <Card
       tone="alert"
       eyebrow="Needs your attention"
-      title="Add end dates to your classes"
-      body={`${count === 1 ? 'One class needs' : `${count} classes need`} a date it finishes, so students stop being billed once it ends. You need this to keep managing classes and payouts.`}
+      title={one ? `Add an end date to ${classes[0].name}` : `${classes.length} classes need an end date`}
+      body="Students are billed until a class has a date it finishes. Open the class to set it."
       className={className}
     >
-      <Button variant="primary" size="md" className="mt-ds-2 self-start" onClick={() => router.push('/tutor/classes')}>
-        Add end dates
-      </Button>
+      <div className="mt-ds-2 flex flex-wrap gap-ds-2">
+        {classes.slice(0, 3).map((c) => (
+          <Button key={c.id} variant="primary" size="md" onClick={() => router.push(`/tutor/classes/${c.id}`)}>
+            {one ? 'Open class' : c.name}
+          </Button>
+        ))}
+      </div>
     </Card>
   );
 }
