@@ -119,12 +119,9 @@ describe('student plan', () => {
 });
 
 describe('parent plan', () => {
-  it('asks for a name and an optional phone', () => {
+  it('asks for a name and never for a phone number', () => {
     const plan = buildWelcomePlan({ ...base, role: 'parent', full_name: 'jsmith', display_name: null, phone_number: null })!;
-    expect(plan.steps).toEqual([
-      expect.objectContaining({ id: 'full_name', required: true }),
-      expect.objectContaining({ id: 'phone', required: false }),
-    ]);
+    expect(plan.steps).toEqual([expect.objectContaining({ id: 'full_name', required: true })]);
   });
 });
 

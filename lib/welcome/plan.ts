@@ -136,8 +136,8 @@ export function buildWelcomePlan(input: PlanInput): WelcomePlan | null {
     if (!hasSchool(input)) steps.push({ id: 'school', required: false });
     // Subjects waits on open question 10 (two places store them).
   } else {
+    // Parents are not asked for a phone number (owner, 18 Dec 2026): a name is all they are asked.
     nameSteps();
-    if (blank(input.phone_number)) steps.push({ id: 'phone', required: false });
   }
 
   return { role, greetingName: greetingName(input), steps };
