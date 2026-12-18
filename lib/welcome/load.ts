@@ -5,6 +5,7 @@
 // themselves. Every failure returns null: the flow fails OPEN, a user is never
 // locked out because a read broke or migration 342 is not applied yet.
 
+import { classNameLetterCount, CLASS_NAME_MIN_LETTERS } from '@/lib/classes/classNameRule';
 import { addressComplete, sanitizeAddress } from '@/lib/tutor/payoutAddress';
 import type { PlanInput } from './plan';
 
@@ -13,9 +14,9 @@ type Db = ReturnType<typeof import('@/lib/supabase/server').getServiceClient>;
 const PROFILE_COLUMNS =
   'role, username, display_name, full_name, phone_number, school, institution_id, country, form_level, tutor_verification_status, welcome_back_version';
 
-/** A class name "under 3 letters" counts letters only, so "A1" and "12" both qualify. */
+/** The class-name rule (lib/classes/classNameRule): under 3 letters, so "A1" and "12" both qualify. */
 export const classNameTooShort = (name: string | null | undefined) =>
-  (name ?? '').replace(/[^\p{L}]/gu, '').length < 3;
+  classNameLetterCount(name) < CLASS_NAME_MIN_LETTERS;
 
 export async function loadPlanInput(db: Db, userId: string): Promise<PlanInput | null> {
   const { data: profile, error } = await db.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle();
@@ -39,6 +40,7 @@ export async function loadPlanInput(db: Db, userId: string): Promise<PlanInput |
     country: str('country'),
     form_level: str('form_level'),
     tutor_verification_status: str('tutor_verification_status'),
+    verificationV2Status: null,
     nameLocked: false,
     shortClass: null,
     payoutAddressMissing: false,
@@ -50,11 +52,12 @@ export async function loadPlanInput(db: Db, userId: string): Promise<PlanInput |
   // The ID check sets a verified tutor's legal name and locks it (migrations 277, 278).
   const { data: v2 } = await db
     .from('tutor_verification_v2')
-    .select('name_locked_at, identity_status')
+    .select('name_locked_at, identity_status, status')
     .eq('tutor_id', userId)
     .maybeSingle();
   if (v2) {
-    const row = v2 as { name_locked_at?: string | null; identity_status?: string | null };
+    const row = v2 as { name_locked_at?: string | null; identity_status?: string | null; status?: string | null };
+    input.verificationV2Status = row.status ?? null;
     input.nameLocked =
       !!row.name_locked_at || ['pending', 'processing', 'verified'].includes(row.identity_status ?? '');
   }

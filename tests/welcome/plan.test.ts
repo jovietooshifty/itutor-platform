@@ -13,6 +13,7 @@ const base: PlanInput = {
   country: 'TT',
   form_level: 'Form 4',
   tutor_verification_status: 'VERIFIED',
+  verificationV2Status: null,
   nameLocked: false,
   shortClass: null,
   payoutAddressMissing: false,

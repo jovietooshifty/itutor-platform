@@ -36,6 +36,8 @@ export interface WelcomeStep {
   prefill?: NamePrefill;
   /** verification only: the profile's verification status, as stored. */
   verificationStatus?: string | null;
+  /** verification only: the new system's record status (IN_PROGRESS means a half-finished application). */
+  verificationV2Status?: string | null;
   /** rename_class only: the live class whose name is too short. */
   classToRename?: { id: string; name: string };
 }
@@ -59,6 +61,8 @@ export interface PlanInput {
   country: string | null;
   form_level: string | null;
   tutor_verification_status: string | null;
+  /** The tutor's record in the new verification system, if they have one. */
+  verificationV2Status: string | null;
   /** Tutor whose legal name is set by the ID check: asked for no name. */
   nameLocked: boolean;
   /** Tutor's first live class whose name is under 3 letters, if any. */
@@ -107,7 +111,12 @@ export function buildWelcomePlan(input: PlanInput): WelcomePlan | null {
     // again" before they see the flow, so there is nothing to show until then.
     const status = (input.tutor_verification_status ?? '').toUpperCase() || null;
     if (status !== 'VERIFIED') {
-      steps.push({ id: 'verification', required: false, verificationStatus: status });
+      steps.push({
+        id: 'verification',
+        required: false,
+        verificationStatus: status,
+        verificationV2Status: (input.verificationV2Status ?? '').toUpperCase() || null,
+      });
     }
 
     if (input.shortClass) {
