@@ -9,6 +9,7 @@ import {
 } from '@/lib/auth/adminAccess';
 import { isSameOriginPath } from '@/lib/utils/safeRedirect';
 import { adoptFinderRunFromCookie } from '@/lib/finder/adoptFromCookie';
+import { welcomeFlowPathIfPending } from '@/lib/welcome/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -241,6 +242,14 @@ export async function GET(request: NextRequest) {
       }
       console.log('➡️ Redirecting to role selection');
       return NextResponse.redirect(new URL(completeRolePath(), request.url));
+    }
+
+    // The Welcome back flow for existing users goes ahead of the year-level detour
+    // below: the flow asks for the year level itself. The destination is remembered
+    // and honoured when the flow ends. Null when the flag is off or anything fails.
+    if (role === 'student' || role === 'parent' || role === 'tutor') {
+      const welcomePath = await welcomeFlowPathIfPending(getServiceClient(), userId, safeRedirect);
+      if (welcomePath) return NextResponse.redirect(new URL(welcomePath, request.url));
     }
 
     // Check if profile is complete based on role
