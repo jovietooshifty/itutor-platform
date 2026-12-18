@@ -10,16 +10,19 @@
  * the user has touched it, with a quick shake that reduced motion turns off.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
-import { AuthAlert, AuthButton, AuthField, AuthInput, AuthLead, AuthSelect, AuthTitle, ULink } from '@/components/auth/v2/AuthKit';
+import { AuthAlert, AuthButton, AuthField, AuthInput, AuthSelect, ULink } from '@/components/auth/v2/AuthKit';
 import { Chip } from '@/components/auth/v2/SignupV2';
 import SchoolPickerV2 from '@/components/auth/v2/SchoolPickerV2';
 import CountrySelect from '@/components/CountrySelect';
 import { YEAR_LEVELS } from '@/components/auth/useSignupFlow';
 import type { Institution } from '@/lib/hooks/useInstitutionsSearch';
-import { classNameError } from '@/lib/classes/classNameRule';
+import ClassCard, { type ClassCardData } from '@/components/marketplace/ClassCard';
+import { supabase } from '@/lib/supabase/client';
+import { classCardFromGroup } from '@/lib/welcome/classPreview';
+import { suggestClassName, welcomeClassNameError } from '@/lib/welcome/className';
 import { addressMissing, COUNTRIES, EMPTY_ADDRESS, sanitizeAddress, TT_REGIONS, type PayoutAddress } from '@/lib/tutor/payoutAddress';
 import { parseCountry, parseFullName, parsePhone } from '@/lib/welcome/answers';
 import type { WelcomeStep } from '@/lib/welcome/plan';
@@ -75,14 +78,14 @@ function StepShell({
   const reduce = useReducedMotion();
   return (
     <form
-      className="flex flex-1 flex-col gap-[14px]"
+      className="flex flex-1 flex-col gap-[14px] md:flex-none md:gap-[18px]"
       onSubmit={(e) => {
         e.preventDefault();
         if (canContinue && !busy) onContinue();
       }}
     >
-      <AuthTitle>{title}</AuthTitle>
-      {lead ? <AuthLead>{lead}</AuthLead> : null}
+      <h1 className="font-display text-[30px] font-extrabold leading-[1.1] tracking-[-0.3px] text-ink md:text-[40px] md:tracking-[-0.5px]">{title}</h1>
+      {lead ? <p className="-mt-1 text-[16px] leading-[1.4] text-ink-muted md:text-[19px]">{lead}</p> : null}
       {children}
       {error ? (
         <motion.div
@@ -93,7 +96,7 @@ function StepShell({
           <AuthAlert>{error}</AuthAlert>
         </motion.div>
       ) : null}
-      <div className="mt-auto flex flex-col gap-1 pt-2">
+      <div className="mt-auto flex flex-col gap-1 pt-2 md:mt-4">
         <AuthButton type="submit" disabled={!canContinue} busy={busy}>
           {continueLabel}
         </AuthButton>
@@ -248,18 +251,55 @@ export function VerificationScreen({ step, onDone }: StepProps) {
 }
 
 // ── Rename class ───────────────────────────────────────────────────────────
+type PreviewState = { group: Record<string, any>; tutor: { id: string; name: string; avatarUrl: string | null }; first: string } | null;
+
 export function RenameClassScreen({ step, onDone }: StepProps) {
   const target = step.classToRename;
-  const [name, setName] = useState(target?.name ?? '');
+  const [name, setName] = useState('');
+  const [preview, setPreview] = useState<PreviewState>(null);
   const [touched, setTouched] = useState(false);
   const { busy, serverError, run } = useSave(onDone);
-  const problem = classNameError(name);
-  const shown = serverError ?? (touched && problem ? problem : null);
+
+  // The class as it is stored and the tutor's name as they just entered it. The
+  // suggestion is built from those two, and replaces the old name in the box when
+  // that name would not pass anyway.
+  useEffect(() => {
+    if (!target) return;
+    let live = true;
+    (async () => {
+      try {
+        const { data: auth } = await supabase.auth.getUser();
+        const uid = auth.user?.id;
+        if (!uid) return;
+        const [{ data: g }, { data: p }] = await Promise.all([
+          supabase.from('groups').select('*').eq('id', target.id).maybeSingle(),
+          supabase.from('profiles').select('full_name, display_name, avatar_url').eq('id', uid).maybeSingle(),
+        ]);
+        if (!live || !g) return;
+        const full = ((p as any)?.full_name || (p as any)?.display_name || '').trim();
+        const first = full.split(/\s+/)[0] ?? '';
+        setPreview({ group: g, tutor: { id: uid, name: full || 'You', avatarUrl: (p as any)?.avatar_url ?? null }, first });
+        setName((cur) => (cur ? cur : suggestClassName({ firstName: first, subject: (g as any).subject, level: (g as any).form_level || (g as any).difficulty })));
+      } catch {
+        /* the card is a courtesy: the name box still works without it */
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [target]);
+
   if (!target) return null;
+  const suggestion = preview
+    ? suggestClassName({ firstName: preview.first, subject: preview.group.subject, level: preview.group.form_level || preview.group.difficulty })
+    : null;
+  const problem = welcomeClassNameError(name, target.name);
+  const shown = serverError ?? (touched && problem ? problem : null);
+  const card: ClassCardData | null = preview ? classCardFromGroup(preview.group, preview.tutor, name.trim() || target.name) : null;
   return (
     <StepShell
       title="Give your class a name"
-      lead={`Your class is called “${target.name}”. Families see the name when they browse, so give it one they can understand.`}
+      lead={`Your class is called “${target.name}”. This is how students and parents will see it when they browse.`}
       error={shown}
       canContinue={!problem}
       busy={busy}
@@ -283,6 +323,23 @@ export function RenameClassScreen({ step, onDone }: StepProps) {
       <AuthField label="Class name" htmlFor="wb-class">
         <AuthInput id="wb-class" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setTouched(true)} invalid={touched && !!problem} />
       </AuthField>
+      {suggestion && name.trim() !== suggestion ? (
+        <button
+          type="button"
+          onClick={() => setName(suggestion)}
+          className="-mt-1 w-fit rounded-full bw-hair border-border bg-surface-card px-4 py-2 text-left text-[15px] font-bold text-ink md:text-[16px]"
+        >
+          Suggested: {suggestion}
+        </button>
+      ) : null}
+      {card ? (
+        <div className="flex flex-col gap-2">
+          <span className="text-[13px] font-extrabold uppercase tracking-[0.06em] text-ink-muted">How it looks on the marketplace</span>
+          <div className="pointer-events-none max-w-[360px]" aria-hidden>
+            <ClassCard l={card} href="#" />
+          </div>
+        </div>
+      ) : null}
     </StepShell>
   );
 }
@@ -311,7 +368,7 @@ export function SchoolScreen({ onDone, onSkip, role }: StepProps & { role: 'tuto
 }
 
 // ── Payout address ─────────────────────────────────────────────────────────
-export function PayoutAddressScreen({ onDone }: StepProps) {
+export function PayoutAddressScreen({ step, onDone }: StepProps) {
   const [a, setA] = useState<PayoutAddress>({ ...EMPTY_ADDRESS });
   const [touched, setTouched] = useState(false);
   const { busy, serverError, run } = useSave(onDone);
@@ -320,8 +377,8 @@ export function PayoutAddressScreen({ onDone }: StepProps) {
   const shown = serverError ?? (touched && problem ? problem : null);
   return (
     <StepShell
-      title="Where should we send your payout paperwork?"
-      lead="Your payout address is kept with your bank details. Only you and our payments team can see it."
+      title={step.payoutLast4 ? `What is the billing address for the card ending in ${step.payoutLast4}?` : 'What is the billing address for your payout card?'}
+      lead="This is the address your bank has on file for it. It is kept with your payout details, and only you and our payments team can see it."
       error={shown}
       canContinue={!problem}
       busy={busy}

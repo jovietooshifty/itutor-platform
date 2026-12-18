@@ -15,7 +15,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { AuthButton, AuthLead, AuthTitle, Wordmark } from '@/components/auth/v2/AuthKit';
+import { AuthButton, Wordmark } from '@/components/auth/v2/AuthKit';
 import { BEATS, greetingText, LAST_BEAT, msUntilNextBeat, type BeatId } from '@/lib/welcome/beats';
 
 export default function WelcomeIntro({ firstName, onContinue }: { firstName: string | null; onContinue: () => void }) {
@@ -52,12 +52,12 @@ export default function WelcomeIntro({ firstName, onContinue }: { firstName: str
     // Tap-to-skip is a convenience for pointer users; keyboard users get the same
     // result from the timeline, and the button below is reachable once it shows.
     <div
-      className="flex flex-1 flex-col"
+      className="flex flex-1 flex-col md:justify-center md:gap-10"
       onClick={() => {
         if (beat !== LAST_BEAT) setBeat(LAST_BEAT);
       }}
     >
-      <div className="flex flex-1 items-center justify-center" aria-live="polite">
+      <div className="flex flex-1 items-center justify-center md:flex-none" aria-live="polite">
         <AnimatePresence mode="wait" initial={false}>
           {beat === 'arrive' ? (
             <motion.div key="arrive" {...fade} className="text-center">
@@ -66,17 +66,17 @@ export default function WelcomeIntro({ firstName, onContinue }: { firstName: str
           ) : null}
           {beat === 'greet' ? (
             <motion.div key="greet" {...fade} className="text-center">
-              <AuthTitle size={34}>{greetingText(firstName)}</AuthTitle>
+              <h1 className="font-display text-[34px] font-extrabold leading-[1.04] tracking-[-0.34px] text-ink md:text-[60px] md:tracking-[-0.8px]">{greetingText(firstName)}</h1>
             </motion.div>
           ) : null}
           {beat === 'tease' || beat === 'invite' ? (
             <motion.div key="tease" {...fade} className="text-center">
-              <AuthLead>A lot has changed since you’ve been gone.</AuthLead>
+              <p className="text-[16px] leading-[1.35] text-ink-muted md:text-[24px]">A lot has changed since you’ve been gone.</p>
             </motion.div>
           ) : null}
         </AnimatePresence>
       </div>
-      <div className="min-h-[64px]">
+      <div className="min-h-[64px] md:mx-auto md:w-full md:max-w-[360px]">
         {beat === 'invite' ? (
           <motion.div {...fade} ref={buttonWrap}>
             <AuthButton onClick={onContinue}>

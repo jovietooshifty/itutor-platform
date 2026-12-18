@@ -12,7 +12,7 @@ const log=(...a)=>console.log(`[${who}]`,...a);
  const errors=[];p.on('pageerror',e=>errors.push('pageerror: '+e.message));p.on('console',m=>{if(m.type()==='error')errors.push('console: '+m.text().slice(0,160));});
  p.on('response',r=>{if(r.status()>=500)errors.push('HTTP '+r.status()+' '+r.url().replace(BASE,''));});
  let n=0;const shot=async(l)=>{n++;await p.screenshot({path:`${SP}/shots/${who}-${String(n).padStart(2,'0')}-${l}.png`});};
- await p.goto(BASE+'/login',{waitUntil:'domcontentloaded'});
+ await p.goto(BASE+'/login'+(process.env.WB_REDIRECT?'?redirect='+encodeURIComponent(process.env.WB_REDIRECT):''),{waitUntil:'domcontentloaded'});
  await p.waitForSelector('#login-email',{timeout:90000});
  await p.fill('#login-email',acc[who].email);await p.fill('#login-password',acc[who].password);
  await p.click('button[type=submit]');
@@ -45,11 +45,14 @@ const log=(...a)=>console.log(`[${who}]`,...a);
      log(await next.isDisabled()?'PASS: Next disabled for a bad phone':'FAIL: bad phone accepted');await shot('phone-invalid');
      await p.fill('#wb-phone','+1 868 555 0142');await next.click();
    } else if(/class a name|name your class|give your class/i.test(t)){
-     await p.fill('#wb-class','Maths Foundations');await next.click();
+     const suggested=await p.locator('#wb-class').inputValue();log('class box prefilled with:',suggested);
+     await p.fill('#wb-class','CCC');await p.locator('#wb-class').blur();await p.waitForTimeout(300);
+     log(await next.isDisabled()?'PASS: CCC is refused':'FAIL: CCC accepted');
+     await p.fill('#wb-class',suggested||'Maths Foundations with Asha');await shot('class-step');await next.click();
    } else if(/where do you teach|which school/i.test(t)){
      await p.getByText('Skip for now').click();
    } else if(/payout/i.test(t)){
-     await p.fill('#wb-a1','12 Test Street');await p.fill('#wb-city','Port of Spain');await p.selectOption('#wb-region',{index:1});await next.click();
+     log('payout title:',t);await shot('payout-step');await p.fill('#wb-a1','12 Test Street');await p.fill('#wb-city','Port of Spain');log('region options:',JSON.stringify((await p.locator('#wb-region option').allInnerTexts()).slice(0,3)));await p.selectOption('#wb-region',{index:1});await next.click();
    } else if(/what year/i.test(t)){
      await p.getByRole('button',{name:'Form 4'}).click();await next.click();
    } else if(/where do you live/i.test(t)){

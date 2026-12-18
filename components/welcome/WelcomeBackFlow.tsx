@@ -15,10 +15,12 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { AuthAlert, AuthFrame, AuthMain, Wordmark } from '@/components/auth/v2/AuthKit';
+import { AuthAlert, Wordmark } from '@/components/auth/v2/AuthKit';
+import { DS_ROOT_CLASS } from '@/components/ui';
 import type { WelcomePlan, WelcomeStep } from '@/lib/welcome/plan';
 import WelcomeIntro from './WelcomeIntro';
 import { startTour } from '@/lib/welcome/tour';
+import { HOME, isHomePath } from '@/lib/welcome/home';
 import {
   CountryScreen,
   FullNameScreen,
@@ -32,12 +34,6 @@ import {
   YearLevelScreen,
   type StepProps,
 } from './WelcomeSteps';
-
-const HOME: Record<string, string> = {
-  tutor: '/tutor/dashboard',
-  student: '/student/dashboard',
-  parent: '/parent/dashboard',
-};
 
 /** Steps still to show: an optional step skipped or handed off in this tab is not asked again. */
 function stepsToShow(plan: WelcomePlan): WelcomeStep[] {
@@ -68,6 +64,15 @@ function renderStep(step: WelcomeStep, plan: WelcomePlan, props: StepProps) {
   }
 }
 
+/** The flow's own page frame: the phone column on a phone, a wider readable column on a desktop. */
+function WelcomeFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className={`${DS_ROOT_CLASS} min-h-[100dvh] bg-surface-page font-body text-ink`}>
+      <div className="mx-auto flex min-h-[100dvh] w-full max-w-[440px] flex-col md:max-w-[760px] md:pt-10">{children}</div>
+    </div>
+  );
+}
+
 export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: WelcomePlan; next: string | null }) {
   const router = useRouter();
   const reduce = useReducedMotion();
@@ -80,10 +85,12 @@ export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: We
 
   /** Where to go when the flow ends: the remembered path, else the Finder backfill, else Home. */
   const leave = useCallback(async () => {
-    if (next) return router.replace(next);
+    // A deep link to somewhere other than Home (a QR code, a shared class) is honoured
+    // and skips the tour. Home is not a deep link: a login that remembered
+    // /tutor/dashboard still gets the tour. Settings has "Replay tour".
+    if (next && !isHomePath(next, plan.role)) return router.replace(next);
     // The tour is armed before anything else and only draws on the app's own pages
     // (NewUiShell), so after the one-time Finder the user meets it on their first page.
-    // A deep link the user came for skips it; Settings has "Replay tour".
     const verification = plan.steps.find((s) => s.id === 'verification');
     const first = startTour(window.sessionStorage, plan.role, {
       reverify: verification?.verificationStatus === 'REVERIFICATION_REQUIRED',
@@ -97,7 +104,7 @@ export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: We
         /* fall through to Home */
       }
     }
-    router.replace(first ?? HOME[plan.role] ?? '/');
+    router.replace(first ?? next ?? HOME[plan.role] ?? '/');
   }, [next, plan, router]);
 
   /** The server decides whether the flow is really finished. */
@@ -150,7 +157,7 @@ export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: We
     : { initial: { opacity: 0, x: 28 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: -28 } };
 
   return (
-    <AuthFrame>
+    <WelcomeFrame>
       <div className="flex h-[60px] shrink-0 items-center justify-between px-5">
         <Wordmark />
       </div>
@@ -159,7 +166,7 @@ export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: We
           <div className="h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: `${Math.max(progress, 6)}%` }} />
         </div>
       ) : null}
-      <AuthMain>
+      <main className="flex flex-1 flex-col gap-[14px] px-5 pb-6 pt-1 md:px-8 md:pb-12 md:pt-6">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={phase === 'welcome' ? 'welcome' : `step-${current?.id ?? 'none'}-${index}`}
@@ -187,7 +194,7 @@ export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: We
             ) : null}
           </motion.div>
         </AnimatePresence>
-      </AuthMain>
-    </AuthFrame>
+      </main>
+    </WelcomeFrame>
   );
 }

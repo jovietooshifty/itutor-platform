@@ -58,6 +58,10 @@ describe('tutor plan', () => {
       })
     ).toEqual(['full_name', 'phone', 'verification', 'rename_class', 'school', 'payout_address']);
   });
+  it('carries the payout card digits to the address step', () => {
+    const plan = buildWelcomePlan({ ...base, payoutAddressMissing: true, payoutLast4: '4242' })!;
+    expect(plan.steps.find((x) => x.id === 'payout_address')?.payoutLast4).toBe('4242');
+  });
   it('does not ask a tutor with a locked legal name for a name', () => {
     expect(ids({ full_name: 'Jane', display_name: 'Jane', nameLocked: true })).not.toContain('full_name');
   });

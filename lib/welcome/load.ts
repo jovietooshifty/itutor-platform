@@ -73,11 +73,14 @@ export async function loadPlanInput(db: Db, userId: string): Promise<PlanInput |
 
   const { data: account } = await db
     .from('tutor_payout_accounts')
-    .select('payout_metadata')
+    .select('payout_metadata, payout_account_identifier')
     .eq('tutor_id', userId)
     .maybeSingle();
   if (account) {
-    const meta = (account as { payout_metadata?: Record<string, unknown> | null }).payout_metadata ?? {};
+    const row = account as { payout_metadata?: Record<string, unknown> | null; payout_account_identifier?: string | null };
+    const meta = row.payout_metadata ?? {};
+    const digits = (row.payout_account_identifier ?? '').replace(/\D/g, '');
+    input.payoutLast4 = digits.length >= 4 ? digits.slice(-4) : null;
     const structured = meta.address_details ? addressComplete(sanitizeAddress(meta.address_details)) : false;
     const legacy = typeof meta.address === 'string' && meta.address.trim() !== '';
     input.payoutAddressMissing = !structured && !legacy;

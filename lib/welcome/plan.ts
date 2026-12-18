@@ -40,6 +40,8 @@ export interface WelcomeStep {
   verificationV2Status?: string | null;
   /** rename_class only: the live class whose name is too short. */
   classToRename?: { id: string; name: string };
+  /** payout_address only: the last 4 digits of the payout account the tutor entered, if any. */
+  payoutLast4?: string | null;
 }
 
 export interface WelcomePlan {
@@ -69,6 +71,8 @@ export interface PlanInput {
   shortClass: { id: string; name: string } | null;
   /** Tutor has a payout account with no address in either format. */
   payoutAddressMissing: boolean;
+  /** Last 4 digits of that payout account, so the address screen can name it. */
+  payoutLast4?: string | null;
   /** profiles.welcome_back_version, or null when the column is not there yet. */
   welcomeBackVersion: number | null;
 }
@@ -124,7 +128,7 @@ export function buildWelcomePlan(input: PlanInput): WelcomePlan | null {
     }
     if (!hasSchool(input)) steps.push({ id: 'school', required: false });
     // Always last.
-    if (input.payoutAddressMissing) steps.push({ id: 'payout_address', required: true });
+    if (input.payoutAddressMissing) steps.push({ id: 'payout_address', required: true, payoutLast4: input.payoutLast4 ?? null });
   } else if (role === 'student') {
     nameSteps();
     if (blank(input.form_level)) steps.push({ id: 'year_level', required: true });
