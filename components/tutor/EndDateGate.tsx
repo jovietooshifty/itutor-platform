@@ -22,6 +22,7 @@ import Link from 'next/link';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import TutorV2Shell from '@/components/tutor/v2/TutorV2Shell';
 import { Button, Card } from '@/components/ui';
+import { TOUR_ENDED_EVENT, tourRunning } from '@/lib/welcome/tour';
 
 type PendingClass = {
   id: string;
@@ -36,6 +37,16 @@ export default function EndDateGate({ children }: { children: React.ReactNode })
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // The Welcome back tour walks through /tutor/classes. The form would hide the classes
+  // it is pointing at (and a tutor might start filling it in mid-tour), so the gate
+  // stands aside until the tour ends; Home then carries the prompt (EndDatesPrompt).
+  const [touring, setTouring] = useState(false);
+  useEffect(() => {
+    const sync = () => setTouring(tourRunning(window.sessionStorage));
+    sync();
+    window.addEventListener(TOUR_ENDED_EVENT, sync);
+    return () => window.removeEventListener(TOUR_ENDED_EVENT, sync);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -56,6 +67,7 @@ export default function EndDateGate({ children }: { children: React.ReactNode })
     load();
   }, [load]);
 
+  if (touring) return <>{children}</>;
   // Still checking — render nothing rather than flashing the gate.
   if (pending === null) return null;
   if (pending.length === 0) return <>{children}</>;

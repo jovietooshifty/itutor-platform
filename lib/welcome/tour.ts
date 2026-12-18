@@ -23,7 +23,20 @@ export interface TourStop {
   title: string;
   body: string;
   onlyIfTarget?: boolean;
+  /**
+   * What changes on a phone, where the side navigation is not there: the same stop
+   * can need another page (Profile holds Feedback and Coupons) and other targets.
+   */
+  phone?: Partial<Pick<TourStop, 'route' | 'targets' | 'title' | 'body'>>;
 }
+
+/** The stop as it should be shown on this device. */
+export function resolveStop(stop: TourStop, isPhone: boolean): TourStop {
+  return isPhone && stop.phone ? { ...stop, ...stop.phone } : stop;
+}
+
+/** Fired on window when a tour ends or is skipped, so a page that stood aside for it can come back. */
+export const TOUR_ENDED_EVENT = 'itutor:tour-ended';
 
 export interface TourState {
   role: WelcomeRole;
@@ -40,8 +53,8 @@ const TUTOR: TourStop[] = [
   { id: 'create-class', route: '/tutor/classes', targets: [tourTarget('create-class'), nav('classes')], title: 'Create and manage your classes here', body: 'Your classes live in one place.' },
   { id: 'class-card', route: '/tutor/classes', targets: [tourTarget('class-card')], onlyIfTarget: true, title: 'Sessions now live inside each class', body: 'Open a class to see its sessions. Private classes ask you to approve join requests.' },
   { id: 'messages', route: '/tutor/messages', targets: [tourTarget('message-list'), nav('messages')], title: 'New messages arrive here', body: 'The badge counts what you have not read.' },
-  { id: 'business', route: null, targets: [nav('insights'), nav('coupons'), nav('profile')], title: 'My Business moved here', body: 'Insights and Coupons & promotions each have their own place now. On a phone, find them under Profile.' },
-  { id: 'feedback', route: null, targets: [nav('clients'), nav('profile')], title: 'Feedback has moved', body: 'It used to be called Clients. Feedback is on by default.' },
+  { id: 'business', route: null, targets: [nav('insights'), nav('coupons'), nav('profile')], title: 'My Business moved here', body: 'Insights and Coupons & promotions each have their own place now.', phone: { route: '/tutor/profile', targets: [tourTarget('coupons-row')], body: 'Coupons & promotions has its own place now. On a phone it is under Profile.' } },
+  { id: 'feedback', route: null, targets: [nav('clients'), nav('profile')], title: 'Feedback has moved', body: 'It used to be called Clients. Feedback is on by default.', phone: { route: '/tutor/profile', targets: [tourTarget('feedback-row')], body: 'It used to be called Clients. On a phone, Feedback is under Profile.' } },
   { id: 'verification', route: '/tutor/profile', targets: [tourTarget('verification-row'), nav('profile')], title: 'New verification: get verified here', body: 'A few quick steps earn the iTutor Verified badge.' },
 ];
 
@@ -112,6 +125,12 @@ export function endTour(store: Store) {
   } catch {
     /* nothing to do */
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(TOUR_ENDED_EVENT));
+}
+
+/** True while a tour is running in this tab. */
+export function tourRunning(store: Store): boolean {
+  return readTour(store) !== null;
 }
 
 /** The next stop index after `from`, or null when the tour is over. */

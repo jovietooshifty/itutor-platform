@@ -296,6 +296,7 @@ function ProfileBody() {
           <Row
             first
             href="/tutor/verification"
+            tour="verification-row"
             icon={<SealCheck size={20} weight="bold" />}
             title="iTutor Verified"
             detail={
@@ -317,10 +318,10 @@ function ProfileBody() {
       {/* The phone's way in to Feedback (students, parents and feedback) and to Coupons
           & promotions; both are sidebar items on desktop. */}
       {desktop ? null : (
-        <Row href="/tutor/clients" icon={<UsersThree size={20} weight="bold" />} title="Feedback" detail="Students, parents and feedback" />
+        <Row href="/tutor/clients" tour="feedback-row" icon={<UsersThree size={20} weight="bold" />} title="Feedback" detail="Students, parents and feedback" />
       )}
       {desktop ? null : (
-        <Row href="/tutor/coupons" icon={<Ticket size={20} weight="bold" />} title="Coupons & promotions" detail="Coupons, scholarships and class offers" />
+        <Row href="/tutor/coupons" tour="coupons-row" icon={<Ticket size={20} weight="bold" />} title="Coupons & promotions" detail="Coupons, scholarships and class offers" />
       )}
       <Row href="/tutor/settings" icon={<GearSix size={20} weight="bold" />} title="Settings" detail="Notifications, account and password" />
       {/* Help and support and the policies. Log out and Delete account sit below the
@@ -503,10 +504,11 @@ function ProfileBody() {
   );
 }
 
-function Row({ href, icon, title, detail, first, danger }: { href: string; icon: ReactNode; title: string; detail?: string; first?: boolean; danger?: boolean }) {
+function Row({ href, icon, title, detail, first, danger, tour }: { href: string; icon: ReactNode; title: string; detail?: string; first?: boolean; danger?: boolean; tour?: string }) {
   return (
     <Link
       href={href}
+      data-tour={tour}
       className={cn(
         'ds-press flex min-h-[56px] items-center gap-ds-3 px-ds-card py-ds-3 no-underline',
         danger ? 'text-danger' : 'text-ink',

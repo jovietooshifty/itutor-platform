@@ -19,7 +19,7 @@ import SchoolPickerV2 from '@/components/auth/v2/SchoolPickerV2';
 import CountrySelect from '@/components/CountrySelect';
 import { YEAR_LEVELS } from '@/components/auth/useSignupFlow';
 import type { Institution } from '@/lib/hooks/useInstitutionsSearch';
-import ClassCard, { type ClassCardData } from '@/components/marketplace/ClassCard';
+import { LessonCard, type ExploreLesson } from '@/components/parent/v2/ParentExploreV2';
 import { supabase } from '@/lib/supabase/client';
 import { classCardFromGroup } from '@/lib/welcome/classPreview';
 import { suggestClassName, welcomeClassNameError } from '@/lib/welcome/className';
@@ -295,7 +295,7 @@ export function RenameClassScreen({ step, onDone }: StepProps) {
     : null;
   const problem = welcomeClassNameError(name, target.name);
   const shown = serverError ?? (touched && problem ? problem : null);
-  const card: ClassCardData | null = preview ? classCardFromGroup(preview.group, preview.tutor, name.trim() || target.name) : null;
+  const card: ExploreLesson | null = preview ? classCardFromGroup(preview.group, preview.tutor, name.trim() || target.name) : null;
   return (
     <StepShell
       title="Give your class a name"
@@ -336,7 +336,7 @@ export function RenameClassScreen({ step, onDone }: StepProps) {
         <div className="flex flex-col gap-2">
           <span className="text-[13px] font-extrabold uppercase tracking-[0.06em] text-ink-muted">How it looks on the marketplace</span>
           <div className="pointer-events-none max-w-[360px]" aria-hidden>
-            <ClassCard l={card} href="#" />
+            <LessonCard lesson={card} enrolled={false} href="#" />
           </div>
         </div>
       ) : null}

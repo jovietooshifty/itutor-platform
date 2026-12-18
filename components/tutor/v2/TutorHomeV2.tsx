@@ -27,6 +27,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button, Card, QuestProgress, SectionHeader, Tag } from '@/components/ui';
+import EndDatesPrompt from './EndDatesPrompt';
 import { ClassCardSlim } from '@/components/ui/ClassCardSlim';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
 import { cn } from '@/lib/utils';
@@ -181,6 +182,8 @@ export default function TutorHomeV2() {
           ) : (
             <Card eyebrow="Up next" title="Nothing scheduled" body="No class or 1:1 lesson is coming up." className="order-3 lg:order-none" />
           )}
+
+          <EndDatesPrompt className="order-1 lg:order-none" />
 
           <AttentionCard
             afterAlert={urgentIsDanger}
@@ -437,6 +440,8 @@ function SetupHome({ data, name, pending }: { data: HomeData; name: string; pend
             {countWord} {left === 1 ? 'thing' : 'things'} left to set up.
           </p>
         </div>
+
+        <EndDatesPrompt />
 
         <SetupCard items={data.setup.items} />
 

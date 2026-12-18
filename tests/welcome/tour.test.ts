@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endTour, nextStopIndex, readTour, saveTourIndex, startTour, stopsFor, TOUR_KEY } from '@/lib/welcome/tour';
+import { endTour, nextStopIndex, readTour, resolveStop, saveTourIndex, startTour, stopsFor, tourRunning, TOUR_KEY } from '@/lib/welcome/tour';
 
 function store() {
   const m = new Map<string, string>();
@@ -52,5 +52,28 @@ describe('welcome tour', () => {
     const stops = stopsFor('parent');
     expect(nextStopIndex(stops, 0)).toBe(1);
     expect(nextStopIndex(stops, stops.length - 1)).toBeNull();
+  });
+});
+
+describe('phone stops', () => {
+  const stop = (id: string) => stopsFor('tutor').find((x) => x.id === id)!;
+  it('opens Profile on a phone for the stops whose rows live there', () => {
+    for (const id of ['business', 'feedback', 'verification']) {
+      expect(resolveStop(stop(id), true).route).toBe('/tutor/profile');
+    }
+    expect(resolveStop(stop('business'), true).targets).toEqual(['[data-tour="coupons-row"]']);
+    expect(resolveStop(stop('feedback'), true).targets).toEqual(['[data-tour="feedback-row"]']);
+  });
+  it('keeps the side-navigation stop on a desktop', () => {
+    expect(resolveStop(stop('business'), false).route).toBeNull();
+    expect(resolveStop(stop('feedback'), false).targets[0]).toContain('nav-clients');
+  });
+  it('knows whether a tour is running', () => {
+    const st = store();
+    expect(tourRunning(st)).toBe(false);
+    startTour(st, 'tutor');
+    expect(tourRunning(st)).toBe(true);
+    endTour(st);
+    expect(tourRunning(st)).toBe(false);
   });
 });

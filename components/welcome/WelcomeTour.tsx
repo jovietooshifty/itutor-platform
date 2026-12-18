@@ -19,12 +19,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
-import { endTour, nextStopIndex, readTour, saveTourIndex, stopsFor, type TourState, type TourStop } from '@/lib/welcome/tour';
+import { HOME } from '@/lib/welcome/home';
+import { endTour, nextStopIndex, readTour, resolveStop, saveTourIndex, stopsFor, type TourState, type TourStop } from '@/lib/welcome/tour';
 
 type Box = { top: number; left: number; width: number; height: number };
 
-const PREFER_MS = 2500; // how long a page's own marker gets before a nav fallback is used
-const GIVE_UP_MS = 4500;
+const PREFER_MS = 700; // how long a page's own marker gets before a nav fallback is used
+const GIVE_UP_MS = 3000;
 const PAD = 6;
 
 function visibleBox(selector: string): { el: Element; box: Box } | null {
@@ -33,6 +34,19 @@ function visibleBox(selector: string): { el: Element; box: Box } | null {
     if (r.width > 0 && r.height > 0) return { el, box: { top: r.top, left: r.left, width: r.width, height: r.height } };
   }
   return null;
+}
+
+/**
+ * The spotlight ring: the target plus padding, but never past the screen edge. A tab at
+ * the edge of the bar (Profile) would otherwise have its ring cut off by the screen.
+ */
+function ring(box: Box, vw: number, vh: number) {
+  const edge = 3;
+  const left = Math.max(edge, box.left - PAD);
+  const top = Math.max(edge, box.top - PAD);
+  const right = Math.min(vw - edge, box.left + box.width + PAD);
+  const bottom = Math.min(vh - edge, box.top + box.height + PAD);
+  return { top, left, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
 
 export default function WelcomeTour() {
@@ -50,8 +64,11 @@ export default function WelcomeTour() {
     setTour(readTour(window.sessionStorage));
   }, [pathname]);
 
+  // The side navigation shows from 768px; below that the tour is on a phone.
+  const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
   const stops: TourStop[] = tour ? stopsFor(tour.role, { reverify: tour.reverify }) : [];
-  const stop = tour ? stops[tour.index] : undefined;
+  const rawStop = tour ? stops[tour.index] : undefined;
+  const stop = rawStop ? resolveStop(rawStop, isPhone()) : undefined;
 
   const go = useCallback(
     (index: number | null) => {
@@ -101,15 +118,15 @@ export default function WelcomeTour() {
         const el = best.el;
         const r = el.getBoundingClientRect();
         if (r.top < 70 || r.bottom > window.innerHeight - 70) {
-          // Scroll first and show the card once the page has settled, so the spotlight
-          // never lands where the target WAS.
-          el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
-          setTimeout(() => {
+          // Jump (no smooth scroll to wait for), then measure on the next frame so the
+          // spotlight never lands where the target WAS.
+          el.scrollIntoView({ block: 'center', behavior: 'auto' });
+          requestAnimationFrame(() => {
             if (cancelled) return;
             const r2 = el.getBoundingClientRect();
             setBox({ top: r2.top, left: r2.left, width: r2.width, height: r2.height });
             setReady(true);
-          }, reduce ? 0 : 600);
+          });
           return;
         }
         setBox(best.box);
@@ -125,7 +142,7 @@ export default function WelcomeTour() {
         }
         return;
       }
-      setTimeout(tick, 120);
+      setTimeout(tick, 80);
     };
     tick();
     return () => {
@@ -133,6 +150,14 @@ export default function WelcomeTour() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tour?.index, tour?.role, pathname]);
+
+  // Done on the last card. A tutor lands on Home, where anything that was held back
+  // during the tour (the end-date prompt) is waiting.
+  const finish = useCallback(() => {
+    const role = tour?.role;
+    go(null);
+    if (role === 'tutor' && pathname !== HOME.tutor) router.push(HOME.tutor);
+  }, [go, pathname, router, tour?.role]);
 
   // Keep the spotlight on its target while the page scrolls or resizes.
   useLayoutEffect(() => {
@@ -165,6 +190,16 @@ export default function WelcomeTour() {
     return () => window.removeEventListener('keydown', onKey);
   }, [tour, go]);
 
+  // While a card is up, warm the next stop's page so Next does not wait for it to load.
+  useEffect(() => {
+    if (!ready || !tour) return;
+    const phone = window.matchMedia('(max-width: 767px)').matches;
+    const nextStop = stopsFor(tour.role, { reverify: tour.reverify })[tour.index + 1];
+    const route = nextStop ? resolveStop(nextStop, phone).route : null;
+    if (route) router.prefetch(route);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, tour?.index]);
+
   const nextRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (ready) nextRef.current?.focus();
@@ -173,7 +208,7 @@ export default function WelcomeTour() {
   if (!tour || !stop || !ready) return null;
 
   const isLast = nextStopIndex(stops, tour.index) === null;
-  const move = reduce ? 0 : 0.2;
+  const move = reduce ? 0 : 0.15;
 
   // The card goes below the target if it fits, else above it; centred with no target.
   const cardWidth = Math.min(320, (typeof window !== 'undefined' ? window.innerWidth : 360) - 24);
@@ -194,7 +229,7 @@ export default function WelcomeTour() {
         <motion.div
           aria-hidden
           initial={false}
-          animate={{ top: box.top - PAD, left: box.left - PAD, width: box.width + PAD * 2, height: box.height + PAD * 2 }}
+          animate={ring(box, vw, vh)}
           transition={{ duration: move }}
           className="pointer-events-none absolute rounded-[10px]"
           style={{ boxShadow: '0 0 0 9999px rgba(12, 18, 14, 0.62)', outline: '2px solid #199356' }}
@@ -238,7 +273,7 @@ export default function WelcomeTour() {
           <button
             ref={nextRef}
             type="button"
-            onClick={() => go(nextStopIndex(stops, tour.index))}
+            onClick={() => (isLast ? finish() : go(nextStopIndex(stops, tour.index)))}
             className="min-h-[44px] cursor-pointer rounded-[8px] border-0 bg-ink px-4 text-[15px] font-extrabold text-on-ink"
           >
             {isLast ? 'Done' : 'Next'}

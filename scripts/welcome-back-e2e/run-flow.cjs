@@ -4,6 +4,7 @@ const SP=process.argv[2];const acc=JSON.parse(fs.readFileSync(SP+'/accounts.json
 const BASE='http://localhost:3100';
 const who=process.argv[3];
 const cfg={tutor:{vp:{width:1280,height:800}},student:{vp:{width:390,height:844}},parent:{vp:{width:390,height:844}},control:{vp:{width:390,height:844}}}[who];
+if(process.env.WB_VP){const [w,h]=process.env.WB_VP.split('x').map(Number);cfg.vp={width:w,height:h};}
 const log=(...a)=>console.log(`[${who}]`,...a);
 (async()=>{
  const b=await chromium.launch({executablePath:'C:/Users/jvpg5/AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe'});
@@ -76,13 +77,14 @@ const log=(...a)=>console.log(`[${who}]`,...a);
    if(title===prevTitle){await p.waitForTimeout(500);continue;}
    prevTitle=title;
    log('tour',prog,'-',title,'@',new URL(p.url()).pathname);await shot('tour-'+k);
-   const btn=dlg.getByRole('button',{name:/^(Next|Done)$/});const label=await btn.innerText();await btn.click();k++;
+   const btn=dlg.getByRole('button',{name:/^(Next|Done)$/});const label=await btn.innerText();const t0=Date.now();await btn.click();k++;global.__t0=t0;
    if(label==='Done') break;
    // the overlay hides while it moves to the next page and finds its target
-   await p.waitForFunction(()=>!document.querySelector('[role=dialog]'),null,{timeout:5000}).catch(()=>{});
-   await dlg.waitFor({timeout:25000}).catch(()=>log('NOTE: tour ended or skipped the rest after stop',k));
+   await p.waitForFunction(t=>{const d=document.querySelector('[role=dialog] h2');return d&&d.innerText.trim()!==t;},title,{timeout:25000}).catch(()=>log('NOTE: tour ended or skipped the rest after stop',k));
+   log('  gap before next card:',Date.now()-global.__t0,'ms');
  }
  log('tour stops shown:',k);
+ if(who==='tutor'){await p.waitForTimeout(2500);const prompt=await p.getByText('Add end dates to your classes').first().waitFor({timeout:30000}).then(()=>true).catch(()=>false);const onHome=/\/tutor\/dashboard/.test(p.url());log(onHome?'PASS: tour ended on the dashboard':'FAIL: tour ended at '+new URL(p.url()).pathname);log(prompt?'PASS: end-date prompt shows on the dashboard':'NOTE: no end-date prompt on the dashboard (no class missing an end date?)');await shot('dashboard-prompt');}
  await p.waitForTimeout(800);log('tour dialog gone:',!(await dlg.isVisible().catch(()=>false))?'PASS':'FAIL');await shot('after-tour');
  // Reload: the flow must not come back
  await p.goto(BASE+new URL(p.url()).pathname,{waitUntil:'domcontentloaded'});await p.waitForTimeout(5000);
