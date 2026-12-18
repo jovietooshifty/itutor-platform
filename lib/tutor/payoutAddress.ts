@@ -21,6 +21,7 @@ export const EMPTY_ADDRESS: PayoutAddress = { line1: '', line2: '', city: '', re
 
 /** The 15 regional corporations, boroughs and cities, plus Tobago. */
 export const TT_REGIONS = [
+  'Other',
   'Arima',
   'Chaguanas',
   'Couva–Tabaquite–Talparo',

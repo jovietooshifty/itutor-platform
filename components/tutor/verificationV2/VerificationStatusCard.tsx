@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { SETUP_CODE, type VerificationV2StateDto } from '@/lib/verificationV2/constants';
 import { expectedBy } from './StatusView';
-import { Card, type StepState } from './ui';
+import { Card, linkButtonClass, type StepState } from './ui';
 
 interface View {
   line: string;
@@ -78,11 +78,8 @@ export default function VerificationStatusCard({ className = '' }: { className?:
   return (
     <Card title="Verification" subtitle="Shown to students and parents as a Verified badge." state={view.state} className={className}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink">{view.line}</p>
-        <Link
-          href="/tutor/verification-v2"
-          className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-deep"
-        >
+        <p className="min-w-0 flex-1 text-[14px] leading-5 text-ink">{view.line}</p>
+        <Link href="/tutor/verification-v2" className={linkButtonClass}>
           {view.cta}
         </Link>
       </div>

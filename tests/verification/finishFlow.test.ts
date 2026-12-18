@@ -326,7 +326,7 @@ describe('each credential type shows its clue', () => {
       expect(out).toContain('Upload a clear photo of the certificate. Make sure your name is visible.');
       expect(CREDENTIAL_UPLOAD_CLUE).toBe('Upload a clear photo of the certificate. Make sure your name is visible.');
       // small grey text under the title field
-      expect(out).toMatch(/id="cred-title-clue" class="[^"]*text-xs[^"]*text-muted-foreground/);
+      expect(out).toMatch(/id="cred-title-clue" class="[^"]*text-\[13px\][^"]*text-ink-muted/);
     });
   }
 });

@@ -1300,7 +1300,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
             id: 'school',
             label: 'School',
             multi: false,
-            kind: 'select' as const,
+            kind: 'search' as const,
             options: [{ value: '', label: 'Any school', selected: !selectedSchool }, ...schoolOptions],
           }]
         : []),

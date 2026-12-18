@@ -140,7 +140,9 @@ export async function POST(req: Request) {
         email,
         full_name: name,
         username,
-        display_name: name.split(' ')[0],
+        // The full name, so what families and tutors see is a real name. (It was the
+        // first word only, which left single-word names everywhere: Welcome back flow.)
+        display_name: name,
         role,
         country,
         phone_number: body.phone ? String(body.phone).trim().slice(0, 30) : null,

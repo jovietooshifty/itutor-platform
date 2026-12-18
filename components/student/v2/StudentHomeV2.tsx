@@ -184,7 +184,7 @@ function NextClassCard({ next, subjects }: { next: NextClass | null; subjects: s
   // K4 — nothing booked yet.
   if (!next) {
     return (
-      <section className="flex flex-col gap-ds-card rounded-ds-card bg-ink p-[18px] text-on-ink">
+      <section data-tour="next-steps" className="flex flex-col gap-ds-card rounded-ds-card bg-ink p-[18px] text-on-ink">
         <span className="text-[12px] font-extrabold uppercase tracking-[1.2px] text-brand">
           Start here
         </span>
@@ -208,7 +208,7 @@ function NextClassCard({ next, subjects }: { next: NextClass | null; subjects: s
   const live = left === 0;
 
   return (
-    <section className="flex flex-col gap-ds-card rounded-ds-card bg-ink p-[18px] text-on-ink">
+    <section data-tour="next-steps" className="flex flex-col gap-ds-card rounded-ds-card bg-ink p-[18px] text-on-ink">
       <div className="flex items-center justify-between">
         {/* The subject-code chip ("HI") is gone (owner, 13 Dec 2026). */}
         <span className="text-[12px] font-extrabold uppercase tracking-[1.2px] text-brand">

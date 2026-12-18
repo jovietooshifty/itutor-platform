@@ -82,6 +82,12 @@ export interface SendEmailParams {
    */
   text?: string;
   from?: string;
+  /**
+   * Force a provider for this one message, whatever EMAIL_PROVIDER says. The
+   * allowlist above still applies. Used where a message must go through
+   * Customer.io and never Resend (the Welcome back launch email).
+   */
+  provider?: EmailProvider;
 }
 
 export interface EmailResult {
@@ -109,6 +115,7 @@ export async function sendEmail({
   subject,
   html,
   text,
+  provider,
   from = process.env.EMAIL_FROM ||
     process.env.RESEND_FROM_EMAIL ||
     'iTutor <hello@myitutor.com>',
@@ -132,7 +139,7 @@ export async function sendEmail({
     return { success: true, messageId: 'suppressed' };
   }
 
-  if (getProvider() === 'customerio') {
+  if ((provider ?? getProvider()) === 'customerio') {
     const config = getCustomerIoEmailConfig();
     // A FAILURE, not a quiet skip. Customer.io can only be reached by naming
     // it in EMAIL_PROVIDER, so arriving here means the environment asked for a
@@ -147,7 +154,7 @@ export async function sendEmail({
       return {
         success: false,
         error:
-          'EMAIL_PROVIDER is customerio but CUSTOMERIO_APP_API_KEY is not set. ' +
+          'Customer.io was selected but CUSTOMERIO_APP_API_KEY is not set. ' +
           'Note that a Vercel team-level Shared variable only reaches a project ' +
           'that is in its project list.',
       };

@@ -27,6 +27,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button, Card, QuestProgress, SectionHeader, Tag } from '@/components/ui';
+import EndDatesPrompt from './EndDatesPrompt';
 import { ClassCardSlim } from '@/components/ui/ClassCardSlim';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
 import { cn } from '@/lib/utils';
@@ -182,6 +183,8 @@ export default function TutorHomeV2() {
             <Card eyebrow="Up next" title="Nothing scheduled" body="No class or 1:1 lesson is coming up." className="order-3 lg:order-none" />
           )}
 
+          <EndDatesPrompt className="order-1 lg:order-none" />
+
           <AttentionCard
             afterAlert={urgentIsDanger}
             // Phones already showed the first payment failure above.
@@ -296,7 +299,7 @@ function AttentionCard({
   const desktopEmpty = all.length === 0;
   const firstOnPhone = all.findIndex((a) => actions.includes(a));
   return (
-    <section className={cn('flex flex-col gap-ds-2', phoneEmpty && 'max-lg:hidden', desktopEmpty && 'lg:hidden', className)}>
+    <section data-tour="urgent" className={cn('flex flex-col gap-ds-2', phoneEmpty && 'max-lg:hidden', desktopEmpty && 'lg:hidden', className)}>
       <h2 className="m-0 hidden font-display text-[18px] font-extrabold text-ink lg:block">Needs your attention</h2>
       <Card>
         <div className="bw-b-hair border-line-soft pb-ds-2 text-[16px] font-extrabold text-ink lg:hidden">{afterAlert ? 'Also needs you' : 'Needs your attention'}</div>
@@ -437,6 +440,8 @@ function SetupHome({ data, name, pending }: { data: HomeData; name: string; pend
             {countWord} {left === 1 ? 'thing' : 'things'} left to set up.
           </p>
         </div>
+
+        <EndDatesPrompt />
 
         <SetupCard items={data.setup.items} />
 

@@ -1,13 +1,19 @@
 'use client';
 
-// The building blocks of the teacher verification screens. They copy the
-// "Complete your profile" checklist (app/tutor/get-listed/page.tsx): the same card, the
-// same header with a status pill, the same progress card and the same buttons, all from
-// the site's own tokens. Nothing here introduces a colour, size or radius the checklist
-// does not already use.
+// The building blocks of the teacher verification screens, drawn with the new design system
+// (components/ui): the DS Button and Tag, hairline cards with the card radius, the page's own
+// input and label look (see TutorProfileEditV2) and the brand-green number tile from StepList.
+// The exports and their props are the same as before, so the step screens and the dev gallery
+// did not have to change shape.
+//
+// Text on brand green is ink, never white (the DS rule). Red is only for what needs the teacher
+// to act. Do not give a step its own colour: state is shown by the tag and the tile.
 
+import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { AlertCircle, Check, Circle } from 'lucide-react';
+import { Check, Circle, WarningCircle } from '@phosphor-icons/react';
+import { Button } from '@/components/ui/Button';
+import { Tag, type TagProps } from '@/components/ui/Tag';
 import type { StepStatus } from '@/lib/verificationV2/constants';
 import { cn } from '@/lib/utils';
 
@@ -23,13 +29,13 @@ export const CHECKLIST_META = {
   details: { title: 'Other details (optional)', subtitle: 'Up to three more things students may want to know.' },
 } as const;
 
-const PILL: Record<StepState, { label: string; cls: string }> = {
-  not_started: { label: 'Not started', cls: 'bg-muted text-muted-foreground' },
-  in_progress: { label: 'In progress', cls: 'bg-amber-100 text-amber-800' },
-  done: { label: 'Done', cls: 'bg-brand/15 text-brand-deep' },
+const PILL: Record<StepState, { label: string; tone: NonNullable<TagProps['tone']> }> = {
+  not_started: { label: 'Not started', tone: 'outline' },
+  in_progress: { label: 'In progress', tone: 'warning' },
+  done: { label: 'Done', tone: 'brand' },
   // Red only for what needs the teacher to act.
-  needs_changes: { label: 'Needs changes', cls: 'bg-red-50 text-red-700' },
-  optional: { label: 'Optional', cls: 'bg-sky/20 text-sky-700' },
+  needs_changes: { label: 'Needs changes', tone: 'danger' },
+  optional: { label: 'Optional', tone: 'outline' },
 };
 
 /** A step screen that can save what is on it. The Save button under the step calls this. */
@@ -38,13 +44,38 @@ export interface StepHandle {
   save(): Promise<boolean>;
 }
 
-const DOT: Record<StepState, string> = {
-  not_started: 'bg-muted text-muted-foreground',
-  in_progress: 'bg-amber-100 text-amber-800',
-  done: 'bg-brand text-white',
-  needs_changes: 'bg-red-50 text-red-700',
-  optional: 'bg-muted text-muted-foreground',
+/** The little tile that carries a step's number, or its tick / warning once it has a state. */
+const TILE: Record<StepState, string> = {
+  not_started: 'bg-surface-sunken text-ink-muted',
+  in_progress: 'bg-accent-yellow text-ink',
+  done: 'bg-brand text-ink',
+  needs_changes: 'bg-danger text-on-ink',
+  optional: 'bg-surface-sunken text-ink-muted',
 };
+
+function Tile({ state, n, size = 28 }: { state: StepState; n?: number; size?: 22 | 28 | 32 }) {
+  const icon = size === 22 ? 12 : 16;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-ds-sm font-display font-extrabold leading-none',
+        size === 22 ? 'size-[22px] text-[11px]' : size === 28 ? 'size-[28px] text-[13px]' : 'size-[32px] text-[14px]',
+        TILE[state]
+      )}
+    >
+      {state === 'done' ? (
+        <Check size={icon} weight="bold" />
+      ) : state === 'needs_changes' ? (
+        <WarningCircle size={icon} weight="bold" />
+      ) : n ? (
+        n
+      ) : (
+        <Circle size={icon} weight="bold" />
+      )}
+    </span>
+  );
+}
 
 /**
  * "Step X of N" with a filled bar, and one tappable button per step showing whether it is done,
@@ -62,24 +93,24 @@ export function StepBar({
   const n = steps.length;
   const pct = Math.round(((current + 1) / n) * 100);
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <div className="flex items-center justify-between text-sm">
-        <span className="font-semibold text-ink">
+    <div className="rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
+      <div className="flex items-baseline justify-between gap-ds-3">
+        <span className="font-display text-[17px] font-extrabold leading-[21px] text-ink">
           Step {current + 1} of {n}
         </span>
-        <span className="text-muted-foreground">{steps[current]?.label}</span>
+        <span className="truncate text-[14px] text-ink-muted">{steps[current]?.label}</span>
       </div>
       <div
-        className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
+        className="mt-ds-2 h-[10px] overflow-hidden rounded-ds-full bg-surface-sunken"
         role="progressbar"
         aria-valuenow={current + 1}
         aria-valuemin={1}
         aria-valuemax={n}
         aria-label="Verification steps"
       >
-        <div className="h-full bg-brand transition-all duration-300" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-ds-full bg-brand transition-all duration-300" style={{ width: `${pct}%` }} />
       </div>
-      <ol className="mt-3 grid grid-cols-4 gap-1.5">
+      <ol className="mt-ds-3 grid grid-cols-4 gap-[6px]">
         {steps.map((s, i) => (
           <li key={s.key} className="min-w-0">
             <button
@@ -87,14 +118,14 @@ export function StepBar({
               onClick={() => onSelect(i)}
               aria-current={i === current ? 'step' : undefined}
               className={cn(
-                'flex min-h-[44px] w-full flex-col items-center justify-center gap-1 rounded-lg border px-1 py-1.5 text-[11px] font-semibold leading-tight focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:flex-row sm:gap-2 sm:text-xs',
-                i === current ? 'border-brand bg-brand/5 text-ink' : 'border-border bg-card text-muted-foreground hover:bg-muted/50'
+                'ds-press flex min-h-[56px] w-full cursor-pointer flex-col items-center justify-center gap-[4px] rounded-ds-sm px-[2px] py-[6px] text-[12px] font-extrabold leading-tight text-ink',
+                'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                'md:min-h-[48px] md:flex-row md:gap-ds-2',
+                i === current ? 'bw-bold border-ink bg-surface-card' : 'bw-hair border-border bg-surface-card'
               )}
             >
-              <span className={cn('grid size-5 shrink-0 place-items-center rounded-full text-[10px]', DOT[s.state])}>
-                {s.state === 'done' ? <Check className="size-3" aria-hidden /> : s.state === 'needs_changes' ? <AlertCircle className="size-3" aria-hidden /> : i + 1}
-              </span>
-              <span className="truncate">{s.label}</span>
+              <Tile state={s.state} n={i + 1} size={22} />
+              <span className="max-w-full truncate">{s.label}</span>
               <span className="sr-only">{PILL[s.state].label}</span>
             </button>
           </li>
@@ -104,16 +135,28 @@ export function StepBar({
   );
 }
 
-/** The status pill from the checklist, with the four step states. */
+/** The state tag: the DS Tag, in the tone that matches the step's state. */
 export function StatePill({ state }: { state: StepState }) {
   const p = PILL[state];
-  return <span className={cn('text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full shrink-0', p.cls)}>{p.label}</span>;
+  return (
+    <Tag tone={p.tone} className="shrink-0">
+      {p.label}
+    </Tag>
+  );
 }
 
+type CardTone = 'default' | 'success' | 'warning' | 'danger';
+const CARD_TONE: Record<CardTone, string> = {
+  default: 'bg-surface-card border-border',
+  success: 'bg-surface-card border-brand',
+  warning: 'bg-accent-yellow/15 border-accent-yellow',
+  danger: 'bg-danger-soft border-danger',
+};
+
 /**
- * With a title this is the checklist's section card (header with a tick, title,
- * description and pill, then the body). Without one it is a plain card for a message.
- * `collapsed` shows only the header; with `onOpen` the header is a button.
+ * With a title this is a step card: a header with the number or state tile, the title, a line of
+ * explanation and the state tag, then the body. Without one it is a plain card for a message, in a
+ * `tone`. `collapsed` shows only the header; with `onOpen` the header is a button.
  */
 export function Card({
   children,
@@ -121,6 +164,7 @@ export function Card({
   title,
   subtitle,
   state,
+  tone = 'default',
   collapsed = false,
   onOpen,
 }: {
@@ -129,138 +173,153 @@ export function Card({
   title?: string;
   subtitle?: string;
   state?: StepState;
+  tone?: CardTone;
   collapsed?: boolean;
   onOpen?: () => void;
 }) {
   if (!title) {
-    return <div className={cn('rounded-2xl border border-border bg-card p-5 text-ink', className)}>{children}</div>;
+    return <div className={cn('rounded-ds-card bw-hair p-ds-card text-ink', CARD_TONE[tone], className)}>{children}</div>;
   }
 
-  const done = state === 'done';
-  const needs = state === 'needs_changes';
   const head = (
     <>
-      <span
-        className={cn(
-          'size-7 rounded-full grid place-items-center shrink-0',
-          done ? 'bg-brand text-white' : needs ? 'bg-red-50 text-red-700' : 'bg-muted text-muted-foreground'
-        )}
-      >
-        {done ? <Check className="size-4" aria-hidden /> : needs ? <AlertCircle className="size-4" aria-hidden /> : <Circle className="size-4" aria-hidden />}
-      </span>
-      <span className="flex-1 text-left">
-        <span className="block font-semibold text-ink">{title}</span>
-        {subtitle && <span className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</span>}
+      <Tile state={state ?? 'not_started'} size={32} />
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block text-[17px] font-extrabold leading-[21px] text-ink">{title}</span>
+        {subtitle && <span className="mt-[2px] block text-[14px] leading-5 text-ink-muted">{subtitle}</span>}
       </span>
       {state && <StatePill state={state} />}
     </>
   );
 
   return (
-    <section className={cn('rounded-2xl border border-border bg-card', className)}>
+    <section className={cn('rounded-ds-card bw-hair border-border bg-surface-card', className)}>
       {onOpen ? (
         <button
           type="button"
           onClick={onOpen}
           className={cn(
-            'flex w-full min-h-[44px] items-start gap-3 px-5 py-4 text-left hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-2xl',
-            !collapsed && 'border-b border-border rounded-b-none'
+            'ds-press flex min-h-[56px] w-full cursor-pointer items-start gap-ds-3 rounded-ds-card p-ds-card text-left',
+            'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+            !collapsed && 'rounded-b-none bw-b-hair border-line-soft'
           )}
         >
           {head}
         </button>
       ) : (
-        <header className={cn('flex items-start gap-3 px-5 py-4', !collapsed && 'border-b border-border')}>{head}</header>
+        <header className={cn('flex items-start gap-ds-3 p-ds-card', !collapsed && 'bw-b-hair border-line-soft')}>{head}</header>
       )}
-      {!collapsed && <div className="p-5">{children}</div>}
+      {!collapsed && <div className="p-ds-card">{children}</div>}
     </section>
   );
 }
 
-/** "N of M complete" with the bar, as at the top of the checklist. */
+/** "N of M complete" with the bar. */
 export function ProgressCard({ completed, total, hint }: { completed: number; total: number; hint?: string }) {
   const pct = Math.round((completed / total) * 100);
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <div className="flex items-center justify-between text-sm">
-        <span className="font-semibold text-ink">
+    <div className="rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
+      <div className="flex items-baseline justify-between gap-ds-3">
+        <span className="font-display text-[17px] font-extrabold text-ink">
           {completed} of {total} complete
         </span>
-        {hint && <span className="text-muted-foreground">{hint}</span>}
+        {hint && <span className="text-[14px] text-ink-muted">{hint}</span>}
       </div>
       <div
-        className="mt-2 h-2 bg-muted rounded-full overflow-hidden"
+        className="mt-ds-2 h-[10px] overflow-hidden rounded-ds-full bg-surface-sunken"
         role="progressbar"
         aria-valuenow={completed}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-label="Verification progress"
       >
-        <div className="h-full bg-brand transition-all duration-500" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-ds-full bg-brand transition-all duration-500" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
 }
 
-/** The checklist's amber notice. */
+/** The yellow notice: something to read or do, nothing has gone wrong. */
 export function Notice({ children, className = '', role }: { children: ReactNode; className?: string; role?: 'status' | 'alert' }) {
   return (
-    <div role={role} className={cn('rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800', className)}>
+    <div role={role} className={cn('rounded-ds-card bw-hair border-accent-yellow bg-accent-yellow/15 px-ds-card py-ds-3 text-[14px] leading-5 text-ink', className)}>
       {children}
     </div>
   );
 }
 
+/** A calm result box (verified, on its way): brand border, no alarm. */
+export function SuccessBox({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={cn('rounded-ds-card bw-hair border-brand bg-surface-card px-ds-card py-ds-3 text-[14px] leading-5 text-ink', className)}>{children}</div>;
+}
+
+/** Red: something failed and the teacher has to act. */
+export function DangerBox({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={cn('rounded-ds-card bw-hair border-danger bg-danger-soft px-ds-card py-ds-3 text-[14px] leading-5 text-ink', className)}>{children}</div>;
+}
+
 export function ErrorBanner({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+    <div role="alert" className="mb-ds-4 rounded-ds-card bw-hair border-danger bg-danger-soft px-ds-card py-ds-3 text-[14px] leading-5 text-ink">
       {message}
     </div>
   );
 }
 
-export function PrimaryButton(props: React.ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean }) {
-  const { busy, children, className = '', disabled, ...rest } = props;
+export function PrimaryButton(props: {
+  busy?: boolean;
+  disabled?: boolean;
+  onClick?: () => unknown;
+  className?: string;
+  type?: 'button' | 'submit';
+  children: ReactNode;
+}) {
+  const { busy, children, className, disabled, onClick, type } = props;
   return (
-    <button
-      {...rest}
-      disabled={disabled || busy}
-      className={cn(
-        'inline-flex min-h-[44px] items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-50',
-        className
-      )}
-    >
+    <Button type={type} disabled={disabled || busy} onClick={onClick} className={className}>
       {busy ? 'Please wait…' : children}
-    </button>
+    </Button>
   );
 }
 
-export function SecondaryButton(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  const { className = '', ...rest } = props;
+export function SecondaryButton(props: { disabled?: boolean; onClick?: () => unknown; className?: string; children: ReactNode }) {
   return (
-    <button
-      {...rest}
-      className={cn(
-        'inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border bg-background px-4 py-2 text-sm font-semibold text-ink transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50',
-        className
-      )}
-    />
+    <Button variant="outline" {...props} />
   );
 }
 
-/** Form field classes copied from the checklist's inputs. */
+/** A link that looks like the DS outline Button (the DS Button is a <button> and cannot navigate). */
+export const linkButtonClass =
+  'ds-press mb-[3px] inline-flex h-[42px] items-center justify-center rounded-ds-btn bw-bold border-ink bg-surface-card px-ds-4 font-body text-[14px] font-extrabold leading-none text-ink no-underline shadow-edge-ink active:translate-y-[2px] active:shadow-edge-ink-active focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-ink';
+
+export function LinkButton({ href, children, className, ...rest }: { href: string; children: ReactNode; className?: string } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'className'>) {
+  const external = href.startsWith('mailto:');
+  return external ? (
+    <a href={href} className={cn(linkButtonClass, className)} {...rest}>
+      {children}
+    </a>
+  ) : (
+    <Link href={href} className={cn(linkButtonClass, className)} {...rest}>
+      {children}
+    </Link>
+  );
+}
+
+/** Form field look, the same as the Edit profile page: label above, hairline box, 52px tall. */
 export const inputClass =
-  'w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50';
+  'w-full h-[52px] rounded-ds-sm bw-hair border-border-strong bg-surface-card px-[15px] font-body text-[16px] text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50';
+export const labelClass = 'mb-[6px] block font-body text-[15px] font-extrabold text-ink';
+export const hintClass = 'mt-[6px] font-body text-[13px] leading-[18px] text-ink-muted';
 
 /** Shown when the automatic check cannot continue. There is no manual identity review. */
 export function SupportNote({ reason }: { reason: string }) {
   return (
     <Notice>
-      <p className="font-semibold">{reason}</p>
+      <p className="font-extrabold">{reason}</p>
       <p className="mt-1">
         Please contact us at{' '}
-        <a className="underline" href={`mailto:${SUPPORT_EMAIL}?subject=Teacher%20identity%20check`}>
+        <a className="ds-link font-extrabold text-brand-edge" href={`mailto:${SUPPORT_EMAIL}?subject=Teacher%20identity%20check`}>
           {SUPPORT_EMAIL}
         </a>{' '}
         and we will help.

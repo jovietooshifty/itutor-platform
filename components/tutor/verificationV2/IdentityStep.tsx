@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { VerificationV2StateDto } from '@/lib/verificationV2/constants';
 import { describeNotSupported, describeRetryReason } from '@/lib/identity/messages';
 import ConsentNotice from './ConsentStep';
-import { CHECKLIST_META, Card, ErrorBanner, Notice, PrimaryButton, SupportNote, inputClass, readError } from './ui';
+import { CHECKLIST_META, Card, DangerBox, ErrorBanner, Notice, PrimaryButton, SuccessBox, SupportNote, hintClass, inputClass, labelClass, readError } from './ui';
 
 export interface IdentityApi {
   /** Records the teacher's agreement. Needed once, before the first check. */
@@ -92,8 +92,8 @@ export default function IdentityStep({ state, onChange, open = true, onToggle, a
   }
 
   const countrySelect = (
-    <div className="mb-4">
-      <label htmlFor="id-country" className="mb-1 block text-sm font-medium text-ink">
+    <div className="mb-ds-4">
+      <label htmlFor="id-country" className={labelClass}>
         Which country is your ID document from?
       </label>
       <select
@@ -128,16 +128,14 @@ export default function IdentityStep({ state, onChange, open = true, onToggle, a
   } else if (status === 'verified') {
     body = (
       <>
-        <div className="rounded-xl border border-brand/30 bg-brand/5 p-4 text-sm text-ink">
-          Your identity has been verified.
-        </div>
+        <SuccessBox>Your identity has been verified.</SuccessBox>
       </>
     );
   } else if (status === 'processing') {
     body = (
       <>
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-muted p-4 text-sm text-ink">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+        <div className="flex items-center gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-sunken px-ds-card py-ds-3 text-[14px] leading-5 text-ink">
+          <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-ink border-t-transparent" aria-hidden />
           We are checking your documents. This usually takes a minute. You can leave this page open.
         </div>
       </>
@@ -158,27 +156,23 @@ export default function IdentityStep({ state, onChange, open = true, onToggle, a
     body = (
       <>
         {failed && (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-            <p className="font-semibold">We could not verify your identity.</p>
+          <DangerBox className="mb-ds-4">
+            <p className="font-extrabold">We could not verify your identity.</p>
             <p className="mt-1">{describeRetryReason(identity.reason)}</p>
-          </div>
+          </DangerBox>
         )}
         {unsupported && (
-          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <p className="font-semibold">{describeNotSupported(identity.reason)}</p>
+          <Notice className="mb-ds-4">
+            <p className="font-extrabold">{describeNotSupported(identity.reason)}</p>
             {identity.furtherRoute && <p className="mt-1">We can try another way to check it.</p>}
-          </div>
+          </Notice>
         )}
         {/* With no attempt left the only message is the contact-us one below. */}
         {cancelled && !nothingLeft && (
-          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            That check was cancelled. You can start a new one.
-          </div>
+          <Notice className="mb-ds-4">That check was cancelled. You can start a new one.</Notice>
         )}
         {unfinished && (
-          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            You have not finished the check yet. Pick up where you left off.
-          </div>
+          <Notice className="mb-ds-4">You have not finished the check yet. Pick up where you left off.</Notice>
         )}
 
         {nothingLeft ? (
@@ -192,14 +186,14 @@ export default function IdentityStep({ state, onChange, open = true, onToggle, a
         ) : (
           <>
             {!status && (
-              <ul className="mb-4 list-disc space-y-1 pl-5 text-sm text-ink">
+              <ul className="mb-ds-4 list-disc space-y-1 pl-5 text-[14px] leading-5 text-ink">
                 <li>Have your passport, driving licence or ID card ready.</li>
                 <li>You will take a photo of it and a quick selfie, on a secure page.</li>
                 <li>You will come back here automatically when you are done.</li>
               </ul>
             )}
             {!state.consentAt && (
-              <div className="mb-5 rounded-xl border border-border bg-muted p-4">
+              <div className="mb-ds-4 rounded-ds-card bw-hair border-border bg-surface-sunken p-ds-card">
                 <ConsentNotice checked={agreed} onChange={setAgreed} />
               </div>
             )}
@@ -215,7 +209,7 @@ export default function IdentityStep({ state, onChange, open = true, onToggle, a
                     : 'Start identity check'}
             </PrimaryButton>
             {(failed || cancelled) && identity.canRetry && (
-              <p className="mt-3 text-xs text-muted-foreground">
+              <p className={hintClass}>
                 {attemptsLeft} attempt{attemptsLeft === 1 ? '' : 's'} left.
               </p>
             )}

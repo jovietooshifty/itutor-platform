@@ -145,7 +145,7 @@ export default function TutorClassesV2() {
   const header = (
     <div className="flex items-center justify-between gap-ds-3">
       <h1 className="ds-page-title m-0 font-display font-extrabold text-ink">Classes</h1>
-      <Button variant="primary" size="md" className="hidden lg:inline-flex" onClick={() => router.push('/tutor/classes/new')}>
+      <Button variant="primary" size="md" data-tour="create-class" className="hidden lg:inline-flex" onClick={() => router.push('/tutor/classes/new')}>
         Create a class
       </Button>
     </div>
@@ -245,12 +245,14 @@ export default function TutorClassesV2() {
             </p>
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-ds-3 lg:gap-ds-4">
-              {shown.map((c) => (
-                <ClassTile key={c.id} c={c} warning={warningFor.get(c.id)} rating={ratings ? ratings[c.id] ?? null : undefined} />
+              {shown.map((c, i) => (
+                <div key={c.id} data-tour={i === 0 ? 'class-card' : undefined} className="min-w-0">
+                  <ClassTile c={c} warning={warningFor.get(c.id)} rating={ratings ? ratings[c.id] ?? null : undefined} />
+                </div>
               ))}
             </div>
           )}
-          <Button variant="primary" size="lg" block className="lg:hidden" onClick={() => router.push('/tutor/classes/new')}>
+          <Button variant="primary" size="lg" block data-tour="create-class" className="lg:hidden" onClick={() => router.push('/tutor/classes/new')}>
             Create a class
           </Button>
         </>

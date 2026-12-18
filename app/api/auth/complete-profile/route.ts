@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { applySignupLinkCode } from '@/lib/analytics/signupCode';
+import { parsePhone } from '@/lib/welcome/answers';
 import { isParentAccountsEnabled, PARENT_ACCOUNTS_DISABLED_MESSAGE } from '@/lib/featureFlags/parentAccounts';
 
 export const dynamic = 'force-dynamic';
@@ -41,8 +42,14 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'Select at least one teaching level' }, { status: 400 });
       }
 
+      // A teacher's phone, asked on the new-UI form (email sign-up has always asked
+      // it). Written only when given, so the old form does not wipe one.
+      const phone = body.phone === undefined || body.phone === null || body.phone === '' ? null : parsePhone({ phone: body.phone });
+      if (phone && !phone.ok) return NextResponse.json({ error: phone.error }, { status: 400 });
+
       const { error } = await service.from('profiles').update({
         teaching_levels,
+        ...(phone && phone.ok ? phone.value : {}),
         // The school they teach at is optional: only written when one was given,
         // so a tutor who skips it does not have an existing school wiped.
         ...(institution_id ? { school: school ?? null, institution_id } : {}),

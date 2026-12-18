@@ -160,7 +160,7 @@ function Collapsible({
   };
   const bodyId = `section-${id}`;
   return (
-    <section className="flex flex-col rounded-ds-card bg-surface-card bw-hair border-border px-[17px] py-ds-1">
+    <section data-tour={id === 'coming-up' ? 'bookings' : undefined} className="flex flex-col rounded-ds-card bg-surface-card bw-hair border-border px-[17px] py-ds-1">
       <div className="flex items-center gap-ds-2">
         <button
           type="button"

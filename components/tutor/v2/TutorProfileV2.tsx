@@ -276,7 +276,7 @@ function ProfileBody() {
     { step: 'Public profile', provide: 'Photo and bio', result: 'Families see who is teaching', done: setup ? setup.done.profile : completion.avatar && completion.bio, href: '/tutor/profile/edit' },
     { step: 'Group class', provide: 'Details and schedule', result: 'Class goes live', done: setup ? setup.done.class : published === null ? null : published > 0, href: '/tutor/classes' },
     { step: 'One-on-one', provide: 'Times and price (or 1:1 turned off)', result: 'Families book a valid slot', done: setup ? setup.done.oneOnOne : completion.loading ? null : completion.availability && completion.rate, href: '/tutor/availability' },
-    { step: 'Verification', provide: 'One qualification document', result: 'Optional badge', done: step === null ? null : step === 'Approved', href: '/tutor/verification' },
+    { step: 'Verification', provide: 'A few quick steps', result: 'Optional badge', done: step === null ? null : step === 'Approved', href: '/tutor/verification' },
     { step: 'Payouts', provide: 'Bank details', result: 'You get paid out', done: setup ? setup.done.payouts : account === undefined ? null : Boolean(account), href: '/tutor/wallet?payout=1' },
   ];
 
@@ -296,6 +296,7 @@ function ProfileBody() {
           <Row
             first
             href="/tutor/verification"
+            tour="verification-row"
             icon={<SealCheck size={20} weight="bold" />}
             title="iTutor Verified"
             detail={
@@ -317,10 +318,10 @@ function ProfileBody() {
       {/* The phone's way in to Feedback (students, parents and feedback) and to Coupons
           & promotions; both are sidebar items on desktop. */}
       {desktop ? null : (
-        <Row href="/tutor/clients" icon={<UsersThree size={20} weight="bold" />} title="Feedback" detail="Students, parents and feedback" />
+        <Row href="/tutor/clients" tour="feedback-row" icon={<UsersThree size={20} weight="bold" />} title="Feedback" detail="Students, parents and feedback" />
       )}
       {desktop ? null : (
-        <Row href="/tutor/coupons" icon={<Ticket size={20} weight="bold" />} title="Coupons & promotions" detail="Coupons, scholarships and class offers" />
+        <Row href="/tutor/coupons" tour="coupons-row" icon={<Ticket size={20} weight="bold" />} title="Coupons & promotions" detail="Coupons, scholarships and class offers" />
       )}
       <Row href="/tutor/settings" icon={<GearSix size={20} weight="bold" />} title="Settings" detail="Notifications, account and password" />
       {/* Help and support and the policies. Log out and Delete account sit below the
@@ -425,7 +426,7 @@ function ProfileBody() {
                 </thead>
                 <tbody>
                   {steps.map((s) => (
-                    <tr key={s.step} className="bw-t-hair border-line-soft">
+                    <tr key={s.step} data-tour={s.step === 'Verification' ? 'verification-row' : undefined} className="bw-t-hair border-line-soft">
                       <td className="px-ds-4 py-ds-3 font-extrabold text-ink">
                         <Link href={s.href} className="ds-link text-ink">
                           {s.step}
@@ -503,10 +504,11 @@ function ProfileBody() {
   );
 }
 
-function Row({ href, icon, title, detail, first, danger }: { href: string; icon: ReactNode; title: string; detail?: string; first?: boolean; danger?: boolean }) {
+function Row({ href, icon, title, detail, first, danger, tour }: { href: string; icon: ReactNode; title: string; detail?: string; first?: boolean; danger?: boolean; tour?: string }) {
   return (
     <Link
       href={href}
+      data-tour={tour}
       className={cn(
         'ds-press flex min-h-[56px] items-center gap-ds-3 px-ds-card py-ds-3 no-underline',
         danger ? 'text-danger' : 'text-ink',

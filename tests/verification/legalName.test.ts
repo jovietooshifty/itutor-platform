@@ -220,5 +220,7 @@ describe('the step bar', () => {
     expect((out.match(/<button/g) ?? []).length).toBe(4);
     expect(out).toContain('aria-current="step"');
     for (const label of ['Done', 'In progress', 'Not started', 'Needs changes']) expect(out).toContain(label);
-  });
+    // The step bar now imports the design system's tag, which pulls in the Phosphor icon package. A cold
+    // import of that package takes ~20s in the Node test runner (never in the browser), hence the timeout.
+  }, 90_000);
 });

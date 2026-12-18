@@ -548,6 +548,8 @@ export interface ReverifyReport {
   skipped: number;
   failed: { tutorId: string; error: string }[];
   tutorIds: string[];
+  /** Teachers whose status actually changed on this run (the ones to email). */
+  movedIds: string[];
   /** Teachers whose in-app notice could not be written (their status DID change). */
   notificationsFailed: number;
 }
@@ -555,7 +557,7 @@ export interface ReverifyReport {
 /**
  * Asks teachers to verify again. Admin only. Defaults to a DRY RUN that only
  * counts. Nothing runs this automatically. Each teacher whose status changes gets an
- * in-app notice (no email), and their status page picks the change up on its own.
+ * in-app notice, and the route then emails them through Customer.io. Their status page picks the change up on its own.
  *
  *   verified  existing VERIFIED teachers
  *   pending   applicants mid-review in the old flow (PENDING / PROCESSING)
@@ -591,6 +593,7 @@ export async function requireReverification(
   const report: ReverifyReport = {
     dryRun, scope, matched: (tutors ?? []).length, changed: 0, skipped: 0, failed: [],
     tutorIds: (tutors ?? []).map((t: any) => t.id),
+    movedIds: [],
     notificationsFailed: 0,
   };
   if (dryRun) return report;
@@ -607,6 +610,7 @@ export async function requireReverification(
       report.failed.push({ tutorId: t.id, error: moved.message });
       continue;
     }
+    report.movedIds.push(t.id);
 
     // Their v2 record, if any, follows (it may be absent for an old teacher).
     const { row } = await loadV2(db, t.id);

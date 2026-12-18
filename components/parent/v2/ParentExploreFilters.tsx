@@ -18,7 +18,8 @@
  * marketplace module for its types.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { X } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
 import { DsPortal } from '@/components/ui/DsPortal';
 import { Button } from '@/components/ui/Button';
@@ -39,8 +40,11 @@ export interface ExploreFilterGroup {
    * 'select' draws one native dropdown instead of chips: for a long list (the
    * schools tutors teach at) where a wall of chips would bury the other filters.
    * The option with value '' is the "any" choice.
+   * 'search' is the same list as a type-to-filter box: type part of a name and the matching
+   * options show underneath, tap one to pick it. For the same long list, when typing is
+   * quicker than scrolling.
    */
-  kind?: 'chips' | 'select';
+  kind?: 'chips' | 'select' | 'search';
 }
 
 export interface ParentExploreFiltersProps {
@@ -59,6 +63,105 @@ export interface ParentExploreFiltersProps {
 function plural(n: number, noun: string): string {
   if (n === 1) return noun;
   return /(s|x|z|ch|sh)$/i.test(noun) ? noun + 'es' : noun + 's';
+}
+
+/** Type to filter a long list of options; tap one to pick it. Empty and blurred = "any". */
+function SearchGroup({
+  group,
+  onPick,
+}: {
+  group: ExploreFilterGroup;
+  onPick: (value: string) => void;
+}) {
+  const selected = group.options.find((o) => o.selected && o.value !== '');
+  const [text, setText] = useState(selected?.label ?? '');
+  const [focused, setFocused] = useState(false);
+  // A pick made elsewhere (or Clear all) changes the selection: follow it. Typing over a pick also
+  // clears it, and then the box must keep what was typed, so an emptied pick only resets the box
+  // while it still shows the old name.
+  const lastLabel = useRef(selected?.label ?? '');
+  useEffect(() => {
+    const label = selected?.label ?? '';
+    if (label) setText(label);
+    else setText((t) => (t === lastLabel.current ? '' : t));
+    lastLabel.current = label;
+  }, [selected?.value, selected?.label]);
+
+  const q = text.trim().toLowerCase();
+  const real = group.options.filter((o) => o.value !== '');
+  const matches = (q && q !== selected?.label.toLowerCase() ? real.filter((o) => o.label.toLowerCase().includes(q)) : real).slice(0, 8);
+  const open = focused && !(selected && q === selected.label.toLowerCase());
+
+  return (
+    <div className="flex flex-col gap-ds-2">
+      <div className="relative">
+        <input
+          type="text"
+          role="combobox"
+          aria-label={group.label}
+          aria-expanded={open}
+          aria-controls={`${group.id}-results`}
+          autoComplete="off"
+          value={text}
+          placeholder="Any school. Type to search"
+          onChange={(e) => {
+            setText(e.target.value);
+            if (selected) onPick('');
+          }}
+          onFocus={() => setFocused(true)}
+          // Let a tap on a result land before the list closes.
+          onBlur={() => setTimeout(() => setFocused(false), 150)}
+          className={cn(
+            'min-h-[44px] w-full rounded-ds-sm bw-hair border-border bg-surface-card pl-ds-3 pr-[44px]',
+            'font-body text-[16px] text-ink placeholder:text-ink-muted',
+            'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink'
+          )}
+        />
+        {text ? (
+          <button
+            type="button"
+            aria-label={`Clear ${group.label.toLowerCase()}`}
+            onClick={() => {
+              setText('');
+              onPick('');
+            }}
+            className="absolute right-0 top-0 flex size-11 cursor-pointer items-center justify-center border-0 bg-transparent text-ink-muted"
+          >
+            <X size={16} weight="bold" aria-hidden />
+          </button>
+        ) : null}
+      </div>
+      {open ? (
+        <ul
+          id={`${group.id}-results`}
+          role="listbox"
+          className="max-h-[220px] overflow-y-auto overscroll-contain rounded-ds-sm bw-hair border-border bg-surface-card"
+        >
+          {matches.length === 0 ? (
+            <li className="px-ds-3 py-ds-3 text-[14px] text-ink-muted">No school matches &ldquo;{text.trim()}&rdquo;.</li>
+          ) : (
+            matches.map((o) => (
+              <li
+                key={o.value}
+                role="option"
+                aria-selected={o.selected}
+                // onMouseDown, not onClick: the input's blur would close the list first.
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setText(o.label);
+                  setFocused(false);
+                  onPick(o.value);
+                }}
+                className="min-h-[44px] cursor-pointer px-ds-3 py-ds-2 text-[15px] leading-5 text-ink bw-t-hair border-line-soft first:border-t-0 hover:bg-surface-sunken"
+              >
+                {o.label}
+              </li>
+            ))
+          )}
+        </ul>
+      ) : null}
+    </div>
+  );
 }
 
 export function ParentExploreFilters({
@@ -93,6 +196,29 @@ export function ParentExploreFilters({
     };
   }, [open]);
 
+  // Swipe down on the handle / title row to dismiss (phones), as in ./Sheet: the panel follows the
+  // finger; past 90px, or a quick flick, it closes, otherwise it springs back.
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const drag = useRef<{ y: number; t: number } | null>(null);
+  const onDragStart = (e: React.TouchEvent) => {
+    drag.current = { y: e.touches[0].clientY, t: Date.now() };
+    setDragging(true);
+  };
+  const onDragMove = (e: React.TouchEvent) => {
+    if (!drag.current) return;
+    setDragY(Math.max(0, e.touches[0].clientY - drag.current.y));
+  };
+  const onDragEnd = () => {
+    const d = drag.current;
+    drag.current = null;
+    setDragging(false);
+    const fast = d ? dragY / Math.max(1, Date.now() - d.t) > 0.6 : false;
+    const close = dragY > 90 || (fast && dragY > 30);
+    setDragY(0);
+    if (close) onClose();
+  };
+
   if (!open) return null;
 
   return (
@@ -116,22 +242,44 @@ export function ParentExploreFilters({
           role="dialog"
           aria-modal="true"
           aria-label="Filters"
+          style={dragY || dragging ? { transform: `translateY(${dragY}px)`, transition: dragging ? 'none' : 'transform 180ms ease-out' } : undefined}
           className={cn(
             'relative flex max-h-[90dvh] w-full max-w-[430px] flex-col md:max-w-[520px]',
             'rounded-t-ds-card md:rounded-ds-card bw-hair border-border bg-surface-card'
           )}
         >
-          <div className="flex items-center justify-between gap-ds-3 bw-b-hair border-line-soft px-ds-card py-ds-3">
-            <h2 className="font-display text-[20px] font-extrabold text-ink">Filters</h2>
-            {anyApplied ? (
-              <button
-                type="button"
-                onClick={onClear}
-                className="font-body text-[13px] font-extrabold text-brand-edge underline cursor-pointer"
-              >
-                Clear all
-              </button>
-            ) : null}
+          {/* The handle and title row are the drag zone: touch-none keeps the page from scrolling
+              under the finger. The X is the visible way out; Escape and the scrim also close. */}
+          <div
+            className="touch-none md:touch-auto"
+            onTouchStart={onDragStart}
+            onTouchMove={onDragMove}
+            onTouchEnd={onDragEnd}
+            onTouchCancel={onDragEnd}
+          >
+            <span className="mx-auto mt-ds-2 block h-[4px] w-[36px] shrink-0 rounded-ds-full bg-line-soft md:hidden" aria-hidden />
+            <div className="flex items-center justify-between gap-ds-3 bw-b-hair border-line-soft py-ds-2 pl-ds-card pr-ds-2">
+              <h2 className="m-0 font-display text-[20px] font-extrabold text-ink">Filters</h2>
+              <div className="flex items-center gap-ds-1">
+                {anyApplied ? (
+                  <button
+                    type="button"
+                    onClick={onClear}
+                    className="min-h-[44px] px-ds-2 font-body text-[13px] font-extrabold text-brand-edge underline cursor-pointer border-0 bg-transparent"
+                  >
+                    Clear all
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close filters"
+                  className="ds-press flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-ds-sm border-0 bg-transparent text-ink"
+                >
+                  <X size={20} weight="bold" aria-hidden />
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* No visible scrollbar (owner, 14 Nov): it still scrolls by touch, wheel
@@ -142,7 +290,9 @@ export function ParentExploreFilters({
                 <h3 className="font-body text-[13px] font-extrabold uppercase tracking-[0.55px] text-ink-muted">
                   {group.label}
                 </h3>
-                {group.kind === 'select' ? (
+                {group.kind === 'search' ? (
+                  <SearchGroup group={group} onPick={(value) => onToggle(group.id, value)} />
+                ) : group.kind === 'select' ? (
                   <select
                     aria-label={group.label}
                     value={group.options.find((o) => o.selected)?.value ?? ''}

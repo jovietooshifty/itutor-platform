@@ -60,6 +60,7 @@ export function SideNav({ items = DEFAULT_NAV, active, onSelect, logo, mark, foo
             <button
               type="button"
               aria-current={current ? 'page' : undefined}
+              data-tour={`nav-${item.id}`}
               onClick={onSelect ? () => onSelect(item.id) : undefined}
               className={cn(
                 'relative flex flex-col items-center gap-ds-1 rounded-ds-sm py-ds-2',

@@ -5,7 +5,7 @@
 
 import { forwardRef, useImperativeHandle, useState } from 'react';
 import type { VerificationV2StateDto } from '@/lib/verificationV2/constants';
-import { CHECKLIST_META, Card, ErrorBanner, inputClass, readError, type StepHandle } from './ui';
+import { CHECKLIST_META, Card, ErrorBanner, hintClass, inputClass, labelClass, readError, type StepHandle } from './ui';
 
 interface Props {
   state: VerificationV2StateDto;
@@ -56,31 +56,30 @@ const NameStep = forwardRef<StepHandle, Props>(function NameStep({ state, onChan
       state={prompt ? undefined : state.steps.name}
     >
       {name.canEdit ? (
-        <div className="space-y-4">
-          <p className="text-sm font-medium text-ink">Name on your ID</p>
-          <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-ds-4">
+          <div className="grid gap-ds-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="legal-first" className="mb-1 block text-sm font-medium text-ink">
+              <label htmlFor="legal-first" className={labelClass}>
                 First name
               </label>
               <input id="legal-first" className={inputClass} value={first} onChange={(e) => setFirst(e.target.value)} maxLength={60} autoComplete="given-name" />
             </div>
             <div>
-              <label htmlFor="legal-last" className="mb-1 block text-sm font-medium text-ink">
+              <label htmlFor="legal-last" className={labelClass}>
                 Last name
               </label>
               <input id="legal-last" className={inputClass} value={last} onChange={(e) => setLast(e.target.value)} maxLength={60} autoComplete="family-name" />
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className={hintClass + ' !mt-0'}>
             This must match your government ID exactly. It is the only name students and parents see. After your ID check it is filled in from your ID.
           </p>
           <ErrorBanner message={error} />
         </div>
       ) : (
-        <div className="space-y-2">
-          <p className="text-lg font-semibold text-ink">{hasName ? `${name.firstName} ${name.lastName}` : '—'}</p>
-          <p className="text-xs text-muted-foreground">
+        <div className="flex flex-col gap-ds-2">
+          <p className="font-display text-[22px] font-extrabold leading-6 text-ink">{hasName ? `${name.firstName} ${name.lastName}` : '—'}</p>
+          <p className={hintClass + ' !mt-0'}>
             {name.source === 'id'
               ? 'Your name comes from your ID check, so it cannot be changed.'
               : 'Your name is locked. Contact support if it needs to be corrected.'}

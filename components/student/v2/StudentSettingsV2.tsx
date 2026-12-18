@@ -31,6 +31,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import ReplayTourLink from '@/components/welcome/ReplayTourLink';
 import {
   BookOpen,
   Books,
@@ -464,7 +465,7 @@ export default function StudentSettingsV2() {
           </section>
 
           {/* Notifications — 2:2321 */}
-          <section className="flex flex-col gap-[10px]">
+          <section data-tour="reminders" className="flex flex-col gap-[10px]">
             <SectionTitle aside={<span className="font-body text-[14px] font-bold text-ink-muted">{`${notifOn} of ${notifTotal} on`}</span>}>
               Notifications
             </SectionTitle>
@@ -510,7 +511,7 @@ export default function StudentSettingsV2() {
           </section>
 
           {/* Billing — 2:2388. Plan / Upgrade omitted: no backend. */}
-          <section className="flex flex-col gap-[10px]">
+          <section data-tour="billing" className="flex flex-col gap-[10px]">
             <SectionTitle>Billing</SectionTitle>
             <Group>
               {/* The Billing page (/student/subscriptions) left the nav (13 Dec);
@@ -540,6 +541,7 @@ export default function StudentSettingsV2() {
           </section>
 
           <div className="flex flex-col gap-[10px] pt-ds-1">
+            <ReplayTourLink role="student" />
             <button
               type="button"
               onClick={() => void logout()}
