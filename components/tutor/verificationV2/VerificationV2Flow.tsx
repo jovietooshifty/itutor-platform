@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { ArrowLeft } from '@phosphor-icons/react';
 import { useRouter } from 'next/navigation';
 import { SETUP_CODE, SETUP_MESSAGE, type StepStatus, type VerificationV2StateDto } from '@/lib/verificationV2/constants';
 import { pollIntervalMs, stateSignature } from '@/lib/verificationV2/poll';
@@ -15,7 +16,7 @@ import NameStep from './NameStep';
 import IdentityStep from './IdentityStep';
 import CredentialsStep from './CredentialsStep';
 import StatusView from './StatusView';
-import { Card, ErrorBanner, Notice, PrimaryButton, StatePill, StepBar, readError, type StepHandle, type StepState } from './ui';
+import { Card, ErrorBanner, LinkButton, Notice, PrimaryButton, StatePill, StepBar, hintClass, readError, type StepHandle, type StepState } from './ui';
 
 type StepKey = 'name' | 'identity' | 'credentials' | 'review';
 const STEPS: { key: StepKey; label: string }[] = [
@@ -25,8 +26,10 @@ const STEPS: { key: StepKey; label: string }[] = [
   { key: 'review', label: 'Review' },
 ];
 
-const homeClass =
-  'inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-border bg-background px-4 py-2 text-sm font-semibold text-ink transition hover:bg-muted sm:flex-none';
+// Save and Home sit under the step: stacked and full width on a phone, side by side from `sm` up.
+// They are NOT pinned to the bottom: the phone's tab bar lives there and would cover them.
+const actionsClass = 'flex flex-col gap-ds-3 sm:flex-row';
+const wide = 'w-full sm:w-auto';
 
 export default function VerificationV2Flow() {
   const router = useRouter();
@@ -161,12 +164,15 @@ export default function VerificationV2Flow() {
   }
 
   const header = (
-    <header>
-      <Link href="/tutor/dashboard" className="text-xs text-muted-foreground hover:text-ink">
-        ← Back to dashboard
+    <header className="flex flex-col gap-ds-2">
+      <Link
+        href="/tutor/dashboard"
+        className="ds-press -ml-ds-1 inline-flex min-h-[44px] items-center gap-[6px] self-start px-ds-1 font-body text-[15px] font-extrabold text-ink no-underline"
+      >
+        <ArrowLeft size={20} weight="bold" aria-hidden /> Home
       </Link>
-      <h1 className="mt-2 text-2xl font-bold text-ink lg:text-3xl">Get verified</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
+      <h1 className="ds-page-title m-0">Get verified</h1>
+      <p className="m-0 text-[15px] leading-[22px] text-ink-muted">
         Do the steps in any order. Your progress is saved, so you can leave and come back.
       </p>
     </header>
@@ -174,7 +180,7 @@ export default function VerificationV2Flow() {
 
   if (setupMissing) {
     return (
-      <div className="max-w-3xl space-y-6">
+      <div className="flex max-w-[720px] flex-col gap-ds-4">
         {header}
         <Notice role="status">
           <p className="font-semibold">{SETUP_MESSAGE}</p>
@@ -185,7 +191,7 @@ export default function VerificationV2Flow() {
   }
   if (error && !state) {
     return (
-      <div className="max-w-3xl space-y-6">
+      <div className="flex max-w-[720px] flex-col gap-ds-4">
         {header}
         <ErrorBanner message={error} />
       </div>
@@ -193,11 +199,9 @@ export default function VerificationV2Flow() {
   }
   if (!state) {
     return (
-      <div className="max-w-3xl space-y-6">
+      <div className="flex max-w-[720px] flex-col gap-ds-4">
         {header}
-        <div className="flex min-h-[200px] items-center justify-center" role="status" aria-label="Loading">
-          <div className="h-10 w-10 animate-spin rounded-full border-b-2 border-brand" />
-        </div>
+        <div className="h-[320px] animate-pulse rounded-ds-card bg-surface-sunken" role="status" aria-busy aria-label="Loading" />
       </div>
     );
   }
@@ -212,7 +216,7 @@ export default function VerificationV2Flow() {
   }));
 
   return (
-    <div className="max-w-3xl space-y-5">
+    <div className="flex max-w-[720px] flex-col gap-ds-4">
       {header}
       {error && <ErrorBanner message={error} />}
 
@@ -221,15 +225,15 @@ export default function VerificationV2Flow() {
 
       {/* A teacher verified before names were checked is asked, once, to confirm their name. */}
       {state.name.prompt && (
-        <div className="space-y-3">
+        <div className="flex flex-col gap-ds-3">
           <NameStep ref={nameRef} state={state} onChange={load} prompt />
-          <div className="flex gap-3">
-            <PrimaryButton onClick={() => void nameRef.current?.save()} className="flex-1 sm:flex-none">
+          <div className={actionsClass}>
+            <PrimaryButton onClick={() => void nameRef.current?.save()} className={wide}>
               Save
             </PrimaryButton>
-            <Link href="/tutor/dashboard" className={homeClass}>
+            <LinkButton href="/tutor/dashboard" className={wide}>
               Home
-            </Link>
+            </LinkButton>
           </div>
         </div>
       )}
@@ -240,7 +244,7 @@ export default function VerificationV2Flow() {
 
           {state.status === 'IN_PROGRESS' && state.decisionReason && (
             <Notice>
-              <p className="font-semibold">We need more information</p>
+              <p className="font-extrabold">We need more information</p>
               <p className="mt-1">{state.decisionReason}</p>
               <p className="mt-1">Update that step, then send your application again.</p>
             </Notice>
@@ -251,44 +255,47 @@ export default function VerificationV2Flow() {
           {key === 'credentials' && <CredentialsStep ref={credRef} state={state} onChange={load} />}
           {key === 'review' && (
             <Card title="Review and submit" subtitle="Check each step, then send your application for review.">
-              <ul className="divide-y divide-border rounded-xl border border-border">
+              <ul className="rounded-ds-card bw-hair border-border">
                 {STEPS.filter((s) => s.key !== 'review').map((s, i) => (
-                  <li key={s.key} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-                    <button type="button" className="min-h-[44px] text-left font-medium text-ink hover:underline" onClick={() => setCurrent(i)}>
+                  <li key={s.key} className="flex items-center justify-between gap-ds-3 bw-t-hair border-line-soft px-ds-card first:border-t-0">
+                    <button
+                      type="button"
+                      className="ds-link min-h-[48px] cursor-pointer border-0 bg-transparent p-0 text-left text-[15px] font-extrabold text-ink"
+                      onClick={() => setCurrent(i)}
+                    >
                       {s.key === 'name' ? 'Name on your ID' : s.key === 'identity' ? 'Upload your ID' : 'Credentials'}
                     </button>
                     <StatePill state={state.steps[s.key as 'name' | 'identity' | 'credentials']} />
                   </li>
                 ))}
               </ul>
-              <p className="mt-4 text-sm text-muted-foreground">
+              <p className="mt-ds-4 text-[14px] leading-5 text-ink-muted">
                 {state.canSubmit
                   ? 'Everything required is done. We aim to decide within 14 days and will tell you here.'
                   : `Still to do: ${state.missing.join(', ')}.`}
               </p>
-              <div className="mt-3">
+              <div className="mt-ds-3">
                 <ErrorBanner message={submitError} />
               </div>
             </Card>
           )}
 
-          {/* Save and Home, side by side. Pinned to the bottom of the screen on a phone. */}
-          <div className="sticky bottom-0 -mx-4 flex gap-3 border-t border-border bg-background/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+          <div className={actionsClass}>
             {key === 'review' ? (
-              <PrimaryButton onClick={submit} busy={busy} disabled={!state.canSubmit} className="flex-1 sm:flex-none">
+              <PrimaryButton onClick={submit} busy={busy} disabled={!state.canSubmit} className={wide}>
                 Send for review
               </PrimaryButton>
             ) : (
-              <PrimaryButton onClick={() => void save(key)} busy={busy} className="flex-1 sm:flex-none">
+              <PrimaryButton onClick={() => void save(key)} busy={busy} className={wide}>
                 Save
               </PrimaryButton>
             )}
-            <Link href="/tutor/dashboard" className={homeClass}>
+            <LinkButton href="/tutor/dashboard" className={wide}>
               Home
-            </Link>
+            </LinkButton>
           </div>
           {saved && key !== 'name' && (
-            <p role="status" className="text-xs text-muted-foreground">
+            <p role="status" className={hintClass + ' !mt-0'}>
               Saved.
             </p>
           )}
