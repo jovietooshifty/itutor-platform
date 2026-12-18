@@ -346,7 +346,9 @@ export function useSignupFlow({
   const usernameValid = /^[a-zA-Z0-9_]{3,30}$/.test(username) && !usernameError && usernameAvailable;
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const passwordValid = password.length >= 8;
-  const nameValid = !autoUsername || fullName.trim().length >= 2;
+  // The sign-up form asks for a first and a last name, so a valid name is two words or more
+  // (fullName is the two boxes joined). Everyone gives one now, tutors included.
+  const nameValid = fullName.trim().split(/\s+/).filter(Boolean).length >= 2;
   // 7 to 15 digits (E.164 allows 15), with spaces, dashes, brackets and a leading + tolerated.
   const phoneDigits = phone.replace(/\D/g, '');
   const phoneValid = /^\+?[\d\s\-().]+$/.test(phone.trim()) && phoneDigits.length >= 7 && phoneDigits.length <= 15;

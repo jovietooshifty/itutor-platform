@@ -79,7 +79,9 @@ export default function WelcomeIntro({ firstName, onContinue }: { firstName: str
       <div className="min-h-[64px] md:mx-auto md:w-full md:max-w-[360px]">
         {beat === 'invite' ? (
           <motion.div {...fade} ref={buttonWrap}>
-            <AuthButton onClick={onContinue}>
+            {/* It takes focus when it appears (so a keyboard can press it), and that drew a ring round
+                a button that is the only thing on the screen. No ring here; a tap shows none anyway. */}
+            <AuthButton onClick={onContinue} className="focus-visible:[outline-style:none]">
               Show me
             </AuthButton>
           </motion.div>
