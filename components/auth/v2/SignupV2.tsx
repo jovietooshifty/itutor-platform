@@ -202,27 +202,32 @@ function DetailsStep({ f, role }: { f: SignupFlow; role: AuthRole }) {
         <OrDivider />
 
         <form onSubmit={f.handleStep1} className="flex flex-col gap-[14px]" noValidate>
-          <AuthField label="First name" htmlFor="su-first">
-            <AuthInput
-              id="su-first"
-              autoComplete="given-name"
-              value={first}
-              maxLength={NAME_MAX_LENGTH}
-              onChange={(e) => onName(e.target.value, last)}
-              disabled={f.loading}
-            />
-          </AuthField>
-
-          <AuthField label="Last name" htmlFor="su-last" hint={role === 'tutor' ? undefined : 'Shown to your teachers.'}>
-            <AuthInput
-              id="su-last"
-              autoComplete="family-name"
-              value={last}
-              maxLength={NAME_MAX_LENGTH}
-              onChange={(e) => onName(first, e.target.value)}
-              disabled={f.loading}
-            />
-          </AuthField>
+          {/* First and last name share a line: two short fields, and a stacked pair wasted a screen. */}
+          <div className="flex flex-col gap-[6px]">
+            <div className="grid grid-cols-2 gap-[12px]">
+              <AuthField label="First name" htmlFor="su-first">
+                <AuthInput
+                  id="su-first"
+                  autoComplete="given-name"
+                  value={first}
+                  maxLength={NAME_MAX_LENGTH}
+                  onChange={(e) => onName(e.target.value, last)}
+                  disabled={f.loading}
+                />
+              </AuthField>
+              <AuthField label="Last name" htmlFor="su-last">
+                <AuthInput
+                  id="su-last"
+                  autoComplete="family-name"
+                  value={last}
+                  maxLength={NAME_MAX_LENGTH}
+                  onChange={(e) => onName(first, e.target.value)}
+                  disabled={f.loading}
+                />
+              </AuthField>
+            </div>
+            {role === 'tutor' ? null : <p className="text-[14px] text-ink-muted">Shown to your teachers.</p>}
+          </div>
 
           {role === 'tutor' ? (
           <AuthField
