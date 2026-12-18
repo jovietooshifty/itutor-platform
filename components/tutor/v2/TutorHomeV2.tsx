@@ -296,7 +296,7 @@ function AttentionCard({
   const desktopEmpty = all.length === 0;
   const firstOnPhone = all.findIndex((a) => actions.includes(a));
   return (
-    <section className={cn('flex flex-col gap-ds-2', phoneEmpty && 'max-lg:hidden', desktopEmpty && 'lg:hidden', className)}>
+    <section data-tour="urgent" className={cn('flex flex-col gap-ds-2', phoneEmpty && 'max-lg:hidden', desktopEmpty && 'lg:hidden', className)}>
       <h2 className="m-0 hidden font-display text-[18px] font-extrabold text-ink lg:block">Needs your attention</h2>
       <Card>
         <div className="bw-b-hair border-line-soft pb-ds-2 text-[16px] font-extrabold text-ink lg:hidden">{afterAlert ? 'Also needs you' : 'Needs your attention'}</div>
