@@ -81,6 +81,13 @@ export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: We
   /** Where to go when the flow ends: the remembered path, else the Finder backfill, else Home. */
   const leave = useCallback(async () => {
     if (next) return router.replace(next);
+    // The tour is armed before anything else and only draws on the app's own pages
+    // (NewUiShell), so after the one-time Finder the user meets it on their first page.
+    // A deep link the user came for skips it; Settings has "Replay tour".
+    const verification = plan.steps.find((s) => s.id === 'verification');
+    const first = startTour(window.sessionStorage, plan.role, {
+      reverify: verification?.verificationStatus === 'REVERIFICATION_REQUIRED',
+    });
     if (plan.role === 'student' || plan.role === 'parent') {
       try {
         const res = await fetch('/api/finder/gate', { cache: 'no-store' });
@@ -90,12 +97,6 @@ export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: We
         /* fall through to Home */
       }
     }
-    // The tour starts only on the way to the role's own home: not over a deep link the
-    // user came for, and not in the middle of the Finder. It stays available from Settings.
-    const verification = plan.steps.find((s) => s.id === 'verification');
-    const first = startTour(window.sessionStorage, plan.role, {
-      reverify: verification?.verificationStatus === 'REVERIFICATION_REQUIRED',
-    });
     router.replace(first ?? HOME[plan.role] ?? '/');
   }, [next, plan, router]);
 

@@ -23,8 +23,8 @@ import { endTour, nextStopIndex, readTour, saveTourIndex, stopsFor, type TourSta
 
 type Box = { top: number; left: number; width: number; height: number };
 
-const PREFER_MS = 1200; // how long a page's own marker gets before a nav fallback is used
-const GIVE_UP_MS = 2600;
+const PREFER_MS = 2500; // how long a page's own marker gets before a nav fallback is used
+const GIVE_UP_MS = 4500;
 const PAD = 6;
 
 function visibleBox(selector: string): { el: Element; box: Box } | null {
@@ -98,9 +98,19 @@ export default function WelcomeTour() {
       }
       if (best && (best.index === 0 || elapsed >= PREFER_MS)) {
         targetEl.current = best.el;
-        const r = best.el.getBoundingClientRect();
+        const el = best.el;
+        const r = el.getBoundingClientRect();
         if (r.top < 70 || r.bottom > window.innerHeight - 70) {
-          best.el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+          // Scroll first and show the card once the page has settled, so the spotlight
+          // never lands where the target WAS.
+          el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+          setTimeout(() => {
+            if (cancelled) return;
+            const r2 = el.getBoundingClientRect();
+            setBox({ top: r2.top, left: r2.left, width: r2.width, height: r2.height });
+            setReady(true);
+          }, reduce ? 0 : 600);
+          return;
         }
         setBox(best.box);
         setReady(true);
@@ -192,13 +202,15 @@ export default function WelcomeTour() {
       ) : (
         <div aria-hidden className="absolute inset-0 bg-[rgba(12,18,14,0.62)]" />
       )}
+      {/* The placement transform lives on this plain wrapper: framer-motion owns the
+          transform of the element it animates and would overwrite it. */}
+      <div className="absolute" style={cardStyle}>
       <motion.div
         key={stop.id}
         initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: move }}
-        className="absolute rounded-[12px] bg-white p-4 text-ink shadow-2xl"
-        style={cardStyle}
+        className="rounded-[12px] bg-white p-4 text-ink shadow-2xl"
       >
         <p className="m-0 text-[12px] font-extrabold uppercase tracking-[0.08em] text-ink-muted">
           {tour.index + 1} of {stops.length}
@@ -233,6 +245,7 @@ export default function WelcomeTour() {
           </button>
         </div>
       </motion.div>
+      </div>
     </div>
   );
 }
