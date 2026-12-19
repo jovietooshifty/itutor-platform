@@ -252,6 +252,8 @@ export type LineForEarnings = {
   class_price_ttd: number;
   tutor_amount_ttd: number;
   payout_status: string;
+  /** Class-price part of refunds (migration 316). */
+  refunded_class_ttd?: number;
 };
 
 export function earningsByMonth(lines: LineForEarnings[]) {
@@ -260,7 +262,7 @@ export function earningsByMonth(lines: LineForEarnings[]) {
     if (l.payout_status === 'cancelled') continue;
     const month = toTtDate(l.paid_at).slice(0, 7);
     const row = m.get(month) ?? { month, classPrices: 0, tutorPay: 0, itutor: 0, lines: 0 };
-    row.classPrices = roundTtd(row.classPrices + Number(l.class_price_ttd || 0));
+    row.classPrices = roundTtd(row.classPrices + Number(l.class_price_ttd || 0) - Number(l.refunded_class_ttd || 0));
     row.tutorPay = roundTtd(row.tutorPay + Number(l.tutor_amount_ttd || 0));
     row.itutor = roundTtd(row.classPrices - row.tutorPay);
     row.lines += 1;

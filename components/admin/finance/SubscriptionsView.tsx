@@ -5,6 +5,7 @@ import { formatDate, formatDateTime, formatPercent, formatTtd } from '@/lib/fina
 import { paymentLineTone, subscriptionTone } from '@/lib/finance/status';
 import ToneKey, { TONE_ROW, TonePill } from './ToneKey';
 import { financeFetch } from './financeFetch';
+import RefundModal from './RefundModal';
 
 type Filter = 'all' | 'students' | 'team' | 'billing7';
 
@@ -220,6 +221,7 @@ function SubscriptionDrawer({ id, onClose, onChanged }: { id: string; onClose: (
   const [mode, setMode] = useState<'period_end' | 'now'>('period_end');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [refunding, setRefunding] = useState<any | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -314,11 +316,12 @@ function SubscriptionDrawer({ id, onClose, onChanged }: { id: string; onClose: (
                     <th className="px-3 py-2 text-right">Owed to tutor</th>
                     <th className="px-3 py-2">Due</th>
                     <th className="px-3 py-2">Payout status</th>
+                    <th className="px-3 py-2" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {d && d.lines.length === 0 && (
-                    <tr><td colSpan={5} className="px-3 py-6 text-center text-gray-400">No paid invoices yet.</td></tr>
+                    <tr><td colSpan={6} className="px-3 py-6 text-center text-gray-400">No paid invoices yet.</td></tr>
                   )}
                   {d?.lines.map((l) => {
                     const t = paymentLineTone(l);
@@ -328,7 +331,12 @@ function SubscriptionDrawer({ id, onClose, onChanged }: { id: string; onClose: (
                           {formatDate(l.paid_at)}
                           <div className="font-mono text-[11px] text-gray-500">{l.stripe_invoice_id}</div>
                         </td>
-                        <td className="px-3 py-2 text-right tabular-nums">{formatTtd(l.student_paid_ttd)}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">
+                          {formatTtd(l.student_paid_ttd)}
+                          {Number(l.refunded_ttd) > 0 && (
+                            <div className="text-[11px] text-red-700">refunded {formatTtd(l.refunded_ttd)}</div>
+                          )}
+                        </td>
                         <td className="px-3 py-2 text-right tabular-nums">
                           {formatTtd(l.tutor_amount_ttd)}
                           <div className="text-[11px] text-gray-500">
@@ -339,6 +347,13 @@ function SubscriptionDrawer({ id, onClose, onChanged }: { id: string; onClose: (
                         <td className="px-3 py-2 whitespace-nowrap">{formatDate(l.due_date)}</td>
                         <td className="px-3 py-2">
                           <TonePill tone={t.tone} label={t.label} />
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          {Number(l.refunded_ttd) < Number(l.student_paid_ttd) && (
+                            <button type="button" onClick={() => setRefunding(l)} className="text-sm font-medium text-red-700 underline underline-offset-2">
+                              Refund
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -431,6 +446,24 @@ function SubscriptionDrawer({ id, onClose, onChanged }: { id: string; onClose: (
           )}
         </div>
       </aside>
+      {refunding && s && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <RefundModal
+            invoice={{
+              stripe_invoice_id: refunding.stripe_invoice_id,
+              paid_at: refunding.paid_at,
+              student_paid_ttd: Number(refunding.student_paid_ttd),
+            }}
+            studentName={s.student_name}
+            onClose={() => setRefunding(null)}
+            onDone={async (msg) => {
+              setRefunding(null);
+              setNotice(msg);
+              await Promise.all([load(), onChanged()]);
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -48,7 +48,7 @@ export async function GET() {
       loadActiveSubscriptions(admin),
       admin
         .from('fin_payment_lines')
-        .select('tutor_id, paid_at, class_price_ttd, tutor_amount_ttd, payout_status')
+        .select('tutor_id, paid_at, class_price_ttd, tutor_amount_ttd, payout_status, refunded_class_ttd')
         .gte('paid_at', since.toISOString()),
       admin
         .from('fin_activity_log')

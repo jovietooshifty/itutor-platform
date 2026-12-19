@@ -174,3 +174,120 @@ export function idGen(prefix = 'id') {
   let n = 0;
   return () => `${prefix}-${String(++n).padStart(4, '0')}-0000-0000-000000000000`;
 }
+
+// ---------------------------------------------------------------------
+// Step 3: refunds, rules, holds (mirrors migration 316)
+// ---------------------------------------------------------------------
+import type { RefundDeps, RefundRecord, StripeRefunds } from '@/lib/finance/refundService';
+import type { HoldRepo } from '@/lib/finance/refundService';
+import { DEFAULT_RULES, type PayoutRules, RefundError, type RefundLine } from '@/lib/finance/refunds';
+
+export class RefundMemory {
+  refunds: RefundRecord['refund'][] = [];
+  rules: PayoutRules = { ...DEFAULT_RULES };
+  stripeCalls: { invoiceId: string; amountCents: number }[] = [];
+  stripeFails = false;
+
+  constructor(public db: MemoryDb) {}
+
+  private toRefundLine(l: MemLine): RefundLine {
+    return {
+      id: l.id,
+      tutor_id: l.tutor_id,
+      student_id: 'student-1',
+      class_name: l.class_name,
+      stripe_invoice_id: l.stripe_invoice_id ?? `in_${l.id}`,
+      student_paid_ttd: l.student_paid_ttd ?? l.tutor_amount_ttd,
+      class_price_ttd: l.tutor_amount_ttd,
+      tutor_amount_ttd: l.tutor_amount_ttd,
+      allocated_ttd: l.allocated_ttd,
+      paid_ttd: l.paid_ttd,
+      payout_status: l.payout_status,
+      refund_reduction_ttd: (l as any).refund_reduction_ttd ?? 0,
+    };
+  }
+
+  record(rec: RefundRecord, actor: Actor) {
+    if (rec.line) {
+      const l = this.db.lines.get(rec.line.id);
+      if (!l) throw new RefundError('Payment line no longer exists');
+      if (l.tutor_amount_ttd !== rec.line.expected_tutor_amount_ttd || l.allocated_ttd !== rec.line.expected_allocated_ttd || l.paid_ttd !== rec.line.expected_paid_ttd) {
+        throw new RefundError('The tutor’s line changed while refunding. Reload and check it.');
+      }
+      if (l.allocated_ttd > l.paid_ttd) throw new RefundError('This line is in a prepared payout. Cancel that payout first.');
+      const newT = rec.line.new_tutor_amount_ttd;
+      if (newT > l.tutor_amount_ttd || newT < l.paid_ttd) throw new RefundError('Refund would change money already paid');
+      if (l.payout_status === 'paid' && newT !== l.tutor_amount_ttd) throw new RefundError('a paid line can never be changed');
+      const reduction = roundTtd(l.tutor_amount_ttd - newT);
+      l.tutor_amount_ttd = newT;
+      (l as any).refund_reduction_ttd = roundTtd(((l as any).refund_reduction_ttd ?? 0) + reduction);
+      if (l.payout_status !== 'paid') {
+        l.payout_status = newT === 0 && l.paid_ttd === 0 ? 'cancelled' : lineStatus(newT, l.allocated_ttd, l.paid_ttd);
+      }
+    }
+    if (rec.refund.status !== 'failed' && rec.refund.advance_ttd > 0) {
+      this.db.advances.push({ tutor_id: rec.refund.tutor_id!, amount_ttd: rec.refund.advance_ttd, source: 'refund_after_payout', source_id: rec.refund.id });
+    }
+    this.refunds.push({ ...rec.refund });
+    for (const e of rec.activity) this.db.activity.push({ action: e.action, actor_email: actor.email, entity_id: e.entity_id, after: e.after, note: e.note });
+  }
+
+  deps(): RefundDeps {
+    const self = this;
+    const stripe: StripeRefunds = {
+      async refundInvoice({ invoiceId, amountCents }) {
+        self.stripeCalls.push({ invoiceId, amountCents });
+        if (self.stripeFails) return { id: null, status: 'failed', failureMessage: 'Your card was declined' };
+        return { id: `re_${self.stripeCalls.length}`, status: 'succeeded' };
+      },
+    };
+    return {
+      stripe,
+      payouts: this.db.repo(),
+      refunds: {
+        async lineByInvoice(invoiceId) {
+          const l = Array.from(self.db.lines.values()).find((x) => (x.stripe_invoice_id ?? `in_${x.id}`) === invoiceId);
+          return l ? self.toRefundLine(l) : null;
+        },
+        async lineById(id) {
+          const l = self.db.lines.get(id);
+          return l ? self.toRefundLine(l) : null;
+        },
+        async refundTotals(invoiceId) {
+          const done = self.refunds.filter((r) => r.stripe_invoice_id === invoiceId && r.status !== 'failed');
+          return {
+            refunded: roundTtd(done.reduce((s, r) => s + r.amount_ttd, 0)),
+            tutorShares: roundTtd(done.reduce((s, r) => s + r.tutor_share_ttd, 0)),
+          };
+        },
+        async rules() {
+          return self.rules;
+        },
+        async recordRefund(rec, actor) {
+          self.record(rec, actor);
+        },
+        async payoutForCancel(payoutId) {
+          const p = self.db.payouts.get(payoutId);
+          if (!p) return null;
+          return {
+            id: p.id,
+            status: p.status,
+            tutor_id: p.tutor_id,
+            allocations: self.db.allocations.filter((a) => a.payout_id === payoutId).map((a) => ({ line_id: a.line_id, amount_ttd: a.amount_ttd })),
+          };
+        },
+      },
+    };
+  }
+
+  holds(): HoldRepo {
+    const db = this.db;
+    return {
+      async setHold(tutorId, onHold, reason, actor) {
+        if (onHold) db.onHold.add(tutorId);
+        else db.onHold.delete(tutorId);
+        db.activity.push({ action: onHold ? 'hold.on' : 'hold.release', actor_email: actor.email, entity_id: tutorId, note: reason });
+      },
+    };
+  }
+}

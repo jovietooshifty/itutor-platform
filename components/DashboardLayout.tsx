@@ -343,6 +343,9 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
           { href: '/admin/finance/commission', label: 'Commission', icon: icons.banknote },
           { href: '/admin/finance/payouts', label: 'Payouts', icon: icons.banknote },
           { href: '/admin/finance/batches', label: 'Payout batches', icon: icons.queue },
+          { href: '/admin/finance/wallets', label: 'Tutor wallets', icon: icons.users },
+          { href: '/admin/finance/refunds', label: 'Refunds & holds', icon: icons.refund },
+          { href: '/admin/finance/rules', label: 'Payout rules', icon: icons.settings },
           { href: '/admin/finance/activity', label: 'Activity log', icon: icons.book },
         ]},
         // Company-funded TT$ credits (migrations 268/269): the programme's

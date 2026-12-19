@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { formatDate, formatTtd } from '@/lib/finance/money';
 import { KIND_LABEL, METHOD_LABEL, type PayoutKind, type PayoutMethod } from '@/lib/finance/payouts';
 import { payoutTone } from '@/lib/finance/status';
@@ -41,7 +41,7 @@ export function todayTt() {
   return new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
 }
 
-export default function PayoutsView({ extraCancel }: { extraCancel?: (p: Payout, done: () => void) => ReactNode } = {}) {
+export default function PayoutsView() {
   const [filter, setFilter] = useState<Filter>('all');
   const [data, setData] = useState<{ payouts: Payout[]; counts: Record<Filter, number> } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +52,7 @@ export default function PayoutsView({ extraCancel }: { extraCancel?: (p: Payout,
   const [csvBatch, setCsvBatch] = useState<string | null>(null);
   const [paidOn, setPaidOn] = useState(todayTt());
   const [reason, setReason] = useState('');
+  const [cancelMode, setCancelMode] = useState<'reopen' | 'refund'>('reopen');
 
   const load = useCallback(async () => {
     try {
@@ -154,7 +155,7 @@ export default function PayoutsView({ extraCancel }: { extraCancel?: (p: Payout,
                         <button type="button" onClick={() => { setPaidOn(todayTt()); setSending(p); }} className="text-sm font-semibold text-emerald-700 underline underline-offset-2">
                           Mark as sent
                         </button>
-                        <button type="button" onClick={() => { setReason(''); setCancelling(p); }} className="text-sm text-gray-600 underline underline-offset-2">
+                        <button type="button" onClick={() => { setReason(''); setCancelMode('reopen'); setCancelling(p); }} className="text-sm text-gray-600 underline underline-offset-2">
                           Cancel
                         </button>
                       </div>
@@ -212,13 +213,22 @@ export default function PayoutsView({ extraCancel }: { extraCancel?: (p: Payout,
           onClose={() => setCancelling(null)}
           message={
             <p>
-              Cancel the prepared payout of <strong>{formatTtd(cancelling.amount_ttd)}</strong> to <strong>{cancelling.tutor_name}</strong>? Its lines go back to open.
+              Cancel the prepared payout of <strong>{formatTtd(cancelling.amount_ttd)}</strong> to <strong>{cancelling.tutor_name}</strong>?
             </p>
           }
           onConfirm={async () => {
-            await financeFetch(`/api/admin/finance/payouts/${cancelling.id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) });
+            if (cancelMode === 'refund' && reason.trim().length < 3) throw new Error('Type a reason for the refunds.');
+            const r = await financeFetch<any>(`/api/admin/finance/payouts/${cancelling.id}/cancel`, {
+              method: 'POST',
+              body: JSON.stringify({ reason, refundStudents: cancelMode === 'refund' }),
+            });
             setCancelling(null);
-            setNotice('Payout cancelled. Its lines are open again.');
+            setNotice(
+              cancelMode === 'refund'
+                ? `Payout cancelled and ${r.refunded} student refund(s) made in Stripe test mode.` +
+                    (r.failed?.length ? ` ${r.failed.length} refund(s) failed; those lines stay open. See Refunds.` : '')
+                : 'Payout cancelled. Its lines are open again.'
+            );
             await load();
           }}
         >
@@ -226,7 +236,17 @@ export default function PayoutsView({ extraCancel }: { extraCancel?: (p: Payout,
             <span className="font-medium text-gray-700">Reason (optional)</span>
             <input type="text" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} className={inputCls} />
           </label>
-          {extraCancel?.(cancelling, async () => { setCancelling(null); await load(); })}
+          <fieldset className="space-y-2 text-sm">
+            <legend className="font-medium text-gray-700">What happens to the lines it covers?</legend>
+            <label className="flex items-start gap-2">
+              <input type="radio" checked={cancelMode === 'reopen'} onChange={() => setCancelMode('reopen')} className="mt-0.5" />
+              <span><strong>Return them to open</strong><span className="block text-gray-500">The tutor is still owed them.</span></span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="radio" checked={cancelMode === 'refund'} onChange={() => setCancelMode('refund')} className="mt-0.5" />
+              <span><strong>Refund the students it covered</strong><span className="block text-gray-500">Refunds each student in Stripe test mode for the part this payout covered. The tutor is no longer owed it. Needs a reason.</span></span>
+            </label>
+          </fieldset>
         </ConfirmDialog>
       )}
 

@@ -12,6 +12,9 @@ export const FINANCE_TABS = [
   { key: 'commission', href: '/admin/finance/commission', label: 'Commission' },
   { key: 'payouts', href: '/admin/finance/payouts', label: 'Payouts' },
   { key: 'batches', href: '/admin/finance/batches', label: 'Payout batches' },
+  { key: 'wallets', href: '/admin/finance/wallets', label: 'Wallets' },
+  { key: 'refunds', href: '/admin/finance/refunds', label: 'Refunds & holds' },
+  { key: 'rules', href: '/admin/finance/rules', label: 'Rules' },
   { key: 'activity', href: '/admin/finance/activity', label: 'Activity log' },
 ] as const;
 

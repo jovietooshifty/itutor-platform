@@ -18,6 +18,37 @@ import { getStripeClient } from '@/lib/payments/stripeClient';
 import { loadCommissionContext } from './commissionStore';
 import { type CommissionContext, resolveRate, toTtDate } from './commission';
 import { roundTtd, splitByRate } from './money';
+import { loadRules } from './rulesStore';
+import type { PayoutRules } from './refunds';
+
+/**
+ * Coupon discounts on an invoice that the tutor carries, in TTD. Company-
+ * funded credit coupons (metadata kind 'itutor_credits') are never the
+ * tutor's: credits are paid by iTutor.
+ */
+export function sumTutorDiscountCents(
+  amounts: { amount: number; discount: unknown }[] | null | undefined
+): number {
+  let cents = 0;
+  for (const t of amounts ?? []) {
+    if (!t?.amount) continue;
+    const d = t.discount as any;
+    const coupon = d && typeof d === 'object' ? d.source?.coupon ?? d.coupon : null;
+    const kind = coupon && typeof coupon === 'object' ? coupon.metadata?.kind : undefined;
+    if (kind === 'itutor_credits') continue;
+    cents += t.amount;
+  }
+  return cents;
+}
+
+async function tutorCarriedDiscountTtd(stripe: Stripe, invoice: Stripe.Invoice): Promise<number> {
+  const amounts = (invoice as any).total_discount_amounts as { amount: number }[] | undefined;
+  if (!amounts?.some((a) => a.amount > 0) || !invoice.id) return 0;
+  const full = await stripe.invoices.retrieve(invoice.id, {
+    expand: ['total_discount_amounts.discount.source.coupon'],
+  });
+  return roundTtd(sumTutorDiscountCents((full as any).total_discount_amounts) / 100);
+}
 
 type Admin = SupabaseClient<any, 'public', any>;
 
@@ -122,6 +153,12 @@ export function buildLineDraft(args: {
   subscriptionBase: number | null;
   tutorId: string | null;
   ctx: CommissionContext;
+  /**
+   * Student discount the TUTOR carries (payout rule "tutor carries the
+   * discount"). 0 when iTutor carries it, the default: the tutor still gets
+   * the full class price. Company-funded credits are never included.
+   */
+  tutorDiscountTtd?: number;
 }): LineDraft {
   const studentPaid = roundTtd((args.amountPaidCents ?? 0) / 100);
   let classPrice: number;
@@ -135,6 +172,9 @@ export function buildLineDraft(args: {
   } else {
     classPrice = studentPaid;
     source = 'amount_paid';
+  }
+  if (args.tutorDiscountTtd && args.tutorDiscountTtd > 0 && source !== 'amount_paid') {
+    classPrice = roundTtd(Math.max(0, classPrice - args.tutorDiscountTtd));
   }
   const { rate } = resolveRate(args.ctx, args.tutorId, toTtDate(args.paidAtIso));
   const split = splitByRate(classPrice, rate);
@@ -320,7 +360,7 @@ export type InvoiceSyncResult =
 export async function syncPaidInvoice(
   admin: Admin,
   invoice: Stripe.Invoice,
-  opts: { ctx?: CommissionContext; priceCache?: Map<string, Stripe.Price | null> } = {}
+  opts: { ctx?: CommissionContext; priceCache?: Map<string, Stripe.Price | null>; rules?: PayoutRules } = {}
 ): Promise<InvoiceSyncResult> {
   if (invoice.livemode) return 'skipped_live';
   if (invoice.status !== 'paid') return 'skipped_not_paid';
@@ -380,6 +420,9 @@ export async function syncPaidInvoice(
     parseBaseAmount((subRow as any)?.class_price_ttd);
 
   const ctx = opts.ctx ?? (await loadCommissionContext(admin));
+  const rules = opts.rules ?? (await loadRules(admin));
+  const tutorDiscountTtd =
+    rules.discountCarrier === 'tutor' ? await tutorCarriedDiscountTtd(stripe, invoice) : 0;
   const draft = buildLineDraft({
     invoiceId: invoice.id,
     subscriptionId,
@@ -389,6 +432,7 @@ export async function syncPaidInvoice(
     subscriptionBase: subBase,
     tutorId: (subRow as any)?.tutor_id ?? null,
     ctx,
+    tutorDiscountTtd,
   });
 
   const { data: inserted, error } = await admin
@@ -435,9 +479,10 @@ export async function runFullStripeSync(admin: Admin): Promise<FullSyncSummary> 
   }
 
   const ctx = await loadCommissionContext(admin);
+  const rules = await loadRules(admin);
   const priceCache = new Map<string, Stripe.Price | null>();
   for await (const inv of stripe.invoices.list({ status: 'paid', limit: 100 })) {
-    const r = await syncPaidInvoice(admin, inv, { ctx, priceCache });
+    const r = await syncPaidInvoice(admin, inv, { ctx, priceCache, rules });
     if (r === 'created') summary.invoices.created += 1;
     else if (r === 'exists') summary.invoices.alreadyThere += 1;
     else summary.invoices.skipped += 1;
