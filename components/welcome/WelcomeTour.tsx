@@ -86,12 +86,16 @@ export default function WelcomeTour() {
       if (index === null) {
         endTour(window.sessionStorage);
         setTour(null);
+        // However the tour ends (Done, Skip, Escape, a stop that never appeared), everyone
+        // lands on their own dashboard.
+        const home = HOME[tour.role];
+        if (home && pathname !== home) router.push(home);
         return;
       }
       saveTourIndex(window.sessionStorage, tour, index);
       setTour({ ...tour, index });
     },
-    [tour]
+    [tour, pathname, router]
   );
 
   // Get to the stop's page, then find its target.
@@ -159,13 +163,9 @@ export default function WelcomeTour() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tour?.index, tour?.role, pathname]);
 
-  // Done on the last card. A tutor lands on Home, where anything that was held back
-  // during the tour (the end-date prompt) is waiting.
-  const finish = useCallback(() => {
-    const role = tour?.role;
-    go(null);
-    if (role === 'tutor' && pathname !== HOME.tutor) router.push(HOME.tutor);
-  }, [go, pathname, router, tour?.role]);
+  // Done on the last card. go(null) ends the tour and sends the user to their dashboard,
+  // where anything held back during the tour (a tutor's end-date prompt) is waiting.
+  const finish = useCallback(() => go(null), [go]);
 
   // Keep the spotlight on its target while the page scrolls or resizes.
   useLayoutEffect(() => {
