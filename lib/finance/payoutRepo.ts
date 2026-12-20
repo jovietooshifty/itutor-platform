@@ -3,13 +3,14 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Actor, PayoutRepo } from './payoutService';
-import { PayoutError, type PlannerLine, type TutorInfo, bankLast4 } from './payouts';
+import { PayoutError, type PlannerLine, type TutorInfo, advanceKey } from './payouts';
+import { loadBankDetails } from './bankDetails';
 import { roundTtd } from './money';
 
 type Admin = SupabaseClient<any, 'public', any>;
 
-const LINE_COLS =
-  'id, tutor_id, student_id, due_date, paid_at, class_name, tutor_amount_ttd, allocated_ttd, paid_ttd, payout_status';
+export const LINE_COLS =
+  'id, tutor_id, student_id, due_date, paid_at, class_name, currency, owed_amount, allocated_amount, paid_amount, payout_status';
 
 export function toPlannerLine(r: any, studentName?: string | null): PlannerLine {
   return {
@@ -19,9 +20,10 @@ export function toPlannerLine(r: any, studentName?: string | null): PlannerLine 
     paid_at: r.paid_at,
     class_name: r.class_name,
     student_name: studentName ?? null,
-    tutor_amount_ttd: Number(r.tutor_amount_ttd),
-    allocated_ttd: Number(r.allocated_ttd ?? 0),
-    paid_ttd: Number(r.paid_ttd ?? 0),
+    currency: r.currency === 'USD' ? 'USD' : 'TTD',
+    owed_amount: r.owed_amount == null ? null : Number(r.owed_amount),
+    allocated_amount: Number(r.allocated_amount ?? 0),
+    paid_amount: Number(r.paid_amount ?? 0),
     payout_status: r.payout_status,
   };
 }
@@ -61,7 +63,8 @@ export function createSupabasePayoutRepo(admin: Admin): PayoutRepo {
         .in('tutor_id', tutorIds)
         .eq('payout_status', 'scheduled');
       if (error) throw new Error(error.message);
-      const rows = (data ?? []).filter((r: any) => roundTtd(Number(r.tutor_amount_ttd) - Number(r.allocated_ttd ?? 0)) > 0);
+      // Includes lines whose amount is missing, so callers can report them.
+      const rows = (data ?? []).filter((r: any) => r.owed_amount == null || roundTtd(Number(r.owed_amount) - Number(r.allocated_amount ?? 0)) > 0);
       const names = await studentNames(admin, rows);
       return rows.map((r: any) => toPlannerLine(r, names.get(r.student_id)));
     },
@@ -69,15 +72,19 @@ export function createSupabasePayoutRepo(admin: Admin): PayoutRepo {
     async tutorInfo(tutorIds) {
       const map = new Map<string, TutorInfo>();
       if (tutorIds.length === 0) return map;
-      const [{ data: profiles, error }, { data: accounts }] = await Promise.all([
+      const [{ data: profiles, error }, banks] = await Promise.all([
         admin.from('profiles').select('id, role, full_name, display_name, email').in('id', tutorIds),
-        admin.from('tutor_payout_accounts').select('tutor_id, payout_account_identifier').in('tutor_id', tutorIds),
+        loadBankDetails(admin, tutorIds),
       ]);
       if (error) throw new Error(error.message);
-      const bank = new Map(((accounts ?? []) as any[]).map((a) => [a.tutor_id, bankLast4(a.payout_account_identifier)]));
       for (const p of (profiles ?? []) as any[]) {
         if (p.role !== 'tutor') continue;
-        map.set(p.id, { name: p.full_name || p.display_name || p.email || 'Tutor', bankLast4: bank.get(p.id) ?? null });
+        const b = banks.get(p.id);
+        map.set(p.id, {
+          name: p.full_name || p.display_name || p.email || 'Tutor',
+          bank: { TTD: b?.TTD.last4 ?? null, USD: b?.USD.last4 ?? null },
+          bankMissing: { TTD: b?.TTD.missing ?? 'account number', USD: b?.USD.missing ?? 'account number' },
+        });
       }
       return map;
     },
@@ -86,17 +93,23 @@ export function createSupabasePayoutRepo(admin: Admin): PayoutRepo {
       const map = new Map<string, number>();
       if (tutorIds.length === 0) return map;
       const [{ data: adv, error: aErr }, { data: pays, error: pErr }] = await Promise.all([
-        admin.from('fin_tutor_advances').select('tutor_id, amount_ttd').in('tutor_id', tutorIds),
+        admin.from('fin_tutor_advances').select('tutor_id, currency, amount').in('tutor_id', tutorIds),
         admin
           .from('fin_payouts')
-          .select('tutor_id, advance_applied_ttd')
+          .select('tutor_id, currency, advance_applied')
           .in('tutor_id', tutorIds)
           .in('status', ['prepared', 'sent'])
-          .gt('advance_applied_ttd', 0),
+          .gt('advance_applied', 0),
       ]);
       if (aErr || pErr) throw new Error((aErr || pErr)!.message);
-      for (const a of (adv ?? []) as any[]) map.set(a.tutor_id, roundTtd((map.get(a.tutor_id) ?? 0) + Number(a.amount_ttd)));
-      for (const p of (pays ?? []) as any[]) map.set(p.tutor_id, roundTtd((map.get(p.tutor_id) ?? 0) - Number(p.advance_applied_ttd)));
+      for (const a of (adv ?? []) as any[]) {
+        const k = advanceKey(a.tutor_id, a.currency);
+        map.set(k, roundTtd((map.get(k) ?? 0) + Number(a.amount)));
+      }
+      for (const p of (pays ?? []) as any[]) {
+        const k = advanceKey(p.tutor_id, p.currency);
+        map.set(k, roundTtd((map.get(k) ?? 0) - Number(p.advance_applied)));
+      }
       return map;
     },
 

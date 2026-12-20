@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { formatDate, formatTtd } from '@/lib/finance/money';
+import { formatDate, formatMoney } from '@/lib/finance/money';
 import { KIND_LABEL, METHOD_LABEL, type PayoutKind, type PayoutMethod } from '@/lib/finance/payouts';
 import { payoutTone } from '@/lib/finance/status';
 import ToneKey, { TONE_ROW, TonePill } from './ToneKey';
@@ -19,9 +19,10 @@ type Payout = {
   tutor_name: string;
   kind: PayoutKind;
   status: 'prepared' | 'sent' | 'cancelled';
-  amount_ttd: number;
-  advance_applied_ttd: number;
-  advance_created_ttd: number;
+  currency: 'TTD' | 'USD';
+  amount: number;
+  advance_applied: number;
+  advance_created: number;
   covers: string | null;
   method: PayoutMethod | null;
   paid_on: string | null;
@@ -43,6 +44,7 @@ export function todayTt() {
 
 export default function PayoutsView() {
   const [filter, setFilter] = useState<Filter>('all');
+  const [cur, setCur] = useState<'all' | 'TTD' | 'USD'>('all');
   const [data, setData] = useState<{ payouts: Payout[]; counts: Record<Filter, number> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -56,12 +58,12 @@ export default function PayoutsView() {
 
   const load = useCallback(async () => {
     try {
-      setData(await financeFetch(`/api/admin/finance/payouts?filter=${filter}`));
+      setData(await financeFetch(`/api/admin/finance/payouts?filter=${filter}&currency=${cur}`));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [filter]);
+  }, [filter, cur]);
 
   useEffect(() => {
     load();
@@ -101,7 +103,14 @@ export default function PayoutsView() {
             </button>
           ))}
         </div>
-        <ToneKey tones={['amber', 'green', 'grey']} labels={{ amber: 'Prepared', green: 'Sent', grey: 'Cancelled' }} />
+        <div className="flex flex-wrap items-center gap-3">
+          <select value={cur} onChange={(e) => setCur(e.target.value as any)} aria-label="Currency" className="rounded-full border-0 bg-white px-3 py-1.5 text-sm ring-1 ring-gray-200">
+            <option value="all">TTD and USD</option>
+            <option value="TTD">TTD only</option>
+            <option value="USD">USD only</option>
+          </select>
+          <ToneKey tones={['amber', 'green', 'grey']} labels={{ amber: 'Prepared', green: 'Sent', grey: 'Cancelled' }} />
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
@@ -138,7 +147,7 @@ export default function PayoutsView() {
                     {p.note && <div className="text-xs text-gray-500">Note: {p.note}</div>}
                     {p.cancel_reason && <div className="text-xs text-gray-500">Cancelled: {p.cancel_reason}</div>}
                   </td>
-                  <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatTtd(p.amount_ttd)}</td>
+                  <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatMoney(p.amount, p.currency)}</td>
                   <td className="px-3 py-2"><TonePill tone={t.tone} label={t.label} /></td>
                   <td className="px-3 py-2">
                     {p.batch_id ? (
@@ -188,13 +197,13 @@ export default function PayoutsView() {
           onClose={() => setSending(null)}
           message={
             <p>
-              Confirm you have paid <strong>{formatTtd(sending.amount_ttd)}</strong> to <strong>{sending.tutor_name}</strong> at the bank. Its lines become paid and can never be changed.
+              Confirm you have paid <strong>{formatMoney(sending.amount, sending.currency)}</strong> to <strong>{sending.tutor_name}</strong> at the bank. Its lines become paid and can never be changed.
             </p>
           }
           onConfirm={async () => {
             await financeFetch(`/api/admin/finance/payouts/${sending.id}/sent`, { method: 'POST', body: JSON.stringify({ paidOn }) });
             setSending(null);
-            setNotice(`Marked ${formatTtd(sending.amount_ttd)} to ${sending.tutor_name} as sent.`);
+            setNotice(`Marked ${formatMoney(sending.amount, sending.currency)} to ${sending.tutor_name} as sent.`);
             await load();
           }}
         >
@@ -213,7 +222,7 @@ export default function PayoutsView() {
           onClose={() => setCancelling(null)}
           message={
             <p>
-              Cancel the prepared payout of <strong>{formatTtd(cancelling.amount_ttd)}</strong> to <strong>{cancelling.tutor_name}</strong>?
+              Cancel the prepared payout of <strong>{formatMoney(cancelling.amount, cancelling.currency)}</strong> to <strong>{cancelling.tutor_name}</strong>?
             </p>
           }
           onConfirm={async () => {

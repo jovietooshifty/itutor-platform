@@ -19,6 +19,31 @@ export function formatTtd(n: number | string | null | undefined): string {
   return `${v < 0 ? '-' : ''}TT$${abs}`;
 }
 
+export type Currency = 'TTD' | 'USD';
+export const CURRENCIES: Currency[] = ['TTD', 'USD'];
+
+export function isCurrency(v: unknown): v is Currency {
+  return v === 'TTD' || v === 'USD';
+}
+
+/** Two decimals, either currency. */
+export const roundMoney = (n: number) => roundTtd(n);
+
+/** TT$1,234.50 / US$1,234.50, or a dash for zero / missing. Never mix currencies in one figure. */
+export function formatMoney(n: number | string | null | undefined, currency: Currency | string): string {
+  const v = typeof n === 'string' ? Number(n) : n;
+  if (v == null || !Number.isFinite(v) || roundTtd(v) === 0) return '—';
+  const abs = Math.abs(roundTtd(v)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const sym = currency === 'USD' ? 'US$' : 'TT$';
+  return `${v < 0 ? '-' : ''}${sym}${abs}`;
+}
+
+/** "TT$100.00 · US$50.00" for a per-currency pair, dash when both are zero. */
+export function formatPair(ttd: number | null | undefined, usd: number | null | undefined): string {
+  const parts = [ttd ? formatMoney(ttd, 'TTD') : null, usd ? formatMoney(usd, 'USD') : null].filter(Boolean);
+  return parts.length ? parts.join(' · ') : '—';
+}
+
 /** 12.5% / 10%, or a dash for zero / missing. */
 export function formatPercent(n: number | string | null | undefined): string {
   const v = typeof n === 'string' ? Number(n) : n;

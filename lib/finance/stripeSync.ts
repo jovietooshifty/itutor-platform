@@ -15,6 +15,7 @@
 import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getStripeClient } from '@/lib/payments/stripeClient';
+import { invoicePaymentRefs } from '@/lib/credits/stripeLookup';
 import { loadCommissionContext } from './commissionStore';
 import { type CommissionContext, resolveRate, toTtDate } from './commission';
 import { roundTtd, splitByRate } from './money';
@@ -82,10 +83,54 @@ export function shouldSkipSubscription(status: string): boolean {
 }
 
 /** Due date: 14 days after the student paid, as a Trinidad calendar date. */
-export function dueDateFor(paidAtIso: string): string {
+export function dueDateFor(paidAtIso: string, days: number = PAYOUT_DELAY_DAYS): string {
   const d = new Date(`${toTtDate(paidAtIso)}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + PAYOUT_DELAY_DAYS);
+  d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+/**
+ * USD figures for a line, from the USD amount Stripe actually settled the
+ * charge at. The class-price share uses the same settled amount (class price
+ * over what the student paid), so no fixed or home-made rate is ever used.
+ * No settled USD → every USD figure is null ("USD amount missing").
+ */
+export function usdFigures(a: {
+  studentPaidTtd: number | null;
+  classPriceTtd: number | null;
+  ratePercent: number;
+  settledUsd: number | null;
+}) {
+  if (a.settledUsd == null || !a.studentPaidTtd || a.classPriceTtd == null) {
+    return { student_paid_usd: a.settledUsd ?? null, class_price_usd: null, commission_usd: null, tutor_amount_usd: null };
+  }
+  const classUsd = roundTtd((a.settledUsd * a.classPriceTtd) / a.studentPaidTtd);
+  const split = splitByRate(classUsd, a.ratePercent);
+  return {
+    student_paid_usd: roundTtd(a.settledUsd),
+    class_price_usd: classUsd,
+    commission_usd: split.commission,
+    tutor_amount_usd: split.tutorAmount,
+  };
+}
+
+/** Gross and net USD of the invoice's charge, when Stripe settled it in USD. */
+export async function settledUsdForInvoice(stripe: Stripe, invoiceId: string): Promise<{ amount: number; net: number } | null> {
+  try {
+    const refs = await invoicePaymentRefs(stripe, invoiceId);
+    if (!refs.chargeId) return null;
+    const charge = await stripe.charges.retrieve(refs.chargeId, { expand: ['balance_transaction'] });
+    const txn = charge.balance_transaction;
+    if (!txn || typeof txn === 'string' || String(txn.currency).toLowerCase() !== 'usd') return null;
+    return { amount: roundTtd(txn.amount / 100), net: roundTtd(txn.net / 100) };
+  } catch {
+    return null;
+  }
+}
+
+export async function tutorPayoutCurrency(admin: Admin, tutorId: string): Promise<'TTD' | 'USD'> {
+  const { data } = await admin.from('fin_tutor_settings').select('payout_currency').eq('tutor_id', tutorId).maybeSingle();
+  return (data as any)?.payout_currency === 'USD' ? 'USD' : 'TTD';
 }
 
 export function invoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
@@ -435,11 +480,28 @@ export async function syncPaidInvoice(
     tutorDiscountTtd,
   });
 
+  // The live USD amount Stripe settled this charge at (never a fixed rate).
+  const tutorId = (subRow as any)?.tutor_id ?? null;
+  const settled = await settledUsdForInvoice(stripe, invoice.id);
+  const usd = usdFigures({
+    studentPaidTtd: draft.student_paid_ttd,
+    classPriceTtd: draft.class_price_ttd,
+    ratePercent: draft.commission_rate_percent,
+    settledUsd: settled?.amount ?? null,
+  });
+  const currency = tutorId ? await tutorPayoutCurrency(admin, tutorId) : 'TTD';
+
   const { data: inserted, error } = await admin
     .from('fin_payment_lines')
     .upsert(
       {
         ...draft,
+        ...usd,
+        usd_net: settled?.net ?? null,
+        usd_source: settled ? 'stripe_balance_transaction' : null,
+        currency,
+        paid_currency: 'TTD',
+        source: 'stripe_invoice',
         student_id: (subRow as any)?.student_id ?? null,
         tutor_id: (subRow as any)?.tutor_id ?? null,
         group_id: (subRow as any)?.group_id ?? null,
@@ -453,6 +515,85 @@ export async function syncPaidInvoice(
 
   await refreshLastBilled(admin, subscriptionId);
   return inserted && inserted.length > 0 ? 'created' : 'exists';
+}
+
+// ---------------------------------------------------------------------
+// Invoice mirror (every status) for the Payments page
+// ---------------------------------------------------------------------
+
+/** Splits coupon discounts into company-funded credits and other coupons. */
+export function splitDiscountCents(amounts: { amount: number; discount: unknown }[] | null | undefined) {
+  let credits = 0;
+  let other = 0;
+  for (const t of amounts ?? []) {
+    if (!t?.amount) continue;
+    const d = t.discount as any;
+    const coupon = d && typeof d === 'object' ? d.source?.coupon ?? d.coupon : null;
+    const kind = coupon && typeof coupon === 'object' ? coupon.metadata?.kind : undefined;
+    if (kind === 'itutor_credits') credits += t.amount;
+    else other += t.amount;
+  }
+  return { credits, other };
+}
+
+export async function syncInvoiceRecord(admin: Admin, invoice: Stripe.Invoice): Promise<'upserted' | 'skipped'> {
+  if (invoice.livemode || !invoice.id) return 'skipped';
+  const subscriptionId = invoiceSubscriptionId(invoice);
+  if (!subscriptionId) return 'skipped';
+
+  let credits = 0;
+  let discount = 0;
+  const amounts = (invoice as any).total_discount_amounts as { amount: number }[] | undefined;
+  if (amounts?.some((a) => a.amount > 0)) {
+    try {
+      const full = await getStripeClient().invoices.retrieve(invoice.id, {
+        expand: ['total_discount_amounts.discount.source.coupon'],
+      });
+      const split = splitDiscountCents((full as any).total_discount_amounts);
+      credits = split.credits;
+      discount = split.other;
+    } catch {
+      discount = amounts.reduce((s, a) => s + (a.amount ?? 0), 0);
+    }
+  }
+
+  const { data: sub } = await admin
+    .from('fin_subscriptions')
+    .select('student_id, tutor_id, class_name, is_team_or_test')
+    .eq('stripe_subscription_id', subscriptionId)
+    .maybeSingle();
+  const meta = invoiceSubscriptionMetadata(invoice);
+  const attempted = Boolean((invoice as any).attempted);
+  const failed = invoice.status === 'uncollectible' || (invoice.status === 'open' && attempted && (invoice.attempt_count ?? 0) > 0);
+
+  const { error } = await admin.from('fin_invoices').upsert(
+    {
+      stripe_invoice_id: invoice.id,
+      stripe_subscription_id: subscriptionId,
+      stripe_customer_id: typeof invoice.customer === 'string' ? invoice.customer : (invoice.customer as any)?.id ?? null,
+      student_id: (sub as any)?.student_id ?? (meta.student_id || null),
+      tutor_id: (sub as any)?.tutor_id ?? (meta.tutor_id || null),
+      class_name: (sub as any)?.class_name ?? null,
+      currency: String(invoice.currency ?? 'ttd').toUpperCase(),
+      amount_due: roundTtd((invoice.amount_due ?? 0) / 100),
+      amount_paid: roundTtd((invoice.amount_paid ?? 0) / 100),
+      discount_total: roundTtd(discount / 100),
+      credits_total: roundTtd(credits / 100),
+      stripe_status: invoice.status ?? 'draft',
+      payment_failed: failed,
+      attempt_count: invoice.attempt_count ?? 0,
+      hosted_invoice_url: invoice.hosted_invoice_url ?? null,
+      billing_reason: invoice.billing_reason ?? null,
+      created_at_stripe: invoice.created ? new Date(invoice.created * 1000).toISOString() : null,
+      paid_at: invoicePaidAtIso(invoice),
+      is_team_or_test: !!(sub as any)?.is_team_or_test,
+      livemode: false,
+      synced_at: new Date().toISOString(),
+    },
+    { onConflict: 'stripe_invoice_id' }
+  );
+  if (error) throw new Error(`fin_invoices upsert failed for ${invoice.id}: ${error.message}`);
+  return 'upserted';
 }
 
 // ---------------------------------------------------------------------
@@ -481,7 +622,11 @@ export async function runFullStripeSync(admin: Admin): Promise<FullSyncSummary> 
   const ctx = await loadCommissionContext(admin);
   const rules = await loadRules(admin);
   const priceCache = new Map<string, Stripe.Price | null>();
-  for await (const inv of stripe.invoices.list({ status: 'paid', limit: 100 })) {
+  // Every subscription invoice, any status, for the Payments page; paid ones
+  // also become payment lines.
+  for await (const inv of stripe.invoices.list({ limit: 100 })) {
+    await syncInvoiceRecord(admin, inv).catch((err) => console.error('[finance] invoice mirror failed', inv.id, err));
+    if (inv.status !== 'paid') continue;
     const r = await syncPaidInvoice(admin, inv, { ctx, priceCache, rules });
     if (r === 'created') summary.invoices.created += 1;
     else if (r === 'exists') summary.invoices.alreadyThere += 1;
@@ -512,7 +657,15 @@ export async function mirrorStripeEventToFinance(admin: Admin, event: Stripe.Eve
         await syncSubscription(admin, event.data.object as Stripe.Subscription);
         return;
       case 'invoice.paid':
+        await syncInvoiceRecord(admin, event.data.object as Stripe.Invoice);
         await syncPaidInvoice(admin, event.data.object as Stripe.Invoice);
+        return;
+      case 'invoice.payment_failed':
+      case 'invoice.finalized':
+      case 'invoice.voided':
+      case 'invoice.marked_uncollectible':
+      case 'invoice.updated':
+        await syncInvoiceRecord(admin, event.data.object as Stripe.Invoice);
         return;
       default:
         // checkout.session.expired and friends: nothing to record.

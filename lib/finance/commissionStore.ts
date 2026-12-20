@@ -48,11 +48,11 @@ export async function recalculateScheduledLines(
 ): Promise<number> {
   let q = admin
     .from('fin_payment_lines')
-    .select('id, tutor_id, paid_at, class_price_ttd, commission_rate_percent, tutor_amount_ttd')
+    .select('id, tutor_id, paid_at, class_price_ttd, class_price_usd, commission_rate_percent')
     .eq('payout_status', 'scheduled')
     .is('payout_id', null)
     // Nothing of it in any payout yet (migration 315).
-    .eq('allocated_ttd', 0)
+    .eq('allocated_amount', 0)
     // Refunded lines keep the tutor amount the refund left (migration 316).
     .eq('refunded_ttd', 0);
   if (tutorId) q = q.eq('tutor_id', tutorId);
@@ -63,19 +63,20 @@ export async function recalculateScheduledLines(
   for (const l of (data ?? []) as any[]) {
     const { rate } = resolveRate(ctx, l.tutor_id, toTtDate(l.paid_at));
     if (Number(l.commission_rate_percent) === rate) continue;
-    const split = splitByRate(Number(l.class_price_ttd), rate);
+    const split = splitByRate(Number(l.class_price_ttd ?? 0), rate);
+    const usd = l.class_price_usd == null ? null : splitByRate(Number(l.class_price_usd), rate);
     const { error: uErr } = await admin
       .from('fin_payment_lines')
       .update({
         commission_rate_percent: rate,
-        commission_ttd: split.commission,
-        tutor_amount_ttd: split.tutorAmount,
+        ...(l.class_price_ttd == null ? {} : { commission_ttd: split.commission, tutor_amount_ttd: split.tutorAmount }),
+        ...(usd ? { commission_usd: usd.commission, tutor_amount_usd: usd.tutorAmount } : {}),
       })
       .eq('id', l.id)
       // Belt and braces: never touch a line that left 'scheduled' meanwhile.
       .eq('payout_status', 'scheduled')
       .is('payout_id', null)
-      .eq('allocated_ttd', 0)
+      .eq('allocated_amount', 0)
     // Refunded lines keep the tutor amount the refund left (migration 316).
     .eq('refunded_ttd', 0);
     if (uErr) throw new Error(`Could not update line ${l.id}: ${uErr.message}`);

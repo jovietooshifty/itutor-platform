@@ -24,7 +24,7 @@ export async function GET() {
     const [{ data: refunds, error }, { data: holds, error: hErr }] = await Promise.all([
       admin
         .from('fin_refunds')
-        .select('id, stripe_refund_id, stripe_invoice_id, student_id, tutor_id, class_name, amount_ttd, reason, status, failure_message, source, tutor_effect, open_reduction_ttd, advance_ttd, absorbed_ttd, note, actor_email, created_at')
+        .select('id, stripe_refund_id, stripe_invoice_id, student_id, tutor_id, class_name, amount_ttd, reason, status, failure_message, source, tutor_effect, tutor_currency, open_reduction, advance_amount, absorbed_amount, note, actor_email, created_at')
         .order('created_at', { ascending: false })
         .limit(500),
       admin
@@ -50,9 +50,10 @@ export async function GET() {
             ? `Not refunded${r.failure_message ? `: ${r.failure_message}` : ''}. Tutor money unchanged.`
             : describeTutorEffect({
                 effect: r.tutor_effect,
-                open_reduction_ttd: Number(r.open_reduction_ttd),
-                advance_ttd: Number(r.advance_ttd),
-                absorbed_ttd: Number(r.absorbed_ttd),
+                currency: r.tutor_currency,
+                open_reduction: Number(r.open_reduction),
+                advance_amount: Number(r.advance_amount),
+                absorbed_amount: Number(r.absorbed_amount),
               }),
       })),
       holds: ((holds ?? []) as any[]).map((h) => ({
@@ -100,9 +101,10 @@ export async function POST(request: Request) {
       status: r.status,
       effect: describeTutorEffect({
         effect: r.tutor_effect,
-        open_reduction_ttd: r.open_reduction_ttd,
-        advance_ttd: r.advance_ttd,
-        absorbed_ttd: r.absorbed_ttd,
+        currency: r.tutor_currency,
+        open_reduction: r.open_reduction,
+        advance_amount: r.advance_amount,
+        absorbed_amount: r.absorbed_amount,
       }),
     });
   } catch (err) {

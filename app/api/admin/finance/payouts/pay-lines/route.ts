@@ -33,9 +33,8 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({
       ok: true,
-      batchId: plan.batch?.id ?? null,
+      batches: plan.batches.map((b) => ({ id: b.id, currency: b.currency, total: b.total, payouts: b.payout_count })),
       payouts: plan.payouts.length,
-      total: plan.batch?.total_ttd ?? 0,
     });
   } catch (err) {
     return errorResponse(err);

@@ -48,9 +48,10 @@ export function paymentLineTone(
   l: {
     payout_status: string;
     due_date: string;
-    tutor_amount_ttd?: number | string;
-    allocated_ttd?: number | string;
-    paid_ttd?: number | string;
+    currency?: string;
+    owed_amount?: number | string | null;
+    allocated_amount?: number | string;
+    paid_amount?: number | string;
   },
   now: number = Date.now(),
   opts: { onHold?: boolean } = {}
@@ -58,16 +59,19 @@ export function paymentLineTone(
   if (l.payout_status === 'paid') return { tone: 'green', label: 'Paid' };
   if (l.payout_status === 'cancelled') return { tone: 'grey', label: 'Cancelled' };
   if (opts.onHold) return { tone: 'amber', label: 'On hold' };
+  if ('owed_amount' in l && l.owed_amount == null) {
+    return { tone: 'red', label: `${l.currency === 'USD' ? 'USD' : 'TTD'} amount missing` };
+  }
 
   const today = ttDate(now);
   const tone: Tone = l.due_date <= today ? 'red' : l.due_date <= plusDays(today, 7) ? 'amber' : 'blue';
 
   if (l.payout_status === 'in_batch') return { tone, label: 'Payout prepared' };
-  const paid = Number(l.paid_ttd ?? 0);
-  const allocated = Number(l.allocated_ttd ?? 0);
+  const paid = Number(l.paid_amount ?? 0);
+  const allocated = Number(l.allocated_amount ?? 0);
   if (allocated > 0 || paid > 0) {
-    const left = Number(l.tutor_amount_ttd ?? 0) - allocated;
-    return { tone, label: `Part paid · TT$${left.toFixed(2)} open` };
+    const left = Number(l.owed_amount ?? 0) - allocated;
+    return { tone, label: `Part paid · ${l.currency === 'USD' ? 'US$' : 'TT$'}${left.toFixed(2)} open` };
   }
   return {
     tone,

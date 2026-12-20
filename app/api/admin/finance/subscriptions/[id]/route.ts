@@ -27,7 +27,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     admin
       .from('fin_payment_lines')
       .select(
-        'id, stripe_invoice_id, paid_at, student_paid_ttd, class_price_ttd, class_price_source, commission_rate_percent, commission_ttd, tutor_amount_ttd, allocated_ttd, paid_ttd, refunded_ttd, due_date, payout_status, paid_out_at'
+        'id, stripe_invoice_id, paid_at, student_paid_ttd, class_price_ttd, class_price_source, commission_rate_percent, commission_ttd, tutor_amount_ttd, currency, owed_amount, allocated_amount, paid_amount, refunded_ttd, student_paid_usd, tutor_amount_usd, due_date, payout_status, paid_out_at'
       )
       .eq('stripe_subscription_id', sub.stripe_subscription_id)
       .order('paid_at', { ascending: false }),

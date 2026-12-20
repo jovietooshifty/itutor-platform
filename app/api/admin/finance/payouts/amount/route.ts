@@ -38,6 +38,7 @@ export async function POST(request: Request) {
       {
         kind,
         tutorId: body.tutorId,
+        currency: body.currency === 'USD' ? 'USD' : 'TTD',
         amount,
         method: typeof body.method === 'string' ? body.method : null,
         paidOn: typeof body.paidOn === 'string' ? body.paidOn : null,
@@ -48,10 +49,11 @@ export async function POST(request: Request) {
     const p = plan.payouts[0];
     return NextResponse.json({
       ok: true,
-      batchId: plan.batch?.id ?? null,
+      batchId: plan.batches[0]?.id ?? null,
+      currency: p.currency,
       payoutId: p.id,
       linesCovered: p.line_count,
-      advanceCreated: p.advance_created_ttd,
+      advanceCreated: p.advance_created,
     });
   } catch (err) {
     return errorResponse(err);

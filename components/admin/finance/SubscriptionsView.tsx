@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { formatDate, formatDateTime, formatPercent, formatTtd } from '@/lib/finance/money';
+import { formatDate, formatDateTime, formatMoney, formatPercent, formatTtd } from '@/lib/finance/money';
 import { paymentLineTone, subscriptionTone } from '@/lib/finance/status';
 import ToneKey, { TONE_ROW, TonePill } from './ToneKey';
 import { financeFetch } from './financeFetch';
@@ -261,10 +261,20 @@ function SubscriptionDrawer({ id, onClose, onChanged }: { id: string; onClose: (
 
   const s = d?.subscription;
   const alreadyEnding = s && (s.status === 'canceled' || s.cancel_at_period_end);
+  // Student money is TTD (Stripe invoices); what the tutor is owed is in each
+  // line's own currency and kept apart.
   const totals = (d?.lines ?? []).reduce(
-    (acc, l) => ({ paid: acc.paid + Number(l.student_paid_ttd), owed: acc.owed + Number(l.tutor_amount_ttd) }),
-    { paid: 0, owed: 0 }
+    (acc, l) => {
+      acc.paid += Number(l.student_paid_ttd ?? 0);
+      if (l.owed_amount != null) acc.owed[l.currency === 'USD' ? 'USD' : 'TTD'] += Number(l.owed_amount);
+      return acc;
+    },
+    { paid: 0, owed: { TTD: 0, USD: 0 } }
   );
+  const owedText =
+    [totals.owed.TTD ? formatMoney(totals.owed.TTD, 'TTD') : null, totals.owed.USD ? formatMoney(totals.owed.USD, 'USD') : null]
+      .filter(Boolean)
+      .join(' · ') || '—';
 
   return (
     <div className="fixed inset-0 z-[200] flex justify-end bg-black/40" onClick={() => !busy && onClose()}>
@@ -298,7 +308,7 @@ function SubscriptionDrawer({ id, onClose, onChanged }: { id: string; onClose: (
               <Stat label="Status" value={s.cancel_at_period_end ? `${s.status} (ending)` : s.status} />
               <Stat label="Next billing" value={s.cancel_at_period_end ? '—' : formatDate(s.current_period_end)} />
               <Stat label="Student paid (total)" value={formatTtd(totals.paid)} />
-              <Stat label="Owed to tutor (total)" value={formatTtd(totals.owed)} />
+              <Stat label="Owed to tutor (total)" value={owedText} />
             </div>
           )}
 
@@ -338,7 +348,11 @@ function SubscriptionDrawer({ id, onClose, onChanged }: { id: string; onClose: (
                           )}
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">
-                          {formatTtd(l.tutor_amount_ttd)}
+                          {l.owed_amount == null ? (
+                            <span className="text-red-700">{l.currency} amount missing</span>
+                          ) : (
+                            formatMoney(l.owed_amount, l.currency)
+                          )}
                           <div className="text-[11px] text-gray-500">
                             {formatTtd(l.class_price_ttd)} − {formatPercent(l.commission_rate_percent)}
                             {l.class_price_source === 'amount_paid' && ' · price metadata missing'}

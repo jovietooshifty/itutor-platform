@@ -40,18 +40,20 @@ export type RefundRecord = {
     source: 'invoice' | 'payout_cancel';
     tutor_effect: string;
     rule_applied: string | null;
-    tutor_share_ttd: number;
-    open_reduction_ttd: number;
-    advance_ttd: number;
-    absorbed_ttd: number;
+    /** Tutor-side amounts below are in tutor_currency (the line's currency). */
+    tutor_currency: string;
+    tutor_share: number;
+    open_reduction: number;
+    advance_amount: number;
+    absorbed_amount: number;
     note: string | null;
   };
   line: {
     id: string;
-    expected_tutor_amount_ttd: number;
-    expected_allocated_ttd: number;
-    expected_paid_ttd: number;
-    new_tutor_amount_ttd: number;
+    expected_owed_amount: number;
+    expected_allocated_amount: number;
+    expected_paid_amount: number;
+    new_owed_amount: number;
     refunded_class_ttd: number;
   } | null;
   activity: { action: string; entity_type: string; entity_id: string; before?: unknown; after?: unknown; note?: string | null }[];
@@ -64,7 +66,7 @@ export interface RefundRepo {
   refundTotals(invoiceId: string): Promise<{ refunded: number; tutorShares: number }>;
   rules(): Promise<PayoutRules>;
   recordRefund(record: RefundRecord, actor: Actor): Promise<void>;
-  payoutForCancel(payoutId: string): Promise<{ id: string; status: string; tutor_id: string; allocations: { line_id: string; amount_ttd: number }[] } | null>;
+  payoutForCancel(payoutId: string): Promise<{ id: string; status: string; tutor_id: string; allocations: { line_id: string; amount: number }[] } | null>;
 }
 
 export interface StripeRefunds {
@@ -95,9 +97,10 @@ export async function previewRefund(deps: RefundDeps, invoiceId: string, amount:
     refundable: plan.refundable,
     effectText: describeTutorEffect({
       effect: plan.effect,
-      open_reduction_ttd: plan.openReduction,
-      advance_ttd: plan.advance,
-      absorbed_ttd: plan.absorbed,
+      currency: plan.tutorCurrency,
+      open_reduction: plan.openReduction,
+      advance_amount: plan.advance,
+      absorbed_amount: plan.absorbed,
     }),
   };
 }
@@ -116,6 +119,8 @@ function buildRecord(args: {
 }): RefundRecord {
   const { line, plan } = args;
   const done = args.status !== 'failed' && plan;
+  // Only touch the line when its amount is known.
+  const touchLine = done && line.owed_amount != null && plan!.effect !== 'needs_review';
   return {
     refund: {
       id: args.id,
@@ -133,19 +138,20 @@ function buildRecord(args: {
       source: args.source,
       tutor_effect: done ? plan!.effect : 'none',
       rule_applied: done ? plan!.ruleApplied : null,
-      tutor_share_ttd: done ? plan!.tutorShare : 0,
-      open_reduction_ttd: done ? plan!.openReduction : 0,
-      advance_ttd: done ? plan!.advance : 0,
-      absorbed_ttd: done ? plan!.absorbed : 0,
-      note: null,
+      tutor_currency: line.currency,
+      tutor_share: done ? plan!.tutorShare : 0,
+      open_reduction: done ? plan!.openReduction : 0,
+      advance_amount: done ? plan!.advance : 0,
+      absorbed_amount: done ? plan!.absorbed : 0,
+      note: done && plan!.effect === 'needs_review' ? 'Tutor amount unknown (amount missing): settle the tutor side by hand.' : null,
     },
-    line: done
+    line: touchLine
       ? {
           id: line.id,
-          expected_tutor_amount_ttd: line.tutor_amount_ttd,
-          expected_allocated_ttd: line.allocated_ttd,
-          expected_paid_ttd: line.paid_ttd,
-          new_tutor_amount_ttd: plan!.newTutorAmount,
+          expected_owed_amount: line.owed_amount!,
+          expected_allocated_amount: line.allocated_amount,
+          expected_paid_amount: line.paid_amount,
+          new_owed_amount: plan!.newTutorAmount,
           refunded_class_ttd: plan!.refundedClass,
         }
       : null,
@@ -229,10 +235,10 @@ export async function refundInvoice(
         ...record.refund,
         tutor_effect: 'needs_review',
         rule_applied: null,
-        tutor_share_ttd: 0,
-        open_reduction_ttd: 0,
-        advance_ttd: 0,
-        absorbed_ttd: 0,
+        tutor_share: 0,
+        open_reduction: 0,
+        advance_amount: 0,
+        absorbed_amount: 0,
         note: `Tutor money not adjusted: ${(err as Error).message}`.slice(0, 500),
       },
     };
@@ -266,7 +272,7 @@ export async function cancelPayoutByRefunding(
     if (!line) continue;
     const totals = await deps.refunds.refundTotals(line.stripe_invoice_id);
     const refundable = roundTtd(line.student_paid_ttd - totals.refunded);
-    const amount = Math.min(refundable, studentAmountForTutorAmount(line, a.amount_ttd));
+    const amount = Math.min(refundable, studentAmountForTutorAmount(line, a.amount));
     if (amount > 0) jobs.push({ invoiceId: line.stripe_invoice_id, amount });
   }
 

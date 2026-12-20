@@ -2,13 +2,14 @@
 
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { formatDate, formatTtd, roundTtd } from '@/lib/finance/money';
+import { type Currency, formatDate, formatMoney, roundTtd } from '@/lib/finance/money';
 import { paymentLineTone } from '@/lib/finance/status';
 import ToneKey, { TONE_ROW, TonePill } from './ToneKey';
-import { financeFetch } from './financeFetch';
+import { describeBatches, financeFetch } from './financeFetch';
 import { ConfirmDialog, ErrorBox, NoticeBox, btnPrimary, btnSecondary } from './Modal';
 
 type Filter = 'open' | 'overdue' | 'due7' | 'paid';
+type CurFilter = 'all' | Currency;
 
 type Row = {
   id: string;
@@ -18,12 +19,15 @@ type Row = {
   class_name: string | null;
   paid_at: string;
   due_date: string;
-  tutor_amount_ttd: number;
-  allocated_ttd: number;
-  paid_ttd: number;
-  remaining_ttd: number;
+  currency: Currency;
+  owed_amount: number | null;
+  allocated_amount: number;
+  paid_amount: number;
+  remaining: number;
   payout_status: string;
+  source: string;
   on_hold: boolean;
+  amount_missing: boolean;
   payable: boolean;
 };
 
@@ -40,8 +44,21 @@ function addDays(date: string, days: number) {
   return d.toISOString().slice(0, 10);
 }
 
+/** Per-currency sums, never added together. */
+function sums(rows: Row[], pick: (r: Row) => number) {
+  const s: Record<Currency, number> = { TTD: 0, USD: 0 };
+  for (const r of rows) s[r.currency] = roundTtd(s[r.currency] + pick(r));
+  return s;
+}
+
+function Pair({ s }: { s: Record<Currency, number> }) {
+  const parts = (['TTD', 'USD'] as Currency[]).filter((c) => s[c]).map((c) => formatMoney(s[c], c));
+  return <>{parts.length ? parts.join(' · ') : '—'}</>;
+}
+
 export default function TrackerView() {
   const [filter, setFilter] = useState<Filter>('open');
+  const [cur, setCur] = useState<CurFilter>('all');
   const [rows, setRows] = useState<Row[] | null>(null);
   const [today, setToday] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
@@ -52,14 +69,14 @@ export default function TrackerView() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const r = await financeFetch<{ rows: Row[]; today: string }>(`/api/admin/finance/tracker?filter=${filter}`);
+      const r = await financeFetch<{ rows: Row[]; today: string }>(`/api/admin/finance/tracker?filter=${filter}&currency=${cur}`);
       setRows(r.rows);
       setToday(r.today);
       setSelected((s) => new Set(Array.from(s).filter((id) => r.rows.some((x) => x.id === id && x.payable))));
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [filter]);
+  }, [filter, cur]);
 
   useEffect(() => {
     load();
@@ -67,7 +84,7 @@ export default function TrackerView() {
 
   const payable = useMemo(() => (rows ?? []).filter((r) => r.payable), [rows]);
   const selectedRows = payable.filter((r) => selected.has(r.id));
-  const selectedTotal = roundTtd(selectedRows.reduce((s, r) => s + r.remaining_ttd, 0));
+  const selectedTotals = sums(selectedRows, (r) => r.remaining);
   const allTicked = payable.length > 0 && payable.every((r) => selected.has(r.id));
 
   function toggle(id: string) {
@@ -85,20 +102,24 @@ export default function TrackerView() {
   }
 
   const confirmRows = (rows ?? []).filter((r) => confirmIds?.includes(r.id));
-  const byTutor = new Map<string, { name: string; total: number; count: number }>();
+  const byTutor = new Map<string, { name: string; currency: Currency; total: number; count: number }>();
   for (const r of confirmRows) {
-    const t = byTutor.get(r.tutor_id!) ?? { name: r.tutor_name, total: 0, count: 0 };
-    t.total = roundTtd(t.total + r.remaining_ttd);
+    const key = `${r.tutor_id}|${r.currency}`;
+    const t = byTutor.get(key) ?? { name: r.tutor_name, currency: r.currency, total: 0, count: 0 };
+    t.total = roundTtd(t.total + r.remaining);
     t.count += 1;
-    byTutor.set(r.tutor_id!, t);
+    byTutor.set(key, t);
   }
+  const confirmCurrencies = new Set(confirmRows.map((r) => r.currency));
 
   return (
     <div className="space-y-4 pb-24">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold text-fin-navy">Payout tracker</h2>
-          <p className="text-sm text-gray-500">Every line owed to a tutor, by due date. Nothing is sent from here: you pay at the bank, then mark it sent on Payouts.</p>
+          <p className="text-sm text-gray-500">
+            Every line owed to a tutor, by due date, in the currency the tutor is paid in. Nothing is sent from here: you pay at the bank, then mark it sent.
+          </p>
         </div>
         {filter !== 'paid' && (
           <button type="button" onClick={tickEverythingDue} disabled={!today} className={btnPrimary}>
@@ -124,12 +145,22 @@ export default function TrackerView() {
               {f.label}
             </button>
           ))}
+          <select
+            value={cur}
+            onChange={(e) => setCur(e.target.value as CurFilter)}
+            aria-label="Currency"
+            className="rounded-full border-0 bg-white px-3 py-1.5 text-sm ring-1 ring-gray-200"
+          >
+            <option value="all">TTD and USD</option>
+            <option value="TTD">TTD only</option>
+            <option value="USD">USD only</option>
+          </select>
         </div>
         <ToneKey />
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white">
-        <table className="w-full min-w-[860px] text-sm">
+        <table className="w-full min-w-[900px] text-sm">
           <thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
             <tr>
               <th className="w-10 px-3 py-3">
@@ -155,11 +186,10 @@ export default function TrackerView() {
           </thead>
           <tbody className="divide-y divide-gray-100">
             {!rows && <tr><td colSpan={8} className="px-4 py-10 text-center text-gray-400">Loading…</td></tr>}
-            {rows && rows.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-10 text-center text-gray-400">Nothing here.</td></tr>
-            )}
+            {rows && rows.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-gray-400">Nothing here.</td></tr>}
             {rows?.map((r) => {
               const t = paymentLineTone(r, Date.now(), { onHold: r.on_hold });
+              const shown = filter === 'paid' ? r.owed_amount : r.amount_missing ? null : r.remaining || (r.owed_amount ?? 0) - r.paid_amount;
               return (
                 <tr key={r.id} className={TONE_ROW[t.tone]}>
                   <td className="px-3 py-2">
@@ -177,13 +207,20 @@ export default function TrackerView() {
                   <td className="px-3 py-2">{r.tutor_name}</td>
                   <td className="px-3 py-2">
                     <div>{r.student_name}</div>
-                    <div className="text-xs text-gray-500">{r.class_name || '—'}</div>
+                    <div className="text-xs text-gray-500">
+                      {r.class_name || '—'}
+                      {r.source === 'manual' && ' · recorded by hand'}
+                    </div>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{formatDate(r.paid_at)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">
-                    {formatTtd(filter === 'paid' ? r.tutor_amount_ttd : r.remaining_ttd || r.tutor_amount_ttd - r.paid_ttd)}
-                    {r.remaining_ttd > 0 && r.remaining_ttd < r.tutor_amount_ttd && (
-                      <div className="text-[11px] text-gray-500">of {formatTtd(r.tutor_amount_ttd)}</div>
+                    {r.amount_missing ? (
+                      <Link href={`/admin/finance/exceptions`} className="text-red-700 underline">{r.currency} amount missing</Link>
+                    ) : (
+                      formatMoney(shown, r.currency)
+                    )}
+                    {!r.amount_missing && r.remaining > 0 && r.owed_amount != null && r.remaining < r.owed_amount && (
+                      <div className="text-[11px] text-gray-500">of {formatMoney(r.owed_amount, r.currency)}</div>
                     )}
                   </td>
                   <td className="px-3 py-2"><TonePill tone={t.tone} label={t.label} /></td>
@@ -205,7 +242,7 @@ export default function TrackerView() {
         <div className="fixed inset-x-0 bottom-0 z-[90] border-t border-gray-200 bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur lg:left-[240px]">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
             <div className="text-sm">
-              <strong>{selectedRows.length}</strong> ticked · <strong className="tabular-nums">{formatTtd(selectedTotal)}</strong>
+              <strong>{selectedRows.length}</strong> ticked · <strong className="tabular-nums"><Pair s={selectedTotals} /></strong>
             </div>
             <div className="flex gap-2">
               <button type="button" onClick={() => setSelected(new Set())} className={btnSecondary}>Clear</button>
@@ -231,7 +268,7 @@ export default function TrackerView() {
             setSelected(new Set());
             setNotice(
               <>
-                Prepared {r.payouts} payout{r.payouts === 1 ? '' : 's'} totalling {formatTtd(r.total)}. Pay at the bank, then{' '}
+                Prepared {describeBatches(r.batches)}. Pay at the bank, then{' '}
                 <Link href="/admin/finance/batches" className="font-semibold underline">mark it sent</Link>.
               </>
             );
@@ -239,16 +276,19 @@ export default function TrackerView() {
           }}
           message={
             <div className="space-y-2">
-              <p>This prepares one payout per tutor in one batch, with a CSV. No money moves until you pay at the bank.</p>
+              <p>
+                This prepares one payout per tutor
+                {confirmCurrencies.size > 1 ? ', in one batch per currency (TTD and USD are paid separately)' : ' in one batch'}, with a CSV. No money moves until you pay at the bank.
+              </p>
               <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
                 {Array.from(byTutor.values()).map((t) => (
-                  <li key={t.name} className="flex justify-between px-3 py-2">
+                  <li key={`${t.name}-${t.currency}`} className="flex justify-between px-3 py-2">
                     <span>{t.name} <span className="text-gray-500">({t.count} line{t.count === 1 ? '' : 's'})</span></span>
-                    <span className="font-semibold tabular-nums">{formatTtd(t.total)}</span>
+                    <span className="font-semibold tabular-nums">{formatMoney(t.total, t.currency)}</span>
                   </li>
                 ))}
               </ul>
-              <p className="text-xs text-gray-500">Any advance a tutor owes is taken off their payout.</p>
+              <p className="text-xs text-gray-500">Any advance a tutor owes in that currency is taken off. A tutor without bank details for the currency is refused.</p>
             </div>
           }
         />

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { formatDate, formatDateTime, formatTtd } from '@/lib/finance/money';
+import { formatDate, formatDateTime, formatMoney } from '@/lib/finance/money';
 import { batchTone } from '@/lib/finance/status';
 import ToneKey, { TONE_ROW, TonePill } from './ToneKey';
 import { financeFetch } from './financeFetch';
@@ -12,7 +12,8 @@ import { todayTt } from './PayoutsView';
 type Batch = {
   id: string;
   status: string;
-  total_ttd: number;
+  currency: 'TTD' | 'USD';
+  total: number;
   payout_count: number;
   csv_filename: string | null;
   note: string | null;
@@ -85,7 +86,8 @@ export default function BatchesView() {
                       {b.sent > 0 && b.prepared > 0 ? ` · ${b.sent} sent, ${b.prepared} waiting` : ''}
                     </div>
                   </td>
-                  <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatTtd(b.total_ttd)}</td>
+                  <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatMoney(b.total, b.currency)}
+                    <div className="text-[11px] text-gray-500">{b.currency} batch</div></td>
                   <td className="px-3 py-2">
                     <TonePill tone={t.tone} label={t.label} />
                     {b.sent_at && <div className="text-[11px] text-gray-500">{formatDate(b.sent_at)}</div>}

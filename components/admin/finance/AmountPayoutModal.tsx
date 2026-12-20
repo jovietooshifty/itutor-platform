@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { formatDate, formatTtd } from '@/lib/finance/money';
+import { type Currency, formatDate, formatMoney } from '@/lib/finance/money';
 import { RECORDED_METHODS } from '@/lib/finance/payouts';
 import { financeFetch } from './financeFetch';
 import { ErrorBox, Modal, btnPrimary, btnSecondary, inputCls } from './Modal';
@@ -12,27 +12,28 @@ export type AmountKind = 'one_off' | 'part' | 'recorded';
 const TITLES: Record<AmountKind, { title: string; subtitle: string; confirm: string }> = {
   one_off: {
     title: 'One-off payout',
-    subtitle: 'Any amount. Anything above what they are owed is saved as an advance and taken off their next payout.',
+    subtitle: 'Any amount, in either currency. Anything above what they are owed in that currency is saved as an advance and taken off their next payout.',
     confirm: 'Prepare payout',
   },
   part: {
     title: 'Part payment',
-    subtitle: 'Pays their oldest open lines first. The rest keep their own due dates.',
+    subtitle: 'Pays their oldest open lines in that currency first. The rest keep their own due dates.',
     confirm: 'Prepare part payment',
   },
   recorded: {
     title: 'Record a payout made elsewhere',
-    subtitle: 'Money already paid outside the bank batch. Saved as Sent and clears their oldest open lines.',
+    subtitle: 'Money already paid outside the bank batch, in either currency. Saved as Sent and clears their oldest open lines in that currency.',
     confirm: 'Record as sent',
   },
 };
 
 type Balance = {
-  tutor: { id: string; name: string; bankLast4: string | null };
-  owed: number;
-  advance: number;
+  tutor: { id: string; name: string; bank: Record<Currency, string | null>; bankMissing: Partial<Record<Currency, string>> };
+  payoutCurrency: Currency;
+  owed: Record<Currency, number>;
+  advance: Record<Currency, number>;
   onHold: boolean;
-  lines: { id: string; due_date: string; class_name: string | null; student_name: string | null; remaining_ttd: number }[];
+  lines: { id: string; due_date: string; class_name: string | null; student_name: string | null; currency: Currency; remaining: number; amount_missing: boolean }[];
 };
 
 function previewAllocation(lines: Balance['lines'], amount: number) {
@@ -40,7 +41,8 @@ function previewAllocation(lines: Balance['lines'], amount: number) {
   const out: { line: Balance['lines'][number]; take: number }[] = [];
   for (const l of lines) {
     if (left <= 0) break;
-    const take = Math.min(left, l.remaining_ttd);
+    if (l.amount_missing || l.remaining <= 0) continue;
+    const take = Math.min(left, l.remaining);
     out.push({ line: l, take });
     left = Math.round((left - take) * 100) / 100;
   }
@@ -62,6 +64,7 @@ export default function AmountPayoutModal({
 }) {
   const [tutor, setTutor] = useState<PickedTutor | null>(initialTutor ?? null);
   const [balance, setBalance] = useState<Balance | null>(null);
+  const [currency, setCurrency] = useState<Currency>('TTD');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('');
   const [paidOn, setPaidOn] = useState(today);
@@ -75,15 +78,21 @@ export default function AmountPayoutModal({
     setBalance(null);
     if (!tutor) return;
     financeFetch<Balance>(`/api/admin/finance/tutors/${tutor.id}/balance`)
-      .then(setBalance)
+      .then((b) => {
+        setBalance(b);
+        setCurrency(b.payoutCurrency);
+      })
       .catch((e) => setError((e as Error).message));
   }, [tutor]);
 
   const n = Number(amount);
+  const linesInCurrency = (balance?.lines ?? []).filter((l) => l.currency === currency);
+  const owed = balance?.owed[currency] ?? 0;
   const valid = tutor && Number.isFinite(n) && n > 0 && (kind !== 'recorded' || (method && paidOn));
-  const alloc = balance && valid ? previewAllocation(balance.lines, n) : null;
-  const tooMuch = kind === 'part' && balance && n > balance.owed;
+  const alloc = balance && valid ? previewAllocation(linesInCurrency, n) : null;
+  const tooMuch = kind === 'part' && balance && n > owed;
   const blockedByHold = kind !== 'recorded' && balance?.onHold;
+  const noBank = kind !== 'recorded' && balance && !balance.tutor.bank[currency];
 
   async function submit() {
     setBusy(true);
@@ -91,13 +100,13 @@ export default function AmountPayoutModal({
     try {
       const r = await financeFetch<any>('/api/admin/finance/payouts/amount', {
         method: 'POST',
-        body: JSON.stringify({ kind, tutorId: tutor!.id, amount: n, method: method || null, paidOn, note }),
+        body: JSON.stringify({ kind, tutorId: tutor!.id, currency, amount: n, method: method || null, paidOn, note }),
       });
       onDone(
         kind === 'recorded'
-          ? `Recorded ${formatTtd(n)} paid to ${tutor!.name}. ${r.linesCovered || 'No'} line(s) cleared.`
-          : `Prepared ${formatTtd(n)} for ${tutor!.name}. Pay it at the bank, then mark it sent.` +
-              (r.advanceCreated ? ` ${formatTtd(r.advanceCreated)} will be saved as an advance once sent.` : '')
+          ? `Recorded ${formatMoney(n, currency)} paid to ${tutor!.name}. ${r.linesCovered || 'No'} line(s) cleared.`
+          : `Prepared ${formatMoney(n, currency)} for ${tutor!.name}. Pay it at the bank, then mark it sent.` +
+              (r.advanceCreated ? ` ${formatMoney(r.advanceCreated, currency)} will be saved as an advance once sent.` : '')
       );
     } catch (e) {
       setError((e as Error).message);
@@ -114,31 +123,41 @@ export default function AmountPayoutModal({
         ) : (
           <div className="flex items-start justify-between gap-3 rounded-lg bg-gray-50 px-3 py-2 text-sm">
             <div>
-              <div className="font-semibold text-gray-900">{tutor.name}</div>
+              <div className="font-semibold text-gray-900">
+                {tutor.name} {balance && <span className="font-normal text-gray-500">· paid in {balance.payoutCurrency}</span>}
+              </div>
               {balance ? (
                 <div className="text-gray-600">
-                  Owed now {formatTtd(balance.owed)} · Advance to recover {formatTtd(balance.advance)} · Bank{' '}
-                  {balance.tutor.bankLast4 ? `****${balance.tutor.bankLast4}` : <span className="text-red-600">missing</span>}
+                  Owed in {currency} {formatMoney(owed, currency)} · Advance {formatMoney(balance.advance[currency], currency)} · {currency} bank{' '}
+                  {balance.tutor.bank[currency] ? `****${balance.tutor.bank[currency]}` : <span className="text-red-600">missing</span>}
                 </div>
               ) : (
                 <div className="text-gray-400">Loading…</div>
               )}
             </div>
             {!initialTutor && (
-              <button type="button" onClick={() => setTutor(null)} className="text-xs text-gray-600 underline">
-                Change
-              </button>
+              <button type="button" onClick={() => setTutor(null)} className="text-xs text-gray-600 underline">Change</button>
             )}
           </div>
         )}
 
-        {blockedByHold && (
-          <ErrorBox>This tutor is on hold. Release the hold on the Wallets page before paying them.</ErrorBox>
+        {blockedByHold && <ErrorBox>This tutor is on hold. Release the hold on Wallets before paying them.</ErrorBox>}
+        {noBank && (
+          <ErrorBox>
+            No {currency} bank details for this tutor ({balance!.tutor.bankMissing[currency] ?? 'account number missing'}). A {currency} payout cannot be prepared.
+          </ErrorBox>
         )}
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="block">
-            <span className="text-sm font-medium text-gray-700">Amount (TT$)</span>
+            <span className="text-sm font-medium text-gray-700">Currency</span>
+            <select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)} className={inputCls}>
+              <option value="TTD">TTD</option>
+              <option value="USD">USD</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="text-sm font-medium text-gray-700">Amount ({currency})</span>
             <input type="number" min={0} step="0.01" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputCls} />
           </label>
           {kind === 'recorded' && (
@@ -171,28 +190,26 @@ export default function AmountPayoutModal({
         {alloc && (
           <div className="rounded-lg border border-gray-200 p-3 text-sm">
             {tooMuch ? (
-              <p className="text-red-700">That is more than the {formatTtd(balance!.owed)} owed. Use a one-off payout to pay more.</p>
+              <p className="text-red-700">That is more than the {formatMoney(owed, currency)} owed in {currency}. Use a one-off payout to pay more.</p>
             ) : (
               <>
-                <p className="font-medium text-gray-800">This covers, oldest first:</p>
+                <p className="font-medium text-gray-800">This covers, oldest first ({currency} lines only):</p>
                 {alloc.out.length === 0 ? (
-                  <p className="text-gray-500">No open lines.</p>
+                  <p className="text-gray-500">No open {currency} lines.</p>
                 ) : (
                   <ul className="mt-1 space-y-0.5 text-gray-700">
                     {alloc.out.slice(0, 8).map(({ line, take }) => (
                       <li key={line.id}>
                         Due {formatDate(line.due_date)} · {line.class_name || 'Class'}
-                        {line.student_name ? ` – ${line.student_name}` : ''}: {formatTtd(take)}
-                        {take < line.remaining_ttd && <span className="text-gray-500"> (part; {formatTtd(line.remaining_ttd - take)} stays open)</span>}
+                        {line.student_name ? ` – ${line.student_name}` : ''}: {formatMoney(take, currency)}
+                        {take < line.remaining && <span className="text-gray-500"> (part; {formatMoney(line.remaining - take, currency)} stays open)</span>}
                       </li>
                     ))}
                     {alloc.out.length > 8 && <li className="text-gray-500">+{alloc.out.length - 8} more</li>}
                   </ul>
                 )}
                 {alloc.leftover > 0 && kind !== 'part' && (
-                  <p className="mt-2 text-amber-800">
-                    {formatTtd(alloc.leftover)} more than owed: saved as an advance and taken off their next payout.
-                  </p>
+                  <p className="mt-2 text-amber-800">{formatMoney(alloc.leftover, currency)} more than owed: saved as an advance and taken off their next {currency} payout.</p>
                 )}
               </>
             )}
@@ -205,8 +222,8 @@ export default function AmountPayoutModal({
           <div className="space-y-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             <p>
               {kind === 'recorded'
-                ? `Record ${formatTtd(n)} as already paid to ${tutor?.name}${method ? ` by ${RECORDED_METHODS.find((m) => m.value === method)?.label}` : ''} on ${formatDate(paidOn)}?`
-                : `Prepare ${formatTtd(n)} for ${tutor?.name}? Nothing is sent: you pay it at the bank, then mark it sent.`}
+                ? `Record ${formatMoney(n, currency)} as already paid to ${tutor?.name}${method ? ` by ${RECORDED_METHODS.find((m) => m.value === method)?.label}` : ''} on ${formatDate(paidOn)}?`
+                : `Prepare ${formatMoney(n, currency)} for ${tutor?.name}? Nothing is sent: you pay it at the bank, then mark it sent.`}
             </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={btnSecondary}>Back</button>
@@ -216,7 +233,7 @@ export default function AmountPayoutModal({
         ) : (
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button type="button" onClick={onClose} className={btnSecondary}>Cancel</button>
-            <button type="button" disabled={!valid || !!tooMuch || !!blockedByHold || !balance} onClick={() => setConfirming(true)} className={btnPrimary}>
+            <button type="button" disabled={!valid || !!tooMuch || !!blockedByHold || !!noBank || !balance} onClick={() => setConfirming(true)} className={btnPrimary}>
               {t.confirm}…
             </button>
           </div>

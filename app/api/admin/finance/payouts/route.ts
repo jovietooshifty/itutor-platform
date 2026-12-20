@@ -20,11 +20,13 @@ export async function GET(request: Request) {
     let q = admin
       .from('fin_payouts')
       .select(
-        'id, batch_id, tutor_id, kind, status, amount_ttd, lines_total_ttd, advance_applied_ttd, advance_created_ttd, line_count, covers, method, paid_on, note, created_at, sent_at, cancelled_at, cancel_reason'
+        'id, batch_id, tutor_id, currency, kind, status, amount, lines_total, advance_applied, advance_created, line_count, covers, method, paid_on, note, created_at, sent_at, cancelled_at, cancel_reason'
       )
       .order('created_at', { ascending: false })
       .limit(1000);
     if (filter === 'prepared' || filter === 'sent' || filter === 'cancelled') q = q.eq('status', filter);
+    const currency = new URL(request.url).searchParams.get('currency');
+    if (currency === 'TTD' || currency === 'USD') q = q.eq('currency', currency);
     const [{ data, error }, { data: counts }] = await Promise.all([
       q,
       admin.from('fin_payouts').select('status'),
@@ -42,7 +44,7 @@ export async function GET(request: Request) {
       counts: c,
       payouts: ((data ?? []) as any[]).map((p) => ({
         ...p,
-        amount_ttd: Number(p.amount_ttd),
+        amount: Number(p.amount),
         tutor_name: names.get(p.tutor_id)?.name ?? 'Unknown',
       })),
     });

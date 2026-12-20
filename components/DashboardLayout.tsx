@@ -108,6 +108,8 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  /** Finance (new) Exceptions count for the sidebar badge. Only asked on finance pages, which are unlocked. */
+  const [finExceptions, setFinExceptions] = useState(0);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   /** Parent only: at least one linked student account (null = still checking). */
@@ -131,6 +133,20 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
     'User';
   const initials = displayName.slice(0, 2).toUpperCase();
   const roleLabel = marketingAdmin ? 'Marketing' : role.charAt(0).toUpperCase() + role.slice(1);
+
+  useEffect(() => {
+    if (role !== 'admin' || !pathname.startsWith('/admin/finance')) return;
+    let cancelled = false;
+    fetch('/api/admin/finance/exceptions?count=1', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => {
+        if (!cancelled && b && typeof b.count === 'number') setFinExceptions(b.count);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [role, pathname]);
 
   /* Persist collapse */
   useEffect(() => {
@@ -339,12 +355,16 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
         { label: 'Finance (new)', items: [
           { href: '/admin/finance', label: 'Overview', icon: icons.dashboard, exact: true },
           { href: '/admin/finance/tracker', label: 'Payout tracker', icon: icons.queue },
+          { href: '/admin/finance/exceptions', label: 'Exceptions', icon: icons.shield, ...(finExceptions ? { badge: finExceptions > 99 ? '99+' : String(finExceptions) } : {}) },
+          { href: '/admin/finance/payments', label: 'Student payments', icon: icons.creditCard },
           { href: '/admin/finance/subscriptions', label: 'Subscriptions', icon: icons.creditCard },
           { href: '/admin/finance/commission', label: 'Commission', icon: icons.banknote },
           { href: '/admin/finance/payouts', label: 'Payouts', icon: icons.banknote },
           { href: '/admin/finance/batches', label: 'Payout batches', icon: icons.queue },
           { href: '/admin/finance/wallets', label: 'Tutor wallets', icon: icons.users },
           { href: '/admin/finance/refunds', label: 'Refunds & holds', icon: icons.refund },
+          { href: '/admin/finance/mercury', label: 'Mercury matching', icon: icons.banknote },
+          { href: '/admin/finance/credits', label: 'Credits', icon: icons.sparkles },
           { href: '/admin/finance/rules', label: 'Payout rules', icon: icons.settings },
           { href: '/admin/finance/activity', label: 'Activity log', icon: icons.book },
         ]},

@@ -16,7 +16,7 @@ import { roundTtd } from './money';
 type Admin = SupabaseClient<any, 'public', any>;
 
 const LINE_COLS =
-  'id, tutor_id, student_id, class_name, stripe_invoice_id, student_paid_ttd, class_price_ttd, tutor_amount_ttd, allocated_ttd, paid_ttd, payout_status, refund_reduction_ttd';
+  'id, tutor_id, student_id, class_name, stripe_invoice_id, student_paid_ttd, class_price_ttd, currency, owed_amount, allocated_amount, paid_amount, payout_status, refund_reduction';
 
 function toLine(r: any): RefundLine {
   return {
@@ -25,13 +25,14 @@ function toLine(r: any): RefundLine {
     student_id: r.student_id,
     class_name: r.class_name,
     stripe_invoice_id: r.stripe_invoice_id,
-    student_paid_ttd: Number(r.student_paid_ttd),
-    class_price_ttd: Number(r.class_price_ttd),
-    tutor_amount_ttd: Number(r.tutor_amount_ttd),
-    allocated_ttd: Number(r.allocated_ttd ?? 0),
-    paid_ttd: Number(r.paid_ttd ?? 0),
+    student_paid_ttd: Number(r.student_paid_ttd ?? 0),
+    class_price_ttd: Number(r.class_price_ttd ?? 0),
+    currency: r.currency === 'USD' ? 'USD' : 'TTD',
+    owed_amount: r.owed_amount == null ? null : Number(r.owed_amount),
+    allocated_amount: Number(r.allocated_amount ?? 0),
+    paid_amount: Number(r.paid_amount ?? 0),
     payout_status: r.payout_status,
-    refund_reduction_ttd: Number(r.refund_reduction_ttd ?? 0),
+    refund_reduction: Number(r.refund_reduction ?? 0),
   };
 }
 
@@ -50,7 +51,7 @@ export function createSupabaseRefundRepo(admin: Admin): RefundRepo {
     async refundTotals(invoiceId) {
       const { data, error } = await admin
         .from('fin_refunds')
-        .select('amount_ttd, tutor_share_ttd, status')
+        .select('amount_ttd, tutor_share, status')
         .eq('stripe_invoice_id', invoiceId)
         .in('status', ['succeeded', 'pending']);
       if (error) throw new Error(error.message);
@@ -58,7 +59,7 @@ export function createSupabaseRefundRepo(admin: Admin): RefundRepo {
       let tutorShares = 0;
       for (const r of (data ?? []) as any[]) {
         refunded = roundTtd(refunded + Number(r.amount_ttd));
-        tutorShares = roundTtd(tutorShares + Number(r.tutor_share_ttd));
+        tutorShares = roundTtd(tutorShares + Number(r.tutor_share));
       }
       return { refunded, tutorShares };
     },
@@ -77,14 +78,14 @@ export function createSupabaseRefundRepo(admin: Admin): RefundRepo {
       if (!p) return null;
       const { data: allocs, error: aErr } = await admin
         .from('fin_payout_allocations')
-        .select('line_id, amount_ttd')
+        .select('line_id, amount')
         .eq('payout_id', payoutId);
       if (aErr) throw new Error(aErr.message);
       return {
         id: (p as any).id,
         status: (p as any).status,
         tutor_id: (p as any).tutor_id,
-        allocations: ((allocs ?? []) as any[]).map((a) => ({ line_id: a.line_id, amount_ttd: Number(a.amount_ttd) })),
+        allocations: ((allocs ?? []) as any[]).map((a) => ({ line_id: a.line_id, amount: Number(a.amount) })),
       };
     },
   };

@@ -19,7 +19,7 @@ export async function GET() {
   try {
     const { data, error } = await admin
       .from('fin_payouts')
-      .select('id, batch_id, tutor_id, amount_ttd, status, covers, paid_on, created_at')
+      .select('id, batch_id, tutor_id, currency, amount, status, covers, paid_on, created_at')
       .order('created_at', { ascending: false })
       .limit(10000);
     if (error) throw new Error(error.message);
@@ -31,8 +31,9 @@ export async function GET() {
         payout_id: p.id,
         batch_id: p.batch_id,
         tutor_name: info.get(p.tutor_id)?.name ?? 'Unknown',
-        bank_last4: info.get(p.tutor_id)?.bankLast4 ?? null,
-        amount_ttd: Number(p.amount_ttd),
+        bank_last4: info.get(p.tutor_id)?.bank[p.currency === 'USD' ? 'USD' : 'TTD'] ?? null,
+        amount: Number(p.amount),
+        currency: p.currency === 'USD' ? 'USD' : 'TTD',
         date: p.paid_on ?? String(p.created_at).slice(0, 10),
         covers: p.covers ?? '',
         status: p.status,

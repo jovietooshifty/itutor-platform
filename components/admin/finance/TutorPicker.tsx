@@ -10,10 +10,13 @@ export default function TutorPicker({
   onPick,
   placeholder = 'Find a tutor…',
   className = 'relative w-full sm:w-72',
+  who = 'tutors',
 }: {
   onPick: (t: PickedTutor) => void;
   placeholder?: string;
   className?: string;
+  /** Search tutors (default) or students and parents. */
+  who?: 'tutors' | 'students';
 }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<PickedTutor[]>([]);
@@ -25,16 +28,16 @@ export default function TutorPicker({
     }
     const h = setTimeout(async () => {
       try {
-        const r = await financeFetch<{ tutors: PickedTutor[] }>(
-          `/api/admin/finance/tutors/search?q=${encodeURIComponent(q.trim())}`
+        const r = await financeFetch<{ tutors?: PickedTutor[]; people?: PickedTutor[] }>(
+          `/api/admin/finance/${who}/search?q=${encodeURIComponent(q.trim())}`
         );
-        setResults(r.tutors);
+        setResults(r.tutors ?? r.people ?? []);
       } catch {
         setResults([]);
       }
     }, 250);
     return () => clearTimeout(h);
-  }, [q]);
+  }, [q, who]);
 
   return (
     <div className={className}>

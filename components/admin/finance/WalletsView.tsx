@@ -1,27 +1,40 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { formatDate, formatPercent, formatTtd } from '@/lib/finance/money';
+import { type Currency, formatDate, formatMoney, formatPercent, formatTtd } from '@/lib/finance/money';
 import { SCHEDULE_LABEL, type PayoutSchedule } from '@/lib/finance/refunds';
-import { financeFetch } from './financeFetch';
+import { describeBatches, financeFetch } from './financeFetch';
 import { ConfirmDialog, ErrorBox, Modal, NoticeBox, btnPrimary, btnSecondary, inputCls } from './Modal';
 import AmountPayoutModal, { type AmountKind } from './AmountPayoutModal';
 import { todayTt } from './PayoutsView';
 import { TonePill } from './ToneKey';
 
+type M = Record<Currency, number>;
+
+/** TTD and USD side by side, never summed. */
+const pair = (m: M) => {
+  const parts = (['TTD', 'USD'] as Currency[]).filter((c) => m[c]).map((c) => formatMoney(m[c], c));
+  return parts.length ? parts.join(' · ') : '—';
+};
+const any = (m: M) => m.TTD > 0 || m.USD > 0;
+
 type Wallet = {
   tutorId: string;
   name: string;
   email: string | null;
-  owedOpen: number;
-  availableToPay: number;
-  overdue: number;
-  inPreparedPayouts: number;
-  advance: number;
-  paidToDate: number;
-  renewals: { date: string; className: string | null; tutorGets: number }[];
+  payoutCurrency: Currency;
+  hasPreparedPayout: boolean;
+  hasPartPaidLine: boolean;
+  owedOpen: M;
+  availableToPay: M;
+  overdue: M;
+  inPreparedPayouts: M;
+  advance: M;
+  amountMissing: number;
+  paidToDate: M;
+  renewals: { date: string; className: string | null; tutorGetsTtd: number }[];
   commission: { rate: number; source: 'exempt' | 'own' | 'standard' | 'none' };
-  bank: { last4: string; bankName: string | null } | null;
+  bank: Record<Currency, { last4: string | null; missing: string | null; bankName: string | null }>;
   schedule: PayoutSchedule;
   minimumPayout: number;
   onHold: boolean;
@@ -56,6 +69,7 @@ export default function WalletsView() {
   const [settingsFor, setSettingsFor] = useState<Wallet | null>(null);
   const [holdFor, setHoldFor] = useState<Wallet | null>(null);
   const [releaseFor, setReleaseFor] = useState<Wallet | null>(null);
+  const [currencyFor, setCurrencyFor] = useState<{ w: Wallet; to: Currency } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -96,13 +110,13 @@ export default function WalletsView() {
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {shown.map((w) => (
-          <article key={w.tutorId} className={`flex flex-col rounded-2xl border bg-white ${w.onHold ? 'border-amber-300' : w.overdue ? 'border-red-200' : 'border-gray-200'}`}>
+          <article key={w.tutorId} className={`flex flex-col rounded-2xl border bg-white ${w.onHold ? 'border-amber-300' : any(w.overdue) ? 'border-red-200' : 'border-gray-200'}`}>
             <header className="flex items-start justify-between gap-2 border-b border-gray-100 px-4 py-3">
               <div className="min-w-0">
                 <h3 className="truncate font-semibold text-gray-900">{w.name}</h3>
                 {w.email && <p className="truncate text-xs text-gray-500">{w.email}</p>}
               </div>
-              {w.onHold ? <TonePill tone="amber" label="On hold" /> : w.overdue ? <TonePill tone="red" label="Overdue" /> : null}
+              {w.onHold ? <TonePill tone="amber" label="On hold" /> : any(w.overdue) ? <TonePill tone="red" label="Overdue" /> : null}
             </header>
 
             {w.onHold && (
@@ -112,13 +126,37 @@ export default function WalletsView() {
             )}
 
             <dl className="flex-1 divide-y divide-gray-50 px-4 py-2 text-sm">
-              <Row label="Available to pay" value={formatTtd(w.availableToPay)} strong />
-              <Row label="Overdue" value={formatTtd(w.overdue)} tone={w.overdue ? 'red' : undefined} />
-              <Row label="Advance to recover" value={formatTtd(w.advance)} tone={w.advance ? 'amber' : undefined} />
-              {w.inPreparedPayouts > 0 && <Row label="In prepared payouts" value={formatTtd(w.inPreparedPayouts)} />}
-              <Row label="Paid to date" value={formatTtd(w.paidToDate)} />
+              <div className="flex items-center justify-between gap-3 py-1">
+                <dt className="text-gray-500">Payout currency</dt>
+                <dd>
+                  <select
+                    value={w.payoutCurrency}
+                    aria-label={`Payout currency for ${w.name}`}
+                    disabled={w.hasPreparedPayout || w.hasPartPaidLine}
+                    title={w.hasPreparedPayout ? 'Send or cancel their prepared payout first' : w.hasPartPaidLine ? 'Finish paying their part-paid line first' : undefined}
+                    onChange={(e) => setCurrencyFor({ w, to: e.target.value as Currency })}
+                    className="rounded-lg border border-gray-300 px-2 py-0.5 text-sm disabled:opacity-60"
+                  >
+                    <option value="TTD">TTD</option>
+                    <option value="USD">USD</option>
+                  </select>
+                </dd>
+              </div>
+              <Row label="Available to pay" value={pair(w.availableToPay)} strong />
+              <Row label="Overdue" value={pair(w.overdue)} tone={any(w.overdue) ? 'red' : undefined} />
+              <Row label="Advance to recover" value={pair(w.advance)} tone={any(w.advance) ? 'amber' : undefined} />
+              {w.amountMissing > 0 && <Row label="Lines with amount missing" value={String(w.amountMissing)} tone="red" />}
+              {any(w.inPreparedPayouts) && <Row label="In prepared payouts" value={pair(w.inPreparedPayouts)} />}
+              <Row label="Paid to date" value={pair(w.paidToDate)} />
               <Row label="Commission" value={commissionText(w.commission)} />
-              <Row label="Bank details" value={w.bank ? `${w.bank.bankName ? `${w.bank.bankName} ` : ''}****${w.bank.last4}` : 'Missing'} tone={w.bank ? undefined : 'red'} />
+              {(['TTD', 'USD'] as Currency[]).map((c) => (
+                <Row
+                  key={c}
+                  label={`${c} bank details`}
+                  value={w.bank[c].last4 ? `${w.bank[c].bankName ? `${w.bank[c].bankName} ` : ''}****${w.bank[c].last4}` : `Missing: ${w.bank[c].missing}`}
+                  tone={!w.bank[c].last4 && c === w.payoutCurrency ? 'red' : undefined}
+                />
+              ))}
               <Row label="Payout schedule" value={SCHEDULE_LABEL[w.schedule] ?? w.schedule} />
               <Row label="Minimum payout" value={formatTtd(w.minimumPayout)} />
               <div className="py-1">
@@ -131,7 +169,7 @@ export default function WalletsView() {
                       {w.renewals.map((r, i) => (
                         <li key={i} className="flex justify-between gap-2">
                           <span className="truncate">{formatDate(r.date)} · {r.className || 'Class'}</span>
-                          <span className="tabular-nums">{formatTtd(r.tutorGets)}</span>
+                          <span className="tabular-nums">{formatTtd(r.tutorGetsTtd)}</span>
                         </li>
                       ))}
                     </ul>
@@ -144,7 +182,7 @@ export default function WalletsView() {
               <button type="button" disabled={w.onHold || w.payableLineIds.length === 0} onClick={() => setPayAll(w)} className={btnPrimary}>
                 Pay all owed
               </button>
-              <button type="button" disabled={w.onHold || w.owedOpen <= 0} onClick={() => setAmountForm({ kind: 'part', w })} className={btnSecondary}>
+              <button type="button" disabled={w.onHold || !any(w.owedOpen)} onClick={() => setAmountForm({ kind: 'part', w })} className={btnSecondary}>
                 Pay part
               </button>
               <button type="button" disabled={w.onHold} onClick={() => setAmountForm({ kind: 'one_off', w })} className={btnSecondary}>
@@ -169,20 +207,24 @@ export default function WalletsView() {
           message={
             <div className="space-y-2">
               <p>
-                Prepare one payout for everything open ({formatTtd(payAll.owedOpen)}
-                {payAll.advance ? `, less ${formatTtd(Math.min(payAll.advance, payAll.owedOpen))} advance` : ''}), including lines not yet due. You then pay it at
-                the bank and mark it sent.
+                Prepare a payout for everything open ({pair(payAll.owedOpen)}
+                {any(payAll.advance) ? `, less any advance (${pair(payAll.advance)})` : ''}), including lines not yet due. TTD and USD are paid as separate
+                payouts. You then pay at the bank and mark it sent.
               </p>
-              {payAll.availableToPay < payAll.minimumPayout && (
+              {payAll.availableToPay[payAll.payoutCurrency] < payAll.minimumPayout && (
                 <p className="rounded bg-amber-50 px-2 py-1 text-amber-900">This is below their minimum payout of {formatTtd(payAll.minimumPayout)}.</p>
               )}
-              {!payAll.bank && <p className="rounded bg-red-50 px-2 py-1 text-red-700">No bank details on file for this tutor.</p>}
+              {!payAll.bank[payAll.payoutCurrency].last4 && (
+                <p className="rounded bg-red-50 px-2 py-1 text-red-700">
+                  No {payAll.payoutCurrency} bank details: {payAll.bank[payAll.payoutCurrency].missing}. It will be refused.
+                </p>
+              )}
             </div>
           }
           onConfirm={async () => {
             const r = await financeFetch<any>('/api/admin/finance/payouts/pay-lines', { method: 'POST', body: JSON.stringify({ lineIds: payAll.payableLineIds }) });
             setPayAll(null);
-            setNotice(`Prepared ${formatTtd(r.total)} for ${payAll.name}. Pay it at the bank, then mark it sent.`);
+            setNotice(`Prepared ${describeBatches(r.batches)} for ${payAll.name}. Pay it at the bank, then mark it sent.`);
             await load();
           }}
         />
@@ -221,6 +263,37 @@ export default function WalletsView() {
           onSaved={async () => {
             setHoldFor(null);
             setNotice(`${holdFor.name} is on hold. They keep earning, but cannot be paid until released.`);
+            await load();
+          }}
+        />
+      )}
+
+      {currencyFor && (
+        <ConfirmDialog
+          title="Change payout currency"
+          confirmLabel={`Pay in ${currencyFor.to}`}
+          onClose={() => setCurrencyFor(null)}
+          message={
+            <div className="space-y-2">
+              <p>
+                Pay <strong>{currencyFor.w.name}</strong> in <strong>{currencyFor.to}</strong> from now on? Their open lines move to {currencyFor.to}, using the{' '}
+                {currencyFor.to === 'USD' ? 'USD amount Stripe recorded for each payment' : 'TTD amount of each payment'}. Lines without one show as
+                “amount missing” in Exceptions. This is logged.
+              </p>
+              {!currencyFor.w.bank[currencyFor.to].last4 && (
+                <p className="rounded bg-amber-50 px-2 py-1 text-amber-900">
+                  They have no {currencyFor.to} bank details yet ({currencyFor.w.bank[currencyFor.to].missing}). Payouts will be refused until they do.
+                </p>
+              )}
+            </div>
+          }
+          onConfirm={async () => {
+            const r = await financeFetch<{ linesMoved: number }>(`/api/admin/finance/wallets/${currencyFor.w.tutorId}/currency`, {
+              method: 'POST',
+              body: JSON.stringify({ currency: currencyFor.to }),
+            });
+            setCurrencyFor(null);
+            setNotice(`${currencyFor.w.name} is now paid in ${currencyFor.to}. ${r.linesMoved} open line(s) moved.`);
             await load();
           }}
         />

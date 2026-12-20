@@ -4,6 +4,7 @@
 // pure planner (payouts.ts), then commit it in one transaction. The repo is
 // Supabase in the app and an in-memory fake in the tests.
 
+import type { Currency } from './money';
 import {
   type PayoutMethod,
   type PayoutPlan,
@@ -11,6 +12,7 @@ import {
   type PlannerLine,
   type TutorInfo,
   PayoutError,
+  isAmountMissing,
   isPayable,
   isDueWithin7,
   planAmountPayout,
@@ -22,9 +24,10 @@ export type Actor = { id: string; email: string | null };
 export interface PayoutRepo {
   /** Lines by id (any status). */
   linesById(ids: string[]): Promise<PlannerLine[]>;
-  /** Every line of these tutors that still has something open to pay. */
+  /** Every open line of these tutors (scheduled; includes lines with a missing amount). */
   payableLinesForTutors(tutorIds: string[]): Promise<PlannerLine[]>;
   tutorInfo(tutorIds: string[]): Promise<Map<string, TutorInfo>>;
+  /** Keyed advanceKey(tutor, currency). */
   advanceBalances(tutorIds: string[]): Promise<Map<string, number>>;
   tutorsOnHold(tutorIds: string[]): Promise<Set<string>>;
   commitPlan(plan: PayoutPlan, actor: Actor): Promise<void>;
@@ -48,7 +51,8 @@ async function context(repo: PayoutRepo, tutorIds: string[], env: ServiceEnv): P
 export async function payLines(repo: PayoutRepo, actor: Actor, lineIds: string[], env: ServiceEnv, note: string | null = null) {
   const ids = Array.from(new Set(lineIds)).slice(0, 2000);
   if (ids.length === 0) throw new PayoutError('Tick at least one line.');
-  const lines = (await repo.linesById(ids)).filter(isPayable);
+  const all = await repo.linesById(ids);
+  const lines = all.filter((l) => isPayable(l) || isAmountMissing(l));
   if (lines.length === 0) throw new PayoutError('Those lines are already paid or in a payout. Reload the page.');
   const tutorIds = Array.from(new Set(lines.map((l) => l.tutor_id!)));
   const plan = planLinesPayout(lines, await context(repo, tutorIds, env), note);
@@ -58,7 +62,9 @@ export async function payLines(repo: PayoutRepo, actor: Actor, lineIds: string[]
 
 /** Everything due in the next 7 days or overdue, for some tutors. */
 export async function payDueForTutors(repo: PayoutRepo, actor: Actor, tutorIds: string[], env: ServiceEnv) {
-  const lines = (await repo.payableLinesForTutors(tutorIds)).filter((l) => isDueWithin7(l, env.today));
+  // Lines with a missing amount are left out here (they are in Exceptions), so
+  // one broken line never blocks paying everything else that is due.
+  const lines = (await repo.payableLinesForTutors(tutorIds)).filter((l) => isPayable(l) && isDueWithin7(l, env.today));
   return payLines(repo, actor, lines.map((l) => l.id), env);
 }
 
@@ -68,6 +74,7 @@ export async function payAmount(
   args: {
     kind: 'part' | 'one_off' | 'recorded';
     tutorId: string;
+    currency: Currency;
     amount: number;
     method?: PayoutMethod | null;
     paidOn?: string | null;

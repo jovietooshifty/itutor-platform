@@ -8,12 +8,16 @@ import DashboardLayout from '@/components/DashboardLayout';
 export const FINANCE_TABS = [
   { key: 'overview', href: '/admin/finance', label: 'Overview' },
   { key: 'tracker', href: '/admin/finance/tracker', label: 'Tracker' },
+  { key: 'exceptions', href: '/admin/finance/exceptions', label: 'Exceptions' },
+  { key: 'payments', href: '/admin/finance/payments', label: 'Payments' },
   { key: 'subscriptions', href: '/admin/finance/subscriptions', label: 'Subscriptions' },
   { key: 'commission', href: '/admin/finance/commission', label: 'Commission' },
   { key: 'payouts', href: '/admin/finance/payouts', label: 'Payouts' },
   { key: 'batches', href: '/admin/finance/batches', label: 'Payout batches' },
   { key: 'wallets', href: '/admin/finance/wallets', label: 'Wallets' },
   { key: 'refunds', href: '/admin/finance/refunds', label: 'Refunds & holds' },
+  { key: 'mercury', href: '/admin/finance/mercury', label: 'Mercury' },
+  { key: 'credits', href: '/admin/finance/credits', label: 'Credits' },
   { key: 'rules', href: '/admin/finance/rules', label: 'Rules' },
   { key: 'activity', href: '/admin/finance/activity', label: 'Activity log' },
 ] as const;

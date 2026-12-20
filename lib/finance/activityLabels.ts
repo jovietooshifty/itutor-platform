@@ -1,11 +1,14 @@
 // Human wording and type filters for the finance activity log. Pure.
 
-import { formatTtd } from './money';
+import { formatMoney, formatTtd } from './money';
+
+/** Payout amounts: step 4 entries carry amount + currency; older ones amount_ttd. */
+const amt = (x: any) => (x?.amount != null ? formatMoney(x.amount, x.currency ?? 'TTD') : formatTtd(x?.amount_ttd));
 
 export type ActivityType = 'payouts' | 'refunds' | 'subscriptions' | 'commission' | 'access' | 'sync';
 
 export const ACTIVITY_TYPES: { key: ActivityType; label: string; prefixes: string[] }[] = [
-  { key: 'payouts', label: 'Payouts', prefixes: ['payout.', 'batch.', 'hold.', 'wallet.', 'rules.'] },
+  { key: 'payouts', label: 'Payouts', prefixes: ['payout.', 'batch.', 'hold.', 'wallet.', 'rules.', 'line.', 'mercury.', 'payment.', 'exception.'] },
   { key: 'refunds', label: 'Refunds', prefixes: ['refund.'] },
   { key: 'subscriptions', label: 'Subscriptions', prefixes: ['subscription.'] },
   { key: 'commission', label: 'Commission', prefixes: ['commission.'] },
@@ -56,19 +59,19 @@ export function describeActivity(e: ActivityRow): string {
     case 'commission.exempt_off':
       return `No longer exempt from commission${who}`;
     case 'batch.create':
-      return `Prepared a batch of ${a.payouts ?? '?'} payout(s), ${formatTtd(a.total_ttd)}`;
+      return `Prepared a batch of ${a.payouts ?? '?'} payout(s), ${a.total != null ? formatMoney(a.total, a.currency ?? 'TTD') : formatTtd(a.total_ttd)}`;
     case 'payout.prepare':
-      return `Prepared a payout of ${formatTtd(a.amount_ttd)}${who}`;
+      return `Prepared a payout of ${amt(a)}${who}`;
     case 'payout.one_off':
-      return `Prepared a one-off payout of ${formatTtd(a.amount_ttd)}${who}${a.advance_created_ttd ? ` (advance ${formatTtd(a.advance_created_ttd)})` : ''}`;
+      return `Prepared a one-off payout of ${amt(a)}${who}${a.advance_created ? ` (advance ${formatMoney(a.advance_created, a.currency ?? 'TTD')})` : ''}`;
     case 'payout.part':
-      return `Prepared a part payment of ${formatTtd(a.amount_ttd)}${who}`;
+      return `Prepared a part payment of ${amt(a)}${who}`;
     case 'payout.recorded':
-      return `Recorded ${formatTtd(a.amount_ttd)} paid elsewhere${who}`;
+      return `Recorded ${amt(a)} paid elsewhere${who}`;
     case 'payout.mark_sent':
-      return `Marked ${formatTtd(a.amount_ttd)} as sent${who}`;
+      return `Marked ${amt(a)} as sent${who}`;
     case 'payout.cancel':
-      return `Cancelled a prepared payout of ${formatTtd(b.amount_ttd)}${who}`;
+      return `Cancelled a prepared payout of ${amt(b)}${who}`;
     case 'payout.csv_export':
       return `Downloaded the CSV of every payout (${a.payouts ?? 0})`;
     case 'refund.create':
@@ -81,6 +84,24 @@ export function describeActivity(e: ActivityRow): string {
       return `Released the hold${who}`;
     case 'wallet.settings':
       return `Changed payout settings${who}`;
+    case 'wallet.currency':
+      return `Payout currency${who}: ${b.payout_currency ?? 'TTD'} → ${a.payout_currency}${a.open_lines_moved ? ` (${a.open_lines_moved} open line(s) moved)` : ''}`;
+    case 'payment.manual':
+      return `Recorded a student payment of ${formatMoney(a.amount, a.currency ?? 'TTD')} (${a.method ?? 'manual'})${who}`;
+    case 'line.fix':
+      return `Fixed a payment line${who}: ${a.what ?? ''}`;
+    case 'line.write_off':
+      return `Wrote off a payment line without a refund${who}`;
+    case 'mercury.import':
+      return `Imported ${a.new_count ?? 0} new Mercury transaction(s), ${a.matched ?? 0} matched`;
+    case 'mercury.match':
+      return `Matched a Mercury deposit by hand`;
+    case 'mercury.unmatch':
+      return `Unmatched a Mercury deposit`;
+    case 'payment.csv_export':
+      return `Downloaded the student payments CSV (${a.rows ?? 0} rows)`;
+    case 'exception.dismiss':
+      return `Closed an exception without a money change${e.note ? `: ${e.note}` : ''}`;
     case 'rules.update':
       return 'Changed the payout rules';
     default:
