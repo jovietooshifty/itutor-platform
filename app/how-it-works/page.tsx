@@ -16,7 +16,7 @@ export default function HowItWorksPage(){
     <MarketingShell>
       <section className="mx-auto max-w-6xl px-6 py-24 sm:py-32">
         <h1 className="max-w-4xl text-5xl font-bold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">From search to session in minutes.</h1>
-        <p className="mt-6 max-w-2xl text-lg text-[#555555]">Find a verified Caribbean tutor, book your slot, pay securely and learn on the platform built for your syllabus.</p>
+        <p className="mt-6 max-w-2xl text-lg text-[#555555]">Find a Caribbean tutor, book your slot, pay securely and learn on the platform built for your syllabus.</p>
       </section>
       <section className="mx-auto max-w-6xl px-6 pb-24">
         <div className="inline-flex rounded-full bg-[#F5F5F5] p-1 mb-14">

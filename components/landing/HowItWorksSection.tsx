@@ -2,7 +2,7 @@ const steps = [
   {
     number: '01',
     title: 'Find Your iTutor',
-    description: 'Browse verified Caribbean tutors by subject, rating, and school. Filter to find your perfect match.',
+    description: 'Browse Caribbean tutors by subject, rating, and school. Filter to find your perfect match.',
     icon: (
       <svg width="32" height="32" fill="none" stroke="#7c3aed" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
         <circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="22" y2="22"/>

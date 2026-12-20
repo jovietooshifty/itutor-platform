@@ -99,7 +99,7 @@ export default function SuccessStories() {
         <div className="mt-20 grid grid-cols-2 md:grid-cols-4 gap-8 max-w-4xl mx-auto">
           {[
             { number: "500+", label: "Active Students", icon: "👥" },
-            { number: "150+", label: "Verified iTutors", icon: "✅" },
+            { number: "150+", label: "iTutors", icon: "✅" },
             { number: "92%", label: "Pass Rate", icon: "📈" },
             { number: "4.8/5", label: "Avg Rating", icon: "⭐" }
           ].map((stat, index) => (

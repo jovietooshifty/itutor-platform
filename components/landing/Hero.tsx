@@ -188,7 +188,7 @@ export default function Hero() {
               <BadgeCheck className="h-5 w-5 text-brand" />
               <div>
                 <p className="text-2xl font-bold text-ink leading-none">150+</p>
-                <p className="text-xs text-ink-muted">Verified iTutors</p>
+                <p className="text-xs text-ink-muted">iTutors</p>
               </div>
             </div>
           </motion.div>
