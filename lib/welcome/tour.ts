@@ -70,7 +70,7 @@ const PARENT: TourStop[] = [
   { id: 'home', route: '/parent/dashboard', targets: [tourTarget('children'), nav('home')], title: 'Your children are here', body: 'Link a child to see their classes and progress.' },
   { id: 'classes', route: '/parent/my-classes', targets: [tourTarget('approvals'), nav('classes')], title: 'Approvals and subscriptions are inside Classes', body: 'Approve a booking and manage a subscription without leaving Classes.' },
   { id: 'account', route: '/parent/settings', targets: [nav('account')], title: 'These moved into Account', body: 'Children, Calendar, Feedback and Rewards are all in Account now.' },
-  { id: 'messages', route: '/parent/messages', targets: [tourTarget('child-conversation')], onlyIfTarget: true, title: 'You can read your child’s chats with teachers', body: 'Read only: you can see the conversation but not reply.' },
+  { id: 'messages', route: '/parent/messages', targets: [tourTarget('child-conversation'), nav('messages')], title: 'You can read your child’s chats with teachers', body: 'Read only: you can see the conversation but not reply.' },
 ];
 
 const BY_ROLE: Record<WelcomeRole, TourStop[]> = { tutor: TUTOR, student: STUDENT, parent: PARENT };
