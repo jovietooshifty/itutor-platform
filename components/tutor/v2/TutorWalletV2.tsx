@@ -46,6 +46,9 @@ import { Bank } from '@phosphor-icons/react';
 import { Button, Card, Segmented, Tag } from '@/components/ui';
 import { Sheet } from '@/components/parent/v2/Sheet';
 import { TT_BANKS } from '@/components/tutor/PayoutSetupModal';
+
+/** The select's value for "My bank is not listed" (never saved; the typed bank name is). */
+const BANK_OTHER = '__other__';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import {
@@ -716,6 +719,9 @@ function PayoutAccountSheet({
   const [number, setNumber] = useState('');
   const [bank, setBank] = useState('');
   const [branch, setBranch] = useState('');
+  // "My bank isn't listed": the teacher types the bank and its branch or SWIFT code,
+  // which is how a US dollar account at a bank outside the list gets set up.
+  const [bankOther, setBankOther] = useState(false);
   // The address has its own page. `addr` is a draft typed there before the
   // account existed (sent with the bank details); otherwise the saved one shows.
   const [addrDraft, setAddrDraft] = useState<PayoutAddress | null>(null);
@@ -731,6 +737,7 @@ function PayoutAccountSheet({
     setNumber(account?.payout_account_identifier ?? '');
     setBank(account?.bank_name ?? '');
     setBranch(account?.branch ?? '');
+    setBankOther(!!account?.bank_name && !TT_BANKS[account.bank_name]);
     setType(account?.account_type === 'savings' ? 'savings' : 'chequing');
     setErr(null);
     // Back from the address page: put the other fields back as they were left.
@@ -743,7 +750,10 @@ function PayoutAccountSheet({
         if (!d.at || Date.now() - d.at > 30 * 60 * 1000) throw new Error('stale');
         if (d.name) setName(d.name);
         if (d.number) setNumber(d.number);
-        if (d.bank) setBank(d.bank);
+        if (d.bank) {
+          setBank(d.bank);
+          setBankOther(!TT_BANKS[d.bank]);
+        }
         if (d.branch) setBranch(d.branch);
         if (d.type === 'savings' || d.type === 'chequing') setType(d.type);
       }
@@ -765,7 +775,7 @@ function PayoutAccountSheet({
   const addr = addrDraft ?? savedAddr;
   const addrText = addr ? formatAddress(addr) : account?.address ?? '';
   const hasAddr = addr ? addressComplete(addr) : !!addrText.trim();
-  const ready = name.trim() && number.trim() && bank && branch && hasAddr;
+  const ready = name.trim() && number.trim() && bank.trim() && branch.trim() && hasAddr;
 
   const clearDrafts = () => {
     try {
@@ -815,8 +825,8 @@ function PayoutAccountSheet({
           body: JSON.stringify({
             payout_name: name.trim(),
             payout_account_identifier: number.trim(),
-            bank_name: bank,
-            branch,
+            bank_name: bank.trim(),
+            branch: branch.trim(),
             ...(addrDraft ? { address_details: addrDraft } : {}),
             account_type: type,
           }),
@@ -940,9 +950,15 @@ function PayoutAccountSheet({
         <label className="flex flex-col gap-ds-2">
           <span className="text-[14px] font-extrabold text-ink">Bank</span>
           <select
-            value={bank}
+            value={bankOther ? BANK_OTHER : bank}
             onChange={(e) => {
-              setBank(e.target.value);
+              if (e.target.value === BANK_OTHER) {
+                setBankOther(true);
+                setBank('');
+              } else {
+                setBankOther(false);
+                setBank(e.target.value);
+              }
               setBranch('');
             }}
             className={inputCls}
@@ -953,21 +969,51 @@ function PayoutAccountSheet({
                 {n}
               </option>
             ))}
-            {bank && !TT_BANKS[bank] ? <option value={bank}>{bank}</option> : null}
+            <option value={BANK_OTHER}>My bank is not listed</option>
           </select>
         </label>
-        <label className="flex flex-col gap-ds-2">
-          <span className="text-[14px] font-extrabold text-ink">Branch</span>
-          <select value={branch} onChange={(e) => setBranch(e.target.value)} disabled={!bank} className={inputCls}>
-            <option value="">{bank ? 'Choose a branch' : 'Choose a bank first'}</option>
-            {branches.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-            {branch && !branches.includes(branch) ? <option value={branch}>{branch}</option> : null}
-          </select>
-        </label>
+        {bankOther ? (
+          <>
+            <label className="flex flex-col gap-ds-2">
+              <span className="text-[14px] font-extrabold text-ink">Bank name</span>
+              <input
+                value={bank}
+                onChange={(e) => setBank(e.target.value)}
+                autoComplete="off"
+                maxLength={120}
+                placeholder="The full name of your bank"
+                className={inputCls}
+              />
+            </label>
+            <label className="flex flex-col gap-ds-2">
+              <span className="text-[14px] font-extrabold text-ink">Branch or SWIFT code</span>
+              <input
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+                autoComplete="off"
+                maxLength={120}
+                placeholder="Branch name, or the bank's SWIFT code"
+                className={inputCls}
+              />
+              <span className="text-[13px] leading-[18px] text-ink-muted">
+                For a US dollar account, use the SWIFT code your bank gives for incoming transfers.
+              </span>
+            </label>
+          </>
+        ) : (
+          <label className="flex flex-col gap-ds-2">
+            <span className="text-[14px] font-extrabold text-ink">Branch</span>
+            <select value={branch} onChange={(e) => setBranch(e.target.value)} disabled={!bank} className={inputCls}>
+              <option value="">{bank ? 'Choose a branch' : 'Choose a bank first'}</option>
+              {branches.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+              {branch && !branches.includes(branch) ? <option value={branch}>{branch}</option> : null}
+            </select>
+          </label>
+        )}
         <label className="flex flex-col gap-ds-2">
           <span className="text-[14px] font-extrabold text-ink">Account holder</span>
           <input

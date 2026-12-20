@@ -36,6 +36,7 @@ import {
 } from './AuthKit';
 import { Chip } from './SignupV2';
 import SchoolPickerV2 from './SchoolPickerV2';
+import { parsePhone } from '@/lib/welcome/answers';
 
 const CARDS: { role: AuthRole; tag: string; title: string; detail: string }[] = [
   { role: 'student', tag: 'STUDENT', title: "I'm a student", detail: 'Classes and 1:1 lessons with Caribbean teachers' },
@@ -76,6 +77,8 @@ export type CompleteRoleV2Props = {
   addSubject: (s: string) => void;
   removeSubject: (s: string) => void;
   onTutorSave: () => void;
+  tutorPhone: string;
+  setTutorPhone: (v: string) => void;
   // photo
   onDone: () => void;
 };
@@ -145,7 +148,7 @@ export default function CompleteRoleV2(p: CompleteRoleV2Props) {
 
   if (p.step === 'profile' && p.role === 'tutor') {
     const needsSubjects = p.tLevels.some((l) => l !== 'sea');
-    const ready = p.tLevels.length > 0 && (!needsSubjects || p.tSubjects.length > 0);
+    const ready = p.tLevels.length > 0 && (!needsSubjects || p.tSubjects.length > 0) && parsePhone({ phone: p.tutorPhone }).ok;
     return (
       <AuthFrame>
         <AuthTopBar noBack right={<span className="ml-auto text-[13px] font-extrabold tracking-[0.72px] text-[#9a6200]">LAST STEP</span>} />
@@ -198,6 +201,9 @@ export default function CompleteRoleV2(p: CompleteRoleV2Props) {
               ) : null}
             </AuthField>
           ) : null}
+          <AuthField label="Phone number" htmlFor="cr-phone" hint="Start with your country code, like +1 868 555 1234.">
+            <AuthInput id="cr-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="+1 868 555 1234" value={p.tutorPhone} onChange={(e) => p.setTutorPhone(e.target.value)} />
+          </AuthField>
           <SchoolPickerV2
             value={p.tutorSchool}
             onChange={p.setTutorSchool}

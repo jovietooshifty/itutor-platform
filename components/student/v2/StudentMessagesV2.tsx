@@ -490,6 +490,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
       </p>
     ) : (
       <>
+        <div data-tour="message-list">
         <InboxList>
           {paging.visible.map((c) => (
             <InboxRow
@@ -505,6 +506,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
             />
           ))}
         </InboxList>
+        </div>
         <LoadMoreRows remaining={paging.remaining} onMore={paging.more} />
       </>
     );

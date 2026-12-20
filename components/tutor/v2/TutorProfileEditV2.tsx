@@ -220,10 +220,10 @@ export default function TutorProfileEditV2() {
             )}
 
             <div className="flex flex-col gap-[6px]">
-              <span className="font-body text-[15px] font-extrabold text-ink">Subjects</span>
+              <span className="font-body text-[15px] font-extrabold text-ink">Subjects for 1-on-1 lessons</span>
               <div className="flex flex-col gap-ds-2 rounded-ds-sm bw-hair border-border-strong bg-surface-card px-[15px] py-ds-3">
                 <span className="text-[15px] text-ink">
-                  {subjects === null ? '…' : subjects.length ? subjects.join(', ') : 'No subjects yet'}
+                  {subjects === null ? '…' : subjects.length ? subjects.join(', ') : 'None yet. The subjects of your classes are set on each class, so they are not listed here.'}
                 </span>
                 <Link href="/tutor/subjects" className="ds-link self-start text-[14px] font-extrabold text-brand-edge">
                   Change subjects and rates

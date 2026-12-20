@@ -330,7 +330,7 @@ export default function ParentHomeV2({ firstName }: { firstName: string }) {
         <SectionHeader title="How it works" />
         <StepList
           steps={[
-            { title: 'Pick a class', detail: 'Browse verified teachers and subjects.' },
+            { title: 'Pick a class', detail: 'Browse teachers and subjects.' },
             {
               title: 'Approve and pay',
               detail: headlineChild

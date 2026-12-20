@@ -9,6 +9,7 @@ import {
   isMarketingAdminPath,
   isMarketingRole,
 } from '@/lib/auth/adminAccess';
+import { fetchWelcomePending, shouldAskWelcomeRoute, welcomeFlowUrl } from '@/lib/welcome/gate';
 
 /**
  * Auth provider that checks for existing session on mount
@@ -41,6 +42,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             pathname !== '/reset-password'
           ) {
             router.replace(MARKETING_HOME_PATH);
+            return;
+          }
+
+          // Welcome back flow for existing users. A tutor, student or parent whose
+          // welcome_back_version is behind is sent to the flow, remembering where they
+          // were going. Only asked when the profile itself says they are behind, and
+          // the server answers (WELCOME_BACK_ENABLED never reaches the browser). It
+          // fails OPEN: a slow or broken answer lets the user through. Pages the flow
+          // hands off to, and every sign-in and sign-up page, are exempt (lib/welcome/gate).
+          if (shouldAskWelcomeRoute(profile, pathname) && (await fetchWelcomePending())) {
+            router.replace(welcomeFlowUrl(window.location.pathname + window.location.search));
             return;
           }
 

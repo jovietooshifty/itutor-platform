@@ -13,10 +13,8 @@
  * Cancel. Email is shown but not editable: changing it is an auth flow with a
  * confirmation mail, not a profile field.
  *
- * PHONE IS AN ADDITION, not in the frame. The old Settings › Profile section
- * had a Phone box that read `profile.phone` — a column that does not exist —
- * and never saved it. The real column is `profiles.phone_number`; it is
- * merged here so the old section can go. PROVISIONAL placement (after Email).
+ * NO PHONE FIELD. Parents are not asked for a phone number (owner, 18 Dec 2026), here or in the
+ * Welcome back flow. Anything already saved in `profiles.phone_number` is left alone.
  *
  * "Save changes" is DARK TEXT ON GREEN, as in every primary button.
  */
@@ -33,8 +31,6 @@ import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
 type Child = { id: string; name: string };
 
-/** `phone_number` is on the row (select '*') but not on every Profile type. */
-const phoneOf = (p: unknown) => ((p as { phone_number?: string | null } | null)?.phone_number ?? '') || '';
 
 function Field({
   label,
@@ -89,7 +85,6 @@ export function ParentProfileV2() {
 
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
-  const [phone, setPhone] = useState('');
   const [children, setChildren] = useState<Child[]>([]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -99,7 +94,6 @@ export function ParentProfileV2() {
     if (!profile) return;
     setDisplayName(profile.display_name || profile.full_name || '');
     setUsername(profile.username || '');
-    setPhone(phoneOf(profile));
   }, [profile]);
 
   useEffect(() => {
@@ -127,8 +121,7 @@ export function ParentProfileV2() {
   const dirty =
     !!profile &&
     (displayName !== (profile.display_name || profile.full_name || '') ||
-      username !== (profile.username || '') ||
-      phone !== phoneOf(profile));
+      username !== (profile.username || ''));
 
   async function save() {
     if (!profile?.id) return;
@@ -138,7 +131,6 @@ export function ParentProfileV2() {
     // Only send a username when it changed: the column is unique, so
     // rewriting the same value still round-trips a constraint check.
     if (username.trim() !== (profile.username || '')) patch.username = username.trim();
-    if (phone.trim() !== phoneOf(profile)) patch.phone_number = phone.trim();
 
     const { error: err } = await supabase.from('profiles').update(patch).eq('id', profile.id);
     setSaving(false);
@@ -195,16 +187,8 @@ export function ParentProfileV2() {
           <Field label="Display name" value={displayName} onChange={setDisplayName} autoComplete="name" maxLength={NAME_MAX_LENGTH} />
           <Field label="Username" value={username} onChange={setUsername} autoComplete="username" />
           <Field label="Email" value={profile?.email ?? ''} readOnly />
-          <Field
-            label="Phone"
-            value={phone}
-            onChange={setPhone}
-            type="tel"
-            autoComplete="tel"
-            placeholder="Optional"
-          />
 
-          {/* Phone: children sit between the fields and the buttons, as drawn. */}
+          {/* Children sit between the fields and the buttons, as drawn. */}
           {children.length > 0 ? <div className="flex flex-col gap-ds-3 lg:hidden">{childCards}</div> : null}
 
           {error ? (
@@ -230,7 +214,6 @@ export function ParentProfileV2() {
                 if (window.matchMedia('(min-width: 1024px)').matches && profile) {
                   setDisplayName(profile.display_name || profile.full_name || '');
                   setUsername(profile.username || '');
-                  setPhone(phoneOf(profile));
                   setError(null);
                 } else {
                   router.push('/parent/settings');

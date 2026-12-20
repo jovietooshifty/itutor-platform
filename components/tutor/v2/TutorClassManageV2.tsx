@@ -40,6 +40,7 @@ import { STATE_TAG, money, shortDate, type ClassItem } from './classState';
 import { liveClassLink } from '@/lib/utils/meetingLink';
 import { markClassJoin } from '@/lib/attendance/markClassJoin';
 import ClassPausePanel from '@/components/tutor/ClassPausePanel';
+import ClassEndDateCard from './ClassEndDateCard';
 import { GoogleLogo, WhatsappLogo } from '@phosphor-icons/react';
 import { classTypeLine } from '@/lib/classes/classTypeLine';
 
@@ -385,6 +386,8 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
           </Button>
         </div>
       </div>
+
+      {c.endDate ? null : <ClassEndDateCard classId={classId} onSaved={() => void load()} />}
 
       <div className="flex flex-col gap-ds-4 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-ds-5">
         <div className="flex min-w-0 flex-col gap-ds-4">

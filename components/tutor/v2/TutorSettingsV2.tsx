@@ -26,6 +26,7 @@
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import ReplayTourLink from '@/components/welcome/ReplayTourLink';
 import { Bank, CaretRight, IdentificationCard, LockKey, SignOut, VideoCamera } from '@phosphor-icons/react';
 import { Tag } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -271,6 +272,7 @@ function SettingsBody() {
       {/* Exactly the student settings page: an outlined Log out button, then
           a small Delete account link with Terms and Privacy opposite. */}
       <div className="flex flex-col gap-[10px] pt-ds-1">
+        <ReplayTourLink role="tutor" />
         <button
           type="button"
           onClick={() => void logout()}

@@ -17,7 +17,7 @@ import Link from 'next/link';
 import { Eye, Info } from 'lucide-react';
 import type { SupplyRow } from '@/lib/finder/supply';
 import { supplyRowToCard } from '@/lib/finder/cardData';
-import { classHref, signupThen } from '@/lib/finder/links';
+import { classHref, exploreHref, signupThen } from '@/lib/finder/links';
 import {
   AnswerChip,
   FinderButton,
@@ -67,7 +67,7 @@ export interface MatchResultsV2Props {
 
 export default function MatchResultsV2(p: MatchResultsV2Props) {
   const tone: FinderTone = p.role === 'parent' ? 'parent' : 'student';
-  const browseHref = p.isAnonymous ? `/find/browse?role=${p.role}` : '/student/find-tutors';
+  const browseHref = p.isAnonymous ? `/find/browse?role=${p.role}` : exploreHref(p.role);
 
   return (
     <div className="flex w-full flex-col gap-ds-5">

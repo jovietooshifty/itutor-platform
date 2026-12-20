@@ -4,7 +4,7 @@ import Image from 'next/image';
 
 export const metadata = {
   title: 'About iTutor — Built by Caribbean Students, for Caribbean Students',
-  description: "iTutor is the Caribbean's tutoring marketplace. Built by Form 4 students who got tired of waiting for the system to fix itself. We connect students across 15+ territories with verified tutors, powered by AI and the people who actually know the curriculum.",
+  description: "iTutor is the Caribbean's tutoring marketplace. Built by Form 4 students who got tired of waiting for the system to fix itself. We connect students across 15+ territories with tutors, powered by AI and the people who actually know the curriculum.",
 };
 
 function S({ children, className = '' }: { children: React.ReactNode; className?: string }) {
@@ -29,7 +29,7 @@ export default function AboutPage() {
           We got tired of waiting for the system to fix itself. So we built the solution.
         </h1>
         <p className="mt-8 max-w-2xl text-lg text-[#555555]">
-          iTutor is the Caribbean&apos;s tutoring marketplace connecting students across 15+ CXC-aligned territories with verified, reviewed tutors. We&apos;re not a global platform retrofitted for our region. We were built here, for here, by students who lived the problem firsthand.
+          iTutor is the Caribbean&apos;s tutoring marketplace connecting students across 15+ CXC-aligned territories with reviewed tutors. We&apos;re not a global platform retrofitted for our region. We were built here, for here, by students who lived the problem firsthand.
         </p>
       </S>
 
@@ -67,7 +67,7 @@ export default function AboutPage() {
           <div className="space-y-5 text-[#555555]">
             <p>Most people hear &ldquo;tutoring platform&rdquo; and picture a simple directory. iTutor is not that.</p>
             <p>Under the hood, iTutor is an agentic CRM for educators — giving tutors the tools to run, grow and manage their tutoring business professionally. Scheduling, payments, client history, reviews, performance analytics, session notes — everything a tutor needs to operate like the small business owner they are.</p>
-            <p>For students, iTutor is the fastest way to find a verified Caribbean tutor, book a session in minutes and access a platform that knows their syllabus — CSEC, CAPE or SEA — not a generic global curriculum that was never designed with CXC in mind.</p>
+            <p>For students, iTutor is the fastest way to find a Caribbean tutor, book a session in minutes and access a platform that knows their syllabus — CSEC, CAPE or SEA — not a generic global curriculum that was never designed with CXC in mind.</p>
             <p>For parents, it&apos;s the visibility they&apos;ve never had: a dashboard that shows them exactly what their child is working on, who they&apos;re working with and how they&apos;re progressing — without interrupting the learning.</p>
             <p>And layered through all of it, AI tools that make tutors more effective, sessions more productive and progress more measurable. Not AI replacing teachers. AI making the teacher better.</p>
           </div>

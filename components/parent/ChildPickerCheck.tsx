@@ -268,7 +268,7 @@ export default function ChildPickerCheck({
                           </span>
                         </span>
                         <a
-                          href={`/student/explore/${a.groupId}`}
+                          href={`/parent/classes/${a.groupId}`}
                           className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink"
                         >
                           View

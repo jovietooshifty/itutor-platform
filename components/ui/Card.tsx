@@ -20,6 +20,8 @@ export interface CardProps {
   title?: ReactNode;
   body?: ReactNode;
   as?: 'div' | 'section' | 'article';
+  /** Marks the card for the Welcome back tour (data-tour). */
+  tour?: string;
   className?: string;
   children?: ReactNode;
 }
@@ -38,6 +40,7 @@ export function Card({
   title,
   body,
   as: Element = 'div',
+  tour,
   className,
   children,
 }: CardProps) {
@@ -45,6 +48,7 @@ export function Card({
 
   return (
     <Element
+      data-tour={tour}
       className={cn(
         'flex flex-col gap-[2px] p-ds-card rounded-ds-card',
         TONES[tone],

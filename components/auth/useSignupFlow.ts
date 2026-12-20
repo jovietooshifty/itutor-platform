@@ -36,14 +36,14 @@ export const STEPS: { id: Step; label: string }[] = [
 ];
 
 export const YEAR_LEVELS = [
-  { value: 'SEA', label: 'SEA (10–11)' },
-  { value: 'Form 1', label: 'Form 1 (11–12)' },
-  { value: 'Form 2', label: 'Form 2 (12–13)' },
-  { value: 'Form 3', label: 'Form 3 (13–14)' },
-  { value: 'Form 4', label: 'Form 4 (14–15)' },
-  { value: 'Form 5', label: 'Form 5 (15–16)' },
-  { value: 'Lower 6', label: 'Lower 6 (16–17)' },
-  { value: 'Upper 6', label: 'Upper 6 (17–18)' },
+  { value: 'SEA', label: 'SEA' },
+  { value: 'Form 1', label: 'Form 1' },
+  { value: 'Form 2', label: 'Form 2' },
+  { value: 'Form 3', label: 'Form 3' },
+  { value: 'Form 4', label: 'Form 4' },
+  { value: 'Form 5', label: 'Form 5' },
+  { value: 'Lower 6', label: 'Lower 6' },
+  { value: 'Upper 6', label: 'Upper 6' },
 ];
 
 export const TUTOR_LEVELS = [
@@ -346,7 +346,9 @@ export function useSignupFlow({
   const usernameValid = /^[a-zA-Z0-9_]{3,30}$/.test(username) && !usernameError && usernameAvailable;
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const passwordValid = password.length >= 8;
-  const nameValid = !autoUsername || fullName.trim().length >= 2;
+  // The sign-up form asks for a first and a last name, so a valid name is two words or more
+  // (fullName is the two boxes joined). Everyone gives one now, tutors included.
+  const nameValid = fullName.trim().split(/\s+/).filter(Boolean).length >= 2;
   // 7 to 15 digits (E.164 allows 15), with spaces, dashes, brackets and a leading + tolerated.
   const phoneDigits = phone.replace(/\D/g, '');
   const phoneValid = /^\+?[\d\s\-().]+$/.test(phone.trim()) && phoneDigits.length >= 7 && phoneDigits.length <= 15;

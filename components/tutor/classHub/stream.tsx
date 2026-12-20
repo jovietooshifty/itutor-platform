@@ -12,7 +12,7 @@ import {
   Banknote, ListChecks, Video, MoreVertical, Pin, Sparkles, Link as LinkIcon, Paperclip, UploadCloud, AlertTriangle, ShieldAlert,
   Mail, MessageSquare, DollarSign, BarChart3, ArrowUp, ArrowDown, Lock,
   Calendar as CalendarIcon, BookOpen, Ban, Clock, Info, ArrowUpRight, ChevronRight,
-  RefreshCw,
+  RefreshCw, Pencil,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
@@ -92,6 +92,36 @@ export function StreamTab({ group, posts, setPosts }: { group: GroupDetail; post
     }
   };
 
+  // Saves an edited post's text (and link) and returns an error message, or null. Only the
+  // post's author can edit it; the server says so if anyone else tries.
+  const edit = async (id: string, messageBody: string): Promise<string | null> => {
+    try {
+      const res = await fetch(`/api/stream/post/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message_body: messageBody }),
+      });
+      if (!res.ok) return (await res.json().catch(() => ({})))?.error ?? 'We could not save your changes. Please try again.';
+    } catch {
+      return 'We could not save your changes. Check your connection and try again.';
+    }
+    // Show it the way a reload would: the link line is the chip, the rest is the text.
+    const lines = messageBody.split('\n').filter(Boolean);
+    const urlLine = lines.find((l) => URL_LINE_RE.test(l.trim()));
+    const textLines = lines.filter((l) => !URL_LINE_RE.test(l.trim()));
+    setPosts((prev) => prev.map((p) => {
+      if (p.id !== id) return p;
+      const linkUrl = urlLine ? urlLine.trim() : p.linkUrl;
+      return {
+        ...p,
+        title: (textLines[0] ?? (linkUrl ? 'Shared a link' : '')).slice(0, 80),
+        body: textLines.slice(1).join('\n').trim(),
+        linkUrl,
+      };
+    }));
+    return null;
+  };
+
   const pinned = sorted.filter((p) => p.pinned);
 
   return (
@@ -100,7 +130,7 @@ export function StreamTab({ group, posts, setPosts }: { group: GroupDetail; post
         <ClassPostComposer group={group} onPosted={(post) => setPosts((prev) => [post, ...prev])} />
 
         {sorted.length === 0 && <EmptyState icon={Bell} title="No posts yet" body="Start the conversation with an announcement or share a file." />}
-        {sorted.map((p) => <StreamCard key={p.id} post={p} onPin={() => togglePin(p.id)} onRemove={() => remove(p.id)} />)}
+        {sorted.map((p) => <StreamCard key={p.id} post={p} onPin={() => togglePin(p.id)} onRemove={() => remove(p.id)} onEdit={(text) => edit(p.id, text)} />)}
       </div>
 
       <aside className="flex min-w-0 flex-col gap-ds-4">
@@ -348,7 +378,36 @@ export function ClassPostComposer({ group, onPosted }: { group: GroupDetail; onP
   );
 }
 
-export function StreamCard({ post, onPin, onRemove }: { post: StreamPost; onPin: () => void; onRemove: () => void | Promise<void> }) {
+export function StreamCard({ post, onPin, onRemove, onEdit }: { post: StreamPost; onPin: () => void; onRemove: () => void | Promise<void>; /** Saves new text for the post; resolves to an error message, or null when it saved. */ onEdit?: (messageBody: string) => Promise<string | null> }) {
+  // Editing opens the same fields the composer has: a heading, the message, and the link
+  // for a link post. An attachment's file stays; only its words change.
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [eTitle, setETitle] = useState('');
+  const [eBody, setEBody] = useState('');
+  const [eUrl, setEUrl] = useState('');
+  const startEdit = () => {
+    setETitle(post.linkUrl && post.title === 'Shared a link' && !post.body ? '' : post.title);
+    setEBody(post.body);
+    setEUrl(post.linkUrl ?? '');
+    setEditError('');
+    setEditing(true);
+  };
+  const saveEdit = async () => {
+    if (!onEdit || saving) return;
+    const url = eUrl.trim();
+    const text = [eTitle.trim(), eBody.trim()].filter(Boolean).join('\n');
+    if (post.linkUrl && !URL_LINE_RE.test(url)) return setEditError('Paste a full link that starts with https://');
+    if (!text && !url) return setEditError('A post cannot be empty.');
+    if (post.kind === 'announcement' && !eTitle.trim()) return setEditError('Give the announcement a heading.');
+    setSaving(true);
+    setEditError('');
+    const err = await onEdit(post.linkUrl ? [text, url].filter(Boolean).join('\n') : text);
+    setSaving(false);
+    if (err) setEditError(err);
+    else setEditing(false);
+  };
   // Deleting a post can't be undone, so the trash button only asks; the
   // second tap ("Delete") does it.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -370,8 +429,28 @@ export function StreamCard({ post, onPin, onRemove }: { post: StreamPost; onPin:
             <Tag tone="outline">{M.tag}</Tag>
             {post.pinned && <Tag tone="dark">Pinned</Tag>}
           </div>
-          <div className="mt-ds-2 font-display text-[16px] font-extrabold leading-snug text-ink [overflow-wrap:anywhere]">{post.title}</div>
-          {post.body && <p className="m-0 mt-ds-1 whitespace-pre-line text-[14px] leading-5 text-ink-muted [overflow-wrap:anywhere]">{post.body}</p>}
+          {editing ? (
+            <div className="mt-ds-2 flex flex-col gap-ds-2">
+              <label className={DS_LABEL} htmlFor={`edit-title-${post.id}`}>Heading</label>
+              <input id={`edit-title-${post.id}`} className={DS_INPUT} value={eTitle} onChange={(e) => setETitle(e.target.value)} maxLength={200} />
+              <label className={DS_LABEL} htmlFor={`edit-body-${post.id}`}>Message</label>
+              <textarea id={`edit-body-${post.id}`} className={cn(DS_INPUT, 'min-h-[88px]')} value={eBody} onChange={(e) => setEBody(e.target.value)} rows={3} />
+              {post.linkUrl ? (
+                <>
+                  <label className={DS_LABEL} htmlFor={`edit-url-${post.id}`}>Link</label>
+                  <input id={`edit-url-${post.id}`} className={DS_INPUT} value={eUrl} onChange={(e) => setEUrl(e.target.value)} inputMode="url" />
+                </>
+              ) : null}
+              {editError ? <p role="alert" className="m-0 text-[13px] font-extrabold text-danger">{editError}</p> : null}
+              <div className="flex gap-ds-2">
+                <Button variant="outline" size="sm" onClick={() => setEditing(false)} disabled={saving}>Cancel</Button>
+                <Button variant="primary" size="sm" onClick={saveEdit} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-ds-2 font-display text-[16px] font-extrabold leading-snug text-ink [overflow-wrap:anywhere]">{post.title}</div>
+          )}
+          {!editing && post.body && <p className="m-0 mt-ds-1 whitespace-pre-line text-[14px] leading-5 text-ink-muted [overflow-wrap:anywhere]">{post.body}</p>}
           {post.attachmentName && post.attachmentUrl && (
             <a
               href={post.attachmentUrl}
@@ -395,6 +474,13 @@ export function StreamCard({ post, onPin, onRemove }: { post: StreamPost; onPin:
           <div className="mt-ds-3 flex items-center justify-between gap-ds-2">
             <div className="text-[12px] font-bold text-ink-muted">{post.at}</div>
             <div className="flex items-center gap-ds-1">
+              {onEdit && !editing ? (
+                <button type="button" onClick={startEdit}
+                  className="grid size-9 place-items-center rounded-ds-sm text-ink hover:bg-surface-sunken"
+                  title="Edit" aria-label="Edit post">
+                  <Pencil className="size-4" />
+                </button>
+              ) : null}
               <button type="button" onClick={onPin} aria-pressed={!!post.pinned}
                 className="grid size-9 place-items-center rounded-ds-sm text-ink hover:bg-surface-sunken"
                 title={post.pinned ? 'Unpin' : 'Pin'} aria-label={post.pinned ? 'Unpin' : 'Pin'}>

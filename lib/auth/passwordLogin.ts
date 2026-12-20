@@ -12,6 +12,7 @@
 import { setRememberMePreference, createSupabaseClient } from '@/lib/supabase/client';
 import { getAdminHomePath, isMarketingRole } from '@/lib/auth/adminAccess';
 import { safeRedirectPath } from '@/lib/utils/safeRedirect';
+import { fetchWelcomePending, profileBehindWelcome, welcomeFlowUrl } from '@/lib/welcome/gate';
 
 export type PasswordLoginResult =
   | { ok: true; to: string }
@@ -73,6 +74,16 @@ export async function passwordLogin({
     const redirectUrl = safeRedirectPath(redirect);
 
     if (isMarketingRole(profileData.role)) return { ok: true, to: getAdminHomePath(profileData.role) };
+
+    // The Welcome back flow for existing users outranks the stated destination, the
+    // year-level detour below and the Finder, so Home never flashes first. The
+    // destination is remembered and honoured when the flow ends. The server decides
+    // whether the flow is on (WELCOME_BACK_ENABLED is not readable here), and a slow
+    // or broken answer means "not pending".
+    if (profileBehindWelcome(profileData) && (await fetchWelcomePending())) {
+      return { ok: true, to: welcomeFlowUrl(redirectUrl) };
+    }
+
     if (redirectUrl) return { ok: true, to: redirectUrl };
     if (profileData.role === 'admin') return { ok: true, to: getAdminHomePath(profileData.role) };
     if (profileData.is_reviewer) return { ok: true, to: '/reviewer/dashboard' };

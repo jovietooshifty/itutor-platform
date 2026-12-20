@@ -29,7 +29,7 @@ import {
 import { nearMissButtonLabel, type GatingDimension } from '@/lib/matching/finder';
 import { levelLabel, type CanonicalLevel } from '@/lib/matching/levels';
 import type { AvailabilityBlock } from '@/lib/matching/availability';
-import { classHref, signupThenNotify } from '@/lib/finder/links';
+import { classHref, exploreHref, signupThenNotify } from '@/lib/finder/links';
 /**
  * What `finder_requests.results` stores per match: the RANKING, not the card.
  * It used to live on MatchCard, which no longer exists — the Finder renders
@@ -354,7 +354,7 @@ export default async function MatchResults({
                 browser client, which RLS empties for an anonymous visitor. So
                 anonymously this goes to the Finder's own unfiltered view. */}
             <Link
-              href={isAnonymous ? `/find/browse?role=${role}` : '/student/find-tutors'}
+              href={isAnonymous ? `/find/browse?role=${role}` : exploreHref(role)}
               className="block text-[14px] font-semibold text-brand-deep underline underline-offset-2"
             >
               Browse everything available now

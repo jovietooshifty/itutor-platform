@@ -49,6 +49,7 @@ import './ds-tokens.css';
 import { AppHeader, type AppHeaderProps, type HeaderAction } from './AppHeader';
 import { BottomNav, DEFAULT_NAV, type NavItem } from './BottomNav';
 import { SideNav } from './SideNav';
+import WelcomeTour from '@/components/welcome/WelcomeTour';
 
 export interface NewUiShellProps {
   children: ReactNode;
@@ -162,6 +163,7 @@ export function NewUiShell({
 
   return (
     <div className="ds-root min-h-screen min-h-dvh bg-surface-page md:flex">
+      <WelcomeTour />
       {side ? (
         <SideNav
           items={items}

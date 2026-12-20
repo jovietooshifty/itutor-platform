@@ -37,6 +37,7 @@ import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
 import { levelLabel } from './StudentSettingsV2';
 import type { Area } from '@/lib/utils/imageCrop';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
+import CountrySelect from '@/components/CountrySelect';
 
 const DOTS = ['bg-accent-yellow', 'bg-brand-legacy', 'bg-accent-orange', 'bg-ink'];
 
@@ -62,6 +63,7 @@ export default function StudentProfileEditV2() {
   const [bio, setBio] = useState('');
   const [level, setLevel] = useState('');
   const [school, setSchool] = useState('');
+  const [country, setCountry] = useState('');
   const { results: schoolMatches } = useInstitutionsSearch(school);
   const [subjects, setSubjects] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -81,6 +83,7 @@ export default function StudentProfileEditV2() {
     setBio(profile.bio || '');
     setLevel(profile.form_level || '');
     setSchool(profile.school || '');
+    setCountry(profile.country || '');
     setSubjects((profile.subjects_of_study ?? []) as string[]);
   }, [profile, loading, router]);
 
@@ -102,6 +105,8 @@ export default function StudentProfileEditV2() {
           display_name: displayName.trim() || null,
           bio: bio.trim() || null,
           school: school.trim() || null,
+          // Never blank a saved country: an untouched box would otherwise erase it.
+          ...(country ? { country } : {}),
           institution_id: institutionId,
           form_level: level || null,
           subjects_of_study: subjects.length > 0 ? subjects : null,
@@ -244,6 +249,9 @@ export default function StudentProfileEditV2() {
                 <option key={r.id} value={r.name} />
               ))}
             </datalist>
+          </Field>
+          <Field label="Country">
+            <CountrySelect value={country} onChange={setCountry} className={inputCls} />
           </Field>
           <div className="flex flex-col gap-ds-2">
             <span className="font-body text-[15px] font-extrabold text-ink">Subjects</span>

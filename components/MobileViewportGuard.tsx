@@ -83,7 +83,9 @@ export default function MobileViewportGuard() {
       // Only an overlay the person can actually see counts. Panels that stay
       // mounted while closed (the Students tab keeps one payment-history panel
       // per member, faded out and offscreen) must not lock the page.
-      const candidates = Array.from(document.querySelectorAll(OVERLAY));
+      // An overlay marked data-no-scroll-lock (the Welcome back tour) points at the page
+      // behind it, so the page must stay live: locking it unsticks the tab bar.
+      const candidates = Array.from(document.querySelectorAll(OVERLAY)).filter((el) => !el.closest('[data-no-scroll-lock]'));
       const open = candidates.some(isShown);
       // A panel that is sliding or fading in is not "shown" on its first frame:
       // look once more when the transition has had time to finish.

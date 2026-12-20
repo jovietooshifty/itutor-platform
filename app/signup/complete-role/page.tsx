@@ -14,18 +14,19 @@ import ProfilePhotoStep from '@/components/onboarding/ProfilePhotoStep';
 import { cn } from '@/lib/utils';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import CompleteRoleV2 from '@/components/auth/v2/CompleteRoleV2';
+import { parsePhone } from '@/lib/welcome/answers';
 
 type UserRole = 'student' | 'tutor' | 'parent';
 
 const YEAR_LEVELS = [
-  { value: 'SEA', label: 'SEA (10–11)' },
-  { value: 'Form 1', label: 'Form 1 (11–12)' },
-  { value: 'Form 2', label: 'Form 2 (12–13)' },
-  { value: 'Form 3', label: 'Form 3 (13–14)' },
-  { value: 'Form 4', label: 'Form 4 (14–15)' },
-  { value: 'Form 5', label: 'Form 5 (15–16)' },
-  { value: 'Lower 6', label: 'Lower 6 (16–17)' },
-  { value: 'Upper 6', label: 'Upper 6 (17–18)' },
+  { value: 'SEA', label: 'SEA' },
+  { value: 'Form 1', label: 'Form 1' },
+  { value: 'Form 2', label: 'Form 2' },
+  { value: 'Form 3', label: 'Form 3' },
+  { value: 'Form 4', label: 'Form 4' },
+  { value: 'Form 5', label: 'Form 5' },
+  { value: 'Lower 6', label: 'Lower 6' },
+  { value: 'Upper 6', label: 'Upper 6' },
 ];
 
 const TUTOR_LEVELS = [
@@ -126,6 +127,7 @@ export default function CompleteRolePage() {
   const [tLevels, setTLevels] = useState<string[]>([]);
   const [tSubjects, setTSubjects] = useState<string[]>([]);
   const [tQuery, setTQuery] = useState('');
+  const [tPhone, setTPhone] = useState('');
 
   useEffect(() => {
     const init = async () => {
@@ -234,11 +236,17 @@ export default function CompleteRolePage() {
     if (tLevels.length === 0) { setError('Select at least one teaching level.'); return; }
     const needsSubjects = tLevels.some((l) => l !== 'sea');
     if (needsSubjects && tSubjects.length === 0) { setError('Select at least one subject.'); return; }
+    // The new-UI form asks for a phone number (as email sign-up does for teachers).
+    if (isNewUiEnabled()) {
+      const parsed = parsePhone({ phone: tPhone });
+      if (!parsed.ok) { setError(parsed.error); return; }
+    }
     setError('');
     setLoading(true);
     try {
       await saveProfile({
         role: 'tutor',
+        ...(isNewUiEnabled() ? { phone: tPhone } : {}),
         teaching_levels: tLevels,
         school: tutorInstitution ? tutorInstitution.name : undefined,
         institution_id: tutorInstitution ? tutorInstitution.id : undefined,
@@ -289,6 +297,8 @@ export default function CompleteRolePage() {
         addSubject={addTutorSubject}
         removeSubject={removeTutorSubject}
         onTutorSave={handleTutorProfile}
+        tutorPhone={tPhone}
+        setTutorPhone={setTPhone}
         onDone={() => router.push(destination)}
       />
     );

@@ -147,7 +147,14 @@ function DetailsStep({ f, role }: { f: SignupFlow; role: AuthRole }) {
   const loginHref = f.redirectParam ? `/login?redirect=${encodeURIComponent(f.redirectParam)}` : '/login';
   const tone = role;
 
-  const onName = (v: string) => {
+  // Two boxes, one stored name: the hook keeps `fullName`, so the boxes join into it. They start from
+  // what is already there (back from a later step, or a redirect that pre-filled it).
+  const [first, setFirst] = useState(() => f.fullName.trim().split(/\s+/)[0] ?? '');
+  const [last, setLast] = useState(() => f.fullName.trim().split(/\s+/).slice(1).join(' '));
+  const onName = (nextFirst: string, nextLast: string) => {
+    setFirst(nextFirst);
+    setLast(nextLast);
+    const v = `${nextFirst.trim()} ${nextLast.trim()}`.trim();
     f.setFullName(v);
     // Students and parents: the hook derives the username itself.
     if (role === 'tutor' && !usernameTouched) f.setUsername(suggestUsername(v));
@@ -195,21 +202,32 @@ function DetailsStep({ f, role }: { f: SignupFlow; role: AuthRole }) {
         <OrDivider />
 
         <form onSubmit={f.handleStep1} className="flex flex-col gap-[14px]" noValidate>
-          <AuthField
-            label="Full name"
-            htmlFor="su-name"
-            hint={role === 'tutor' ? undefined : 'Shown to your teachers.'}
-          >
-            <AuthInput
-              id="su-name"
-              autoComplete="name"
-              placeholder={role === 'parent' ? 'Your name' : 'First and last name'}
-              value={f.fullName}
-              maxLength={NAME_MAX_LENGTH}
-              onChange={(e) => onName(e.target.value)}
-              disabled={f.loading}
-            />
-          </AuthField>
+          {/* First and last name share a line: two short fields, and a stacked pair wasted a screen. */}
+          <div className="flex flex-col gap-[6px]">
+            <div className="grid grid-cols-2 gap-[12px]">
+              <AuthField label="First name" htmlFor="su-first">
+                <AuthInput
+                  id="su-first"
+                  autoComplete="given-name"
+                  value={first}
+                  maxLength={NAME_MAX_LENGTH}
+                  onChange={(e) => onName(e.target.value, last)}
+                  disabled={f.loading}
+                />
+              </AuthField>
+              <AuthField label="Last name" htmlFor="su-last">
+                <AuthInput
+                  id="su-last"
+                  autoComplete="family-name"
+                  value={last}
+                  maxLength={NAME_MAX_LENGTH}
+                  onChange={(e) => onName(first, e.target.value)}
+                  disabled={f.loading}
+                />
+              </AuthField>
+            </div>
+            {role === 'tutor' ? null : <p className="text-[14px] text-ink-muted">Shown to your teachers.</p>}
+          </div>
 
           {role === 'tutor' ? (
           <AuthField
@@ -253,7 +271,6 @@ function DetailsStep({ f, role }: { f: SignupFlow; role: AuthRole }) {
             <AuthField
               label="Phone number"
               htmlFor="su-phone"
-              hint="So iTutor can reach you about your account"
               ok={f.phoneValid ? 'Looks good' : undefined}
             >
               <AuthInput

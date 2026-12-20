@@ -556,6 +556,10 @@ export default function ParentMessagesV2() {
               <div key={i} className="h-[72px] animate-pulse rounded-ds-card bg-surface-sunken" />
             ))}
           </div>
+        ) : wide && tutors.length === 0 ? (
+          // Nobody to talk to yet: the empty state stands alone. A "Pick a teacher" pane beside an
+          // empty list pointed at nothing.
+          list
         ) : wide ? (
           <div className="grid grid-cols-[minmax(0,360px)_minmax(0,1fr)] items-start gap-ds-5">
             {list}

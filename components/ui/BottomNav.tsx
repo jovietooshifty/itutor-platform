@@ -64,6 +64,7 @@ export function BottomNav({
             key={item.id}
             type="button"
             aria-current={current ? 'page' : undefined}
+            data-tour={`nav-${item.id}`}
             onClick={onSelect ? () => onSelect(item.id) : undefined}
             className={cn(
               'relative flex w-[70px] flex-col items-center gap-ds-1',

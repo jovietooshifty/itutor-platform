@@ -13,7 +13,7 @@ import {
   type CredentialKind,
   type VerificationV2StateDto,
 } from '@/lib/verificationV2/constants';
-import { CHECKLIST_META, Card, ErrorBanner, Notice, PrimaryButton, inputClass, readError, type StepHandle } from './ui';
+import { CHECKLIST_META, Card, ErrorBanner, Notice, PrimaryButton, hintClass, inputClass, labelClass, readError, type StepHandle } from './ui';
 
 interface Props {
   state: VerificationV2StateDto;
@@ -46,17 +46,18 @@ export function credentialTitle(c: Pick<CredentialDto, 'title' | 'kind' | 'subje
 }
 
 const CredentialsStep = forwardRef<StepHandle, Props>(function CredentialsStep(
-  { state, onChange, afterVerified = false, open = true, onToggle, initialKind = 'CERTIFICATE' },
+  { state, onChange, afterVerified = false, open = true, onToggle, initialKind },
   ref
 ) {
-  const [kind, setKind] = useState<CredentialKind>(initialKind);
+  const [kind, setKind] = useState<CredentialKind | ''>(initialKind ?? '');
   const [title, setTitle] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [fileKey, setFileKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const type = CREDENTIAL_TYPES.find((t) => t.kind === kind) ?? CREDENTIAL_TYPES[0];
+  // Nothing is preselected: the teacher picks the kind, so the title example only appears after that.
+  const type = CREDENTIAL_TYPES.find((t) => t.kind === kind);
   const canAdd = state.canAddCredentials || state.editable;
 
   function pickFile(f: File | null) {
@@ -75,6 +76,7 @@ const CredentialsStep = forwardRef<StepHandle, Props>(function CredentialsStep(
 
   /** Adds the credential being typed. Resolves true when it was saved. */
   async function add(): Promise<boolean> {
+    if (!kind) return setError('Choose what kind of qualification it is'), false;
     if (!title.trim()) return setError('Enter a title for the qualification'), false;
     if (!file) return setError('Upload a clear photo of the certificate'), false;
     setBusy(true);
@@ -137,19 +139,19 @@ const CredentialsStep = forwardRef<StepHandle, Props>(function CredentialsStep(
       onOpen={onToggle}
     >
       {state.stepNotes.credentials && !afterVerified && (
-        <Notice className="mb-4">
-          <p className="font-semibold">{state.stepNotes.credentials}</p>
+        <Notice className="mb-ds-4">
+          <p className="font-extrabold">{state.stepNotes.credentials}</p>
           <p className="mt-1">Fix this step and send your application again. Nothing else has to change.</p>
         </Notice>
       )}
 
       {state.credentials.length > 0 && (
-        <ul className="mb-5 divide-y divide-border rounded-xl border border-border">
+        <ul className="mb-ds-4 rounded-ds-card bw-hair border-border">
           {state.credentials.map((c) => (
-            <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+            <li key={c.id} className="flex items-center justify-between gap-ds-3 px-ds-card py-ds-2 text-[14px] bw-t-hair border-line-soft first:border-t-0">
               <div>
-                <p className="font-medium">{credentialTitle(c)}</p>
-                <p className="text-xs text-muted-foreground">
+                <p className="font-extrabold text-ink">{credentialTitle(c)}</p>
+                <p className="text-[13px] text-ink-muted">
                   {KIND_LABEL[c.kind] ?? c.kind}
                   {c.pending ? ' · Pending approval' : ''}
                 </p>
@@ -157,7 +159,7 @@ const CredentialsStep = forwardRef<StepHandle, Props>(function CredentialsStep(
               {canAdd && (!afterVerified || c.pending) && (
                 <button
                   onClick={() => remove(c.id)}
-                  className="min-h-[44px] px-2 text-xs font-semibold text-red-600 hover:underline"
+                  className="ds-link min-h-[44px] shrink-0 cursor-pointer border-0 bg-transparent px-ds-2 text-[14px] font-extrabold text-danger"
                 >
                   Remove
                 </button>
@@ -168,12 +170,15 @@ const CredentialsStep = forwardRef<StepHandle, Props>(function CredentialsStep(
       )}
 
       {canAdd && (
-        <div className="space-y-4 rounded-xl border border-border bg-muted p-4">
+        <div className="flex flex-col gap-ds-4 rounded-ds-card bw-hair border-border bg-surface-sunken p-ds-card">
           <div>
-            <label htmlFor="cred-kind" className="mb-1 block text-sm font-medium text-ink">
+            <label htmlFor="cred-kind" className={labelClass}>
               What kind of qualification is it?
             </label>
             <select id="cred-kind" value={kind} onChange={(e) => setKind(e.target.value as CredentialKind)} className={INPUT}>
+              <option value="" disabled>
+                Choose one
+              </option>
               {CREDENTIAL_TYPES.map((t) => (
                 <option key={t.kind} value={t.kind}>
                   {t.label}
@@ -183,25 +188,25 @@ const CredentialsStep = forwardRef<StepHandle, Props>(function CredentialsStep(
           </div>
 
           <div>
-            <label htmlFor="cred-title" className="mb-1 block text-sm font-medium text-ink">
+            <label htmlFor="cred-title" className={labelClass}>
               Title
             </label>
             <input
               id="cred-title"
               className={INPUT}
-              placeholder={type.placeholder}
+              placeholder={type?.placeholder ?? 'Choose the kind of qualification first'}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               maxLength={150}
               aria-describedby="cred-title-clue"
             />
-            <p id="cred-title-clue" className="mt-1 text-xs text-muted-foreground">
+            <p id="cred-title-clue" className={hintClass}>
               {CREDENTIAL_TITLE_CLUE}
             </p>
           </div>
 
           <div>
-            <label htmlFor="cred-file" className="mb-1 block text-sm font-medium text-ink">
+            <label htmlFor="cred-file" className={labelClass}>
               Photo of the certificate
             </label>
             <input
@@ -210,10 +215,10 @@ const CredentialsStep = forwardRef<StepHandle, Props>(function CredentialsStep(
               type="file"
               accept="image/jpeg,image/png,application/pdf"
               onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
-              className="block w-full text-sm text-muted-foreground file:mr-3 file:min-h-[44px] file:rounded-lg file:border file:border-border file:bg-background file:px-4 file:py-2 file:text-sm file:font-semibold file:text-ink"
+              className="block w-full text-[14px] text-ink-muted file:mr-ds-3 file:min-h-[44px] file:cursor-pointer file:rounded-ds-sm file:border-[1.5px] file:border-ink file:bg-surface-card file:px-ds-4 file:py-ds-2 file:font-body file:text-[14px] file:font-extrabold file:text-ink"
               aria-describedby="cred-file-clue"
             />
-            <p id="cred-file-clue" className="mt-1 text-xs text-muted-foreground">
+            <p id="cred-file-clue" className={hintClass}>
               {CREDENTIAL_UPLOAD_CLUE}
             </p>
           </div>

@@ -12,7 +12,8 @@
  *   this branch's base. Add it when the branch meets staging.
  * - "2 via your link" under New students needs the same link tracking; the
  *   hint says where the figure comes from instead.
- * - The "?" bubbles are folded into "What these mean" at the foot.
+ * - The canvas's "?" bubbles are (i) buttons next to each figure (InfoTip). There is no
+ *   "What these mean" list at the foot any more.
  * Export downloads a CSV of exactly what is on screen.
  */
 
@@ -20,6 +21,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { DownloadSimple } from '@phosphor-icons/react';
 import { Button, Segmented, Tag } from '@/components/ui';
+import { InfoTip } from '@/components/ui/InfoTip';
 import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { useTutorPayoutCurrency } from '@/lib/hooks/useTutorPayoutCurrency';
@@ -103,22 +105,23 @@ function InsightsBody() {
 
   const exportCsv = () => {
     if (!data) return;
-    const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-    const lines = [
-      ['Insights', rangeLabel(data)],
-      [],
-      ['New students', data.newStudents],
-      ['Lessons taught (group)', data.lessons.group],
-      ['Lessons taught (one-on-one)', data.lessons.oneToOne],
-      ['Collected before fees (TTD)', data.collected],
-      ['Renewals', data.renewals],
-      [],
-      ['Class', 'Collected (TTD)', 'Share %'],
-      ...data.revenue.map((r) => [r.label, r.amount, r.share]),
-      ...(data.days.length ? [[], ['Date', 'New students'], ...data.days.map((d) => [d.date, d.newStudents])] : []),
+    // One plain table with one header row, so it opens as a tidy sheet: every row says
+    // which part of Insights it comes from. Words are quoted, numbers are not (so Excel
+    // reads them as numbers), and the BOM keeps names with accents readable.
+    const cell = (v: string | number | null) => (v === null ? '' : typeof v === 'number' ? String(v) : `"${v.replace(/"/g, '""')}"`);
+    const rows: (string | number | null)[][] = [
+      ['Section', 'Item', 'Value', 'Share of money (%)'],
+      ['Period', rangeLabel(data), null, null],
+      ['Summary', 'New students', data.newStudents, null],
+      ['Summary', 'Lessons taught (group)', data.lessons.group, null],
+      ['Summary', 'Lessons taught (one-on-one)', data.lessons.oneToOne, null],
+      ['Summary', 'Collected before fees (TTD)', data.collected, null],
+      ['Summary', 'Renewals', data.renewals, null],
+      ...data.revenue.map((r): (string | number | null)[] => ['Money by class (TTD)', r.label, r.amount, r.share]),
+      ...data.days.map((d): (string | number | null)[] => ['New students per day', d.date, d.newStudents, null]),
     ];
-    const csv = lines.map((l) => l.map(q).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const csv = '\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = `itutor-insights-${data.period}-${data.start.slice(0, 10)}.csv`;
@@ -171,24 +174,39 @@ function InsightsBody() {
       ) : null}
 
       <div className="grid grid-cols-2 gap-ds-3 lg:grid-cols-4">
-        <Stat label="New students" value={data ? String(data.newStudents) : null} hint="Joined your classes" />
+        <Stat
+          label="New students"
+          info="Students whose seat in one of your classes started in this period."
+          value={data ? String(data.newStudents) : null}
+          hint="Joined your classes"
+        />
         <Stat
           label="Lessons taught"
+          info="Class sessions that ended and were not cancelled, plus completed one-on-one lessons."
           value={data ? String(lessonsTotal) : null}
           hint={data ? `${data.lessons.group} group, ${data.lessons.oneToOne} one-on-one` : ' '}
         />
         <Stat
           label="Collected"
+          info="What families paid, before fees."
           value={data ? money(data.collected) : null}
           hint={data && approxUsdLabel(data.collected) ? `Before fees · ${approxUsdLabel(data.collected)} at today's CBTT rate` : 'Before fees'}
         />
-        <Stat label="Renewals" value={data ? String(data.renewals) : null} hint="Paid again for a class" />
+        <Stat
+          label="Renewals"
+          info="Students who paid again for a class they had already paid for."
+          value={data ? String(data.renewals) : null}
+          hint="Paid again for a class"
+        />
       </div>
 
       <div className="grid gap-ds-4 xl:grid-cols-2 xl:items-start">
         {period !== 'day' ? (
-          <section className="flex flex-col gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
-            <h2 className="m-0 font-display text-[18px] font-extrabold text-ink">New students per day</h2>
+          <section className="relative flex flex-col gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
+            <div className="flex items-center justify-between gap-ds-2">
+              <h2 className="m-0 font-display text-[18px] font-extrabold text-ink">New students per day</h2>
+              <InfoTip label="New students per day">How many students started a seat in one of your classes on each day of this period.</InfoTip>
+            </div>
             {data ? (
               data.newStudents === 0 ? (
                 <p className="m-0 text-[14px] text-ink-muted">No new students this {period}.</p>
@@ -226,8 +244,11 @@ function InsightsBody() {
           </section>
         ) : null}
 
-        <section className="flex flex-col gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
-          <h2 className="m-0 font-display text-[18px] font-extrabold text-ink">Revenue by class</h2>
+        <section className="relative flex flex-col gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
+          <div className="flex items-center justify-between gap-ds-2">
+            <h2 className="m-0 font-display text-[18px] font-extrabold text-ink">Revenue by class</h2>
+            <InfoTip label="Revenue by class">What each class collected in this period, before fees, and its share of the total.</InfoTip>
+          </div>
           {data ? (
             data.revenue.length === 0 ? (
               <p className="m-0 text-[14px] text-ink-muted">Nothing collected this {period === 'day' ? 'day' : period} yet.</p>
@@ -255,16 +276,6 @@ function InsightsBody() {
         </section>
       </div>
 
-      <section className="flex flex-col gap-ds-2 rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
-        <h2 className="m-0 font-display text-[16px] font-extrabold text-ink">What these mean</h2>
-        <dl className="m-0 grid gap-ds-2 text-[14px] text-ink-muted">
-          <Def term="New students">students whose seat in one of your classes started in this period.</Def>
-          <Def term="Lessons taught">class sessions that ended and were not cancelled, plus completed one-on-one lessons.</Def>
-          <Def term="Collected">what families paid, before fees.</Def>
-          <Def term="Renewals">students who paid again for a class they had already paid for.</Def>
-        </dl>
-      </section>
-
       <div className="lg:hidden">
         <Button variant="outline" block onClick={exportCsv} disabled={!data}>
           <span className="inline-flex items-center gap-ds-1">
@@ -276,25 +287,19 @@ function InsightsBody() {
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string | null; hint: string }) {
+function Stat({ label, info, value, hint }: { label: string; info: string; value: string | null; hint: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-[2px] rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
-      <span className="text-[13px] font-extrabold text-ink-muted">{label}</span>
+    <div className="relative flex min-w-0 flex-col gap-[2px] rounded-ds-card bw-hair border-border bg-surface-card p-ds-card">
+      <div className="flex items-center justify-between gap-ds-2">
+        <span className="text-[13px] font-extrabold text-ink-muted">{label}</span>
+        <InfoTip label={label}>{info}</InfoTip>
+      </div>
       {value === null ? (
         <span className="my-[4px] h-[28px] w-[70%] animate-pulse rounded-ds-sm bg-surface-sunken" />
       ) : (
         <span className="break-words font-display text-[26px] font-extrabold leading-[34px] tabular-nums text-ink">{value}</span>
       )}
       <span className="text-[13px] text-ink-muted">{hint}</span>
-    </div>
-  );
-}
-
-function Def({ term, children }: { term: string; children: string }) {
-  return (
-    <div>
-      <dt className="inline font-extrabold text-ink">{term}: </dt>
-      <dd className="inline m-0">{children}</dd>
     </div>
   );
 }

@@ -63,6 +63,17 @@ export function loginThen(to: string): string {
  * visitor lands on the class they clicked, not on a dashboard.
  */
 export function classHref(groupId: string, role: FinderRole, anonymous: boolean): string {
-  const to = `/student/explore/${groupId}`;
+  // A parent's class page is /parent/classes/[id]. /student/explore/[id] is student-only and
+  // bounces a parent to signup, which is what "View class" did for signed-in parents.
+  const to = role === 'parent' ? `/parent/classes/${groupId}` : `/student/explore/${groupId}`;
   return anonymous ? signupThen(role, to) : to;
+}
+
+/**
+ * "Browse everything available now" for someone who is signed in: their own Explore.
+ * /student/find-tutors is student-only, so a parent sent there was asked to sign up.
+ * Anonymous visitors use the Finder's own browse view (/find/browse), built separately.
+ */
+export function exploreHref(role: FinderRole): string {
+  return role === 'parent' ? '/parent/classes' : '/student/find-tutors';
 }

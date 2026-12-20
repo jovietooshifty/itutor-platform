@@ -4,6 +4,7 @@ import { authenticateUser } from '@/lib/api/groupAuth';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
 import { fail, ok } from '@/lib/api/http';
 import { getServiceClient } from '@/lib/supabase/server';
+import { getDisplayName } from '@/lib/utils/displayName';
 
 type Params = { params: Promise<{ groupId: string; sessionId: string }> };
 
@@ -74,12 +75,19 @@ export async function POST(req: NextRequest, { params }: Params) {
 
         const repeated = Array.from(absentCounts.entries()).filter(([, count]) => count >= 3).map(([id]) => id);
         if (repeated.length > 0) {
+          const { data: names } = await service
+            .from('profiles')
+            .select('id, display_name, full_name, username')
+            .in('id', repeated);
+          const nameOf = new Map<string, string>(
+            (names ?? []).map((p: any) => [p.id as string, getDisplayName(p)] as [string, string])
+          );
           await service.from('notifications').insert(
             repeated.map((studentId) => ({
               user_id: user.id,
               type: 'attendance_alert',
               title: 'Repeated student absences',
-              message: `Student ${studentId.slice(0, 8)} has missed 3 or more sessions in your group.`,
+              message: `${nameOf.get(studentId) ?? 'A student'} has missed 3 or more sessions in your group.`,
               link: `/groups/${groupId}`,
               group_id: groupId,
             }))
