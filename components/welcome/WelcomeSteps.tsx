@@ -300,7 +300,7 @@ export function RenameClassScreen({ step, onDone }: StepProps) {
   return (
     <StepShell
       title="Give your class a name"
-      lead={`Your class is called “${target.name}”. This is how students and parents will see it when they browse.`}
+      lead="Pick a name that tells students and parents what you teach. This is the name they see when they browse."
       error={shown}
       canContinue={!problem}
       busy={busy}

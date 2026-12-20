@@ -105,22 +105,23 @@ function InsightsBody() {
 
   const exportCsv = () => {
     if (!data) return;
-    const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-    const lines = [
-      ['Insights', rangeLabel(data)],
-      [],
-      ['New students', data.newStudents],
-      ['Lessons taught (group)', data.lessons.group],
-      ['Lessons taught (one-on-one)', data.lessons.oneToOne],
-      ['Collected before fees (TTD)', data.collected],
-      ['Renewals', data.renewals],
-      [],
-      ['Class', 'Collected (TTD)', 'Share %'],
-      ...data.revenue.map((r) => [r.label, r.amount, r.share]),
-      ...(data.days.length ? [[], ['Date', 'New students'], ...data.days.map((d) => [d.date, d.newStudents])] : []),
+    // One plain table with one header row, so it opens as a tidy sheet: every row says
+    // which part of Insights it comes from. Words are quoted, numbers are not (so Excel
+    // reads them as numbers), and the BOM keeps names with accents readable.
+    const cell = (v: string | number | null) => (v === null ? '' : typeof v === 'number' ? String(v) : `"${v.replace(/"/g, '""')}"`);
+    const rows: (string | number | null)[][] = [
+      ['Section', 'Item', 'Value', 'Share of money (%)'],
+      ['Period', rangeLabel(data), null, null],
+      ['Summary', 'New students', data.newStudents, null],
+      ['Summary', 'Lessons taught (group)', data.lessons.group, null],
+      ['Summary', 'Lessons taught (one-on-one)', data.lessons.oneToOne, null],
+      ['Summary', 'Collected before fees (TTD)', data.collected, null],
+      ['Summary', 'Renewals', data.renewals, null],
+      ...data.revenue.map((r): (string | number | null)[] => ['Money by class (TTD)', r.label, r.amount, r.share]),
+      ...data.days.map((d): (string | number | null)[] => ['New students per day', d.date, d.newStudents, null]),
     ];
-    const csv = lines.map((l) => l.map(q).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const csv = '\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = `itutor-insights-${data.period}-${data.start.slice(0, 10)}.csv`;

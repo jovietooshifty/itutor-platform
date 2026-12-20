@@ -46,17 +46,18 @@ export function credentialTitle(c: Pick<CredentialDto, 'title' | 'kind' | 'subje
 }
 
 const CredentialsStep = forwardRef<StepHandle, Props>(function CredentialsStep(
-  { state, onChange, afterVerified = false, open = true, onToggle, initialKind = 'CERTIFICATE' },
+  { state, onChange, afterVerified = false, open = true, onToggle, initialKind },
   ref
 ) {
-  const [kind, setKind] = useState<CredentialKind>(initialKind);
+  const [kind, setKind] = useState<CredentialKind | ''>(initialKind ?? '');
   const [title, setTitle] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [fileKey, setFileKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const type = CREDENTIAL_TYPES.find((t) => t.kind === kind) ?? CREDENTIAL_TYPES[0];
+  // Nothing is preselected: the teacher picks the kind, so the title example only appears after that.
+  const type = CREDENTIAL_TYPES.find((t) => t.kind === kind);
   const canAdd = state.canAddCredentials || state.editable;
 
   function pickFile(f: File | null) {
@@ -75,6 +76,7 @@ const CredentialsStep = forwardRef<StepHandle, Props>(function CredentialsStep(
 
   /** Adds the credential being typed. Resolves true when it was saved. */
   async function add(): Promise<boolean> {
+    if (!kind) return setError('Choose what kind of qualification it is'), false;
     if (!title.trim()) return setError('Enter a title for the qualification'), false;
     if (!file) return setError('Upload a clear photo of the certificate'), false;
     setBusy(true);
@@ -174,6 +176,9 @@ const CredentialsStep = forwardRef<StepHandle, Props>(function CredentialsStep(
               What kind of qualification is it?
             </label>
             <select id="cred-kind" value={kind} onChange={(e) => setKind(e.target.value as CredentialKind)} className={INPUT}>
+              <option value="" disabled>
+                Choose one
+              </option>
               {CREDENTIAL_TYPES.map((t) => (
                 <option key={t.kind} value={t.kind}>
                   {t.label}
@@ -189,7 +194,7 @@ const CredentialsStep = forwardRef<StepHandle, Props>(function CredentialsStep(
             <input
               id="cred-title"
               className={INPUT}
-              placeholder={type.placeholder}
+              placeholder={type?.placeholder ?? 'Choose the kind of qualification first'}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               maxLength={150}

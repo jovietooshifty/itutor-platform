@@ -14,6 +14,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ArrowLeft } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AuthAlert, Wordmark } from '@/components/auth/v2/AuthKit';
 import { DS_ROOT_CLASS } from '@/components/ui';
@@ -152,6 +153,14 @@ export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: We
   const current = phase === 'steps' ? steps[index] : null;
   const progress = useMemo(() => (steps.length ? Math.round((index / steps.length) * 100) : 0), [index, steps.length]);
 
+  // Back goes to the screen before, and from the first screen to the welcome. Answers
+  // already saved stay saved; the screen just asks again.
+  const goBack = () => {
+    setError(null);
+    if (index > 0) setIndex(index - 1);
+    else setPhase('welcome');
+  };
+
   const startSteps = () => {
     if (steps.length === 0) void finish();
     else setPhase('steps');
@@ -163,7 +172,17 @@ export default function WelcomeBackFlow({ initialPlan, next }: { initialPlan: We
 
   return (
     <WelcomeFrame>
-      <div className="flex h-[60px] shrink-0 items-center justify-between px-5">
+      <div className="flex h-[60px] shrink-0 items-center gap-2 px-5">
+        {phase === 'steps' && steps.length > 0 ? (
+          <button
+            type="button"
+            onClick={goBack}
+            aria-label="Back"
+            className="-ml-3 flex h-[44px] w-[44px] items-center justify-center rounded-full text-ink"
+          >
+            <ArrowLeft size={22} weight="bold" aria-hidden />
+          </button>
+        ) : null}
         <Wordmark />
       </div>
       {phase === 'steps' && steps.length > 0 ? (

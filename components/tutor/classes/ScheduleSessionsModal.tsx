@@ -322,6 +322,11 @@ export default function ScheduleSessionsModal({
 }: ScheduleSessionsModalProps) {
   // An in-person-only class has nobody to send a link to.
   const physical = classFormat === 'physical';
+  // Adding sessions is one screen: the days and times. How students join is set on the
+  // Sessions tab's link card (Add link / Generate link), or here when opened as the link
+  // editor. It used to be a forced second step, so a class with no link yet could not
+  // get a session without sorting the link out first.
+  const linkStep = !physical && linkOnly;
   const classEnd = classEndDate && YMD_RE.test(classEndDate) ? classEndDate : null;
 
   const [initialForm] = useState(() => blankForm(classEnd));
@@ -396,7 +401,7 @@ export default function ScheduleSessionsModal({
   const resolvedLink = resolveClassLinkDraft(linkDraft);
   const scheduleDirty = !linkOnly && JSON.stringify(form) !== JSON.stringify(initialForm);
   const linkDirty =
-    !physical &&
+    linkStep &&
     (linkDraft.mode !== baseline.mode ||
       (linkDraft.mode === 'custom' &&
         (resolvedLink.ok ? resolvedLink.url !== baseline.url : linkDraft.input.trim() !== '')));
@@ -443,7 +448,7 @@ export default function ScheduleSessionsModal({
     // 1. The link, if it changed. Stop here on failure: the tutor chose how
     //    students join, and creating sessions they can't join is worse.
     let linkSavedNow = false;
-    if (!physical) {
+    if (linkStep) {
       let target: { mode: MeetingLinkMode; url: string | null };
       if (linkLater) {
         target = { mode: 'custom', url: null };
@@ -548,9 +553,7 @@ export default function ScheduleSessionsModal({
 
   const advance = () => {
     setConflicts([]);
-    if (physical) { void save(); return; }
-    setError('');
-    setStep(2);
+    void save();
   };
 
   const generatedName = providerLabel(connection.status === 'connected' ? connection.provider : null);
@@ -569,7 +572,7 @@ export default function ScheduleSessionsModal({
     !(baseline.mode === 'custom' && baseline.url);
 
   const headerTitle = step === 1 ? 'Class schedule' : 'How will students join?';
-  const headerStep = linkOnly || physical ? null : `Step ${step} of 2`;
+  const headerStep = null;
   const headerSub =
     step === 1
       ? 'Students see these sessions on their calendar.'
@@ -857,7 +860,7 @@ export default function ScheduleSessionsModal({
                   disabled={!!step1Error || saving}
                   className={K.primary}
                 >
-                  {physical ? (saving ? 'Saving…' : 'Save schedule') : 'Next'}
+                  {saving ? 'Saving…' : 'Save schedule'}
                 </button>
               ) : (
                 <button
