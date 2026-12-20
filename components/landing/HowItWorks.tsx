@@ -9,7 +9,7 @@ const steps = [
     icon: Search,
     title: 'Find Your iTutor',
     body: 'Browse verified Caribbean tutors by subject, rating, and school. Filter to find your perfect match.',
-    highlight: '150+ verified tutors',
+    highlight: '150+ tutors',
     iconBg: 'var(--lavender)',
     iconFg: 'oklch(0.5 0.18 295)',
   },

@@ -407,7 +407,7 @@ function StudentDashboard() {
                 </div>
                 <div>
                   <div className="text-sm font-semibold text-ink">Find a tutor</div>
-                  <div className="text-xs text-muted-foreground">Browse verified tutors</div>
+                  <div className="text-xs text-muted-foreground">Browse tutors</div>
                 </div>
               </Link>
               <button

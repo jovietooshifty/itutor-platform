@@ -11,12 +11,12 @@ export const landingFaqs = [
   {
     question: 'Who are the iTutors?',
     answer:
-      'Our iTutors are verified Caribbean educators with proven expertise in CSEC and CAPE curriculum. Each iTutor undergoes a thorough vetting process and has demonstrated success in helping students excel.',
+      'Our iTutors are Caribbean educators with proven expertise in CSEC and CAPE curriculum. Tutors can verify their identity and qualifications to earn a badge on their profile.',
   },
   {
     question: 'Is iTutor safe for students?',
     answer:
-      'Yes, student safety is our priority. All iTutors are verified, sessions can be monitored by parents, and we maintain strict privacy and security standards to protect our students.',
+      'Yes, student safety is our priority. Tutors can verify their identity, sessions can be monitored by parents, and we maintain strict privacy and security standards to protect our students.',
   },
   {
     question: 'Is it aligned with CSEC/CAPE?',

@@ -9,7 +9,7 @@ const steps = [
       </svg>
     ),
     iconBg: '#ede9fe',
-    tag: '150+ verified tutors',
+    tag: '150+ tutors',
   },
   {
     number: '02',
