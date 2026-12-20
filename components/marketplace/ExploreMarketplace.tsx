@@ -356,7 +356,10 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
   const [selectedRating, setSelectedRating] = useState<number | null>(null);
   const [priceBand, setPriceBand] = useState<string>(ANY_PRICE);
   const [selectedSchool, setSelectedSchool] = useState<string>('');
+  // How many pages of tutors / classes are on screen. Both lists grow by one page each time
+  // "Load more" is pressed; a new search or filter starts again from the first page.
   const [currentPage, setCurrentPage] = useState(1);
+  const [lessonPages, setLessonPages] = useState(1);
   const [sortOrder, setSortOrder] = useState<'relevance' | 'price_low' | 'rating_high'>('relevance');
   const [tab, setTab] = useState<'lessons' | 'tutors'>('lessons');
   // ?tab=tutors opens the 1:1 tab (student Home's "Book a 1:1 tutor" quest).
@@ -389,6 +392,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
   const [joiningLesson, setJoiningLesson] = useState(false);
   const [joinLesson, setJoinLesson] = useState<GroupLesson | null>(null);
   const TUTORS_PER_PAGE = 12;
+  const LESSONS_PER_PAGE = 24;
 
   useEffect(() => {
     if (loading) return;
@@ -1170,13 +1174,10 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
   }, [tutors, institutions, searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, profile, sortOrder]);
 
   // Reset to page 1 whenever filters change
-  useEffect(() => { setCurrentPage(1); }, [searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, sortOrder]);
+  useEffect(() => { setCurrentPage(1); setLessonPages(1); }, [searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, sortOrder]);
 
   const totalPages = Math.ceil(filteredTutors.length / TUTORS_PER_PAGE);
-  const pagedTutors = filteredTutors.slice(
-    (currentPage - 1) * TUTORS_PER_PAGE,
-    currentPage * TUTORS_PER_PAGE
-  );
+  const pagedTutors = filteredTutors.slice(0, currentPage * TUTORS_PER_PAGE);
 
   if (loading || !profile) {
     return (
@@ -1710,7 +1711,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
             ) : null}
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredGroupLessons.map((l) => (
+              {filteredGroupLessons.slice(0, lessonPages * LESSONS_PER_PAGE).map((l) => (
                 <ClassCard
                   key={l.id}
                   l={l}
@@ -1720,6 +1721,21 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
                 />
               ))}
             </div>
+
+            {!loadingGroupLessons && filteredGroupLessons.length > lessonPages * LESSONS_PER_PAGE && (
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-sm text-muted-foreground">
+                  Showing {lessonPages * LESSONS_PER_PAGE} of {filteredGroupLessons.length}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setLessonPages((n) => n + 1)}
+                  className="px-5 py-2.5 rounded-xl border border-border text-sm font-semibold hover:bg-muted transition"
+                >
+                  Load more
+                </button>
+              </div>
+            )}
           </>
         )}
 
@@ -1832,11 +1848,18 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
               </div>
             )}
 
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2">
-                <button onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} className="px-4 py-2 rounded-xl border border-border text-sm font-medium disabled:opacity-40 hover:bg-muted transition">Previous</button>
-                <span className="text-sm text-muted-foreground">Page {currentPage} of {totalPages}</span>
-                <button onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="px-4 py-2 rounded-xl border border-border text-sm font-medium disabled:opacity-40 hover:bg-muted transition">Next</button>
+            {currentPage < totalPages && (
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-sm text-muted-foreground">
+                  Showing {pagedTutors.length} of {filteredTutors.length}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => p + 1)}
+                  className="px-5 py-2.5 rounded-xl border border-border text-sm font-semibold hover:bg-muted transition"
+                >
+                  Load more
+                </button>
               </div>
             )}
           </>

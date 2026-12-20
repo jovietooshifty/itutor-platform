@@ -59,7 +59,11 @@ export default function WelcomeTour() {
   const [box, setBox] = useState<Box | null>(null);
   const [ready, setReady] = useState(false);
   const targetEl = useRef<Element | null>(null);
-  const pushedFor = useRef<string | null>(null);
+  // Set only when the tour itself moves to another stop (Next, Back, a skipped stop). The
+  // tour takes the user to a page only then. If the user went somewhere else on their own
+  // (the Find your iTutor results, a nav tab), the tour waits for them to come back to its
+  // page instead of dragging them away from what they were doing.
+  const wantNav = useRef(false);
 
   // Read progress on mount and whenever the page changes (the flow starts the tour, then navigates).
   useEffect(() => {
@@ -78,6 +82,7 @@ export default function WelcomeTour() {
       setReady(false);
       setBox(null);
       targetEl.current = null;
+      wantNav.current = index !== null;
       if (index === null) {
         endTour(window.sessionStorage);
         setTour(null);
@@ -94,13 +99,13 @@ export default function WelcomeTour() {
     if (!tour || !stop) return;
     const onPage = !stop.route || pathname === stop.route || pathname?.startsWith(`${stop.route}/`);
     if (!onPage) {
-      const key = `${tour.index}:${stop.route}`;
-      if (pushedFor.current !== key) {
-        pushedFor.current = key;
+      if (wantNav.current) {
+        wantNav.current = false;
         router.push(stop.route as string);
       }
       return;
     }
+    wantNav.current = false;
 
     let cancelled = false;
     const started = Date.now();
