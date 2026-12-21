@@ -95,9 +95,9 @@ export function SessionRow({ s, groupId, meetingLink, linkGeneratedAt, linkMode,
   // attendance" button on a class three weeks away is noise, and worse, it
   // invites a sheet to be filled in before anybody is in the room.
   const hasStarted = valid && d.getTime() <= Date.now();
-  // Join is for a session that is on: from ten minutes before the start until
-  // it ends. Any other time the button is there but inactive.
-  const canJoin = valid && Date.now() >= d.getTime() - 10 * 60_000 && Date.now() <= d.getTime() + durationMin * 60_000;
+  // A teacher can join any session that has not ended, early or late (owner, 21 Dec
+  // 2026). Students keep their own join window; this only frees the teacher's button.
+  const canJoin = valid;
   // A session that is over offers neither Join nor Cancel: there is nothing to
   // join, and cancelling would only delete its history (owner, Dec 2026).
   const hasEnded = valid && Date.now() > d.getTime() + durationMin * 60_000;

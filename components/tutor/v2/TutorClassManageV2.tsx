@@ -314,12 +314,9 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
   const hasSchedule = Boolean(c.schedule || c.hasUpcoming || data.next);
   const canBreak = onBreak || hasSchedule;
 
-  // Join is live from ten minutes before a session starts until it ends.
-  const isLive = Boolean(
-    data.next &&
-      Date.now() >= new Date(data.next.start).getTime() - 10 * 60_000 &&
-      Date.now() <= new Date(data.next.end).getTime()
-  );
+  // A teacher can open their class link at any time, ready or not (owner, 21 Dec
+  // 2026): to set up early, test the link, or start late. Only a physical class
+  // has nothing to join. The students' join window and attendance are unchanged.
   const joinSession = () => {
     markClassJoin(classId);
     const m = c.meeting;
@@ -410,7 +407,7 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
               <Button
                 variant="primary"
                 size="md"
-                disabled={!isLive || c.format === 'physical'}
+                disabled={c.format === 'physical'}
                 onClick={joinSession}
               >
                 Join session
