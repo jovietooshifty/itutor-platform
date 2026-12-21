@@ -1,14 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Soft rounded square background -->
-  <rect x="0" y="0" width="64" height="64" rx="14" fill="#000000" />
-
-  <!-- Unchanged iTutor mark (embedded PNG), centered with padding -->
-  <image
-    href="data:image/png;base64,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"
-    x="0"
-    y="4"
-    width="56"
-    height="56"
-    preserveAspectRatio="xMidYMid meet"
-  />
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0d2318"/><g transform="translate(10.85 13.63) scale(1.413)">
+  <circle cx="6.2018" cy="6.2018" r="5.4068" fill="#32cc6e"/>
+  <path d="M23.8532 6.1223L15.8226 19.9572" stroke="#32cc6e" stroke-width="10.5749" stroke-linecap="round" fill="none"/>
+</g></svg>

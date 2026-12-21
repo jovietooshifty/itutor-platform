@@ -57,12 +57,17 @@ export const metadata: Metadata = {
   },
   manifest: '/manifest.json',
   icons: {
+    // The iTutor mark on the brand green. Sizes are multiples of 48px because
+    // Google only shows a site icon in search results at 48px or a multiple.
+    // /favicon.ico is listed too: crawlers and old browsers ask for it by name.
     icon: [
       { url: '/favicon.svg', type: 'image/svg+xml' },
-      { url: '/favicon.png', type: 'image/png' },
+      { url: '/favicon.ico', sizes: '16x16 32x32 48x48' },
+      { url: '/favicon-48.png', type: 'image/png', sizes: '48x48' },
+      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
     ],
-    apple: [{ url: '/apple-touch-icon.png', type: 'image/png' }],
-    shortcut: ['/favicon.png'],
+    apple: [{ url: '/apple-touch-icon.png', type: 'image/png', sizes: '180x180' }],
+    shortcut: ['/favicon.ico'],
   },
   metadataBase: new URL('https://myitutor.com'),
   openGraph: {
