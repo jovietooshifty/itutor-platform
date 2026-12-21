@@ -23,6 +23,8 @@
  * request row was still queued read "Under review" everywhere.
  */
 
+import { getVerificationV2Enabled } from '@/lib/verificationV2/clientHooks';
+
 export const VERIFY_STEPS = ['Not applied', 'Submitted', 'Under review', 'Rejected', 'Approved'] as const;
 export type VerifyStep = (typeof VERIFY_STEPS)[number];
 
@@ -128,8 +130,11 @@ export async function fetchVerification(): Promise<VerificationState | null> {
   // Verification v2 first: its state route answers 404 when the flag is off,
   // and then the old request API is the source, as before.
   try {
-    const v2 = await fetch('/api/tutor/verification-v2/state', { cache: 'no-store' });
-    if (v2.ok) {
+    // Flag off: skip the v2 route (it would answer 404) and go straight to the old API.
+    const v2 = (await getVerificationV2Enabled())
+      ? await fetch('/api/tutor/verification-v2/state', { cache: 'no-store' })
+      : null;
+    if (v2?.ok) {
       const s = await v2.json();
       if (s && typeof s.status === 'string') {
         return {

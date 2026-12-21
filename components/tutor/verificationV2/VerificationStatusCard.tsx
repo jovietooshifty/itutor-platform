@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { SETUP_CODE, type VerificationV2StateDto } from '@/lib/verificationV2/constants';
+import { getVerificationV2Enabled } from '@/lib/verificationV2/clientHooks';
 import { expectedBy } from './StatusView';
 import { Card, linkButtonClass, type StepState } from './ui';
 
@@ -54,6 +55,8 @@ export default function VerificationStatusCard({ className = '' }: { className?:
     let live = true;
     (async () => {
       try {
+        // Flag off: the card stays invisible, so do not ask (the route answers 404).
+        if (!(await getVerificationV2Enabled())) return;
         const res = await fetch('/api/tutor/verification-v2/state', { cache: 'no-store' });
         if (res.status === 503) {
           // SETUP_CODE: migrations not run here. Stay invisible.

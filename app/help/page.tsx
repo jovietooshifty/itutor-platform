@@ -1,12 +1,20 @@
 'use client';
 import { useState } from 'react';
 import { PublicDocShell, DocTitle } from '@/components/ui/PublicDocShell';
+import MarketingShell from '@/components/landing/MarketingShell';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
+import { ChevronRight, ChevronDown, Search } from 'lucide-react';
 import { CaretDown, CaretRight, MagnifyingGlass } from '@phosphor-icons/react';
 
 // Help and support. Opened from the app's "Help and support" rows, so it uses
 // the design system's light page (PublicDocShell: signed-in header with a way
 // back to the dashboard, bottom safe-area padding) rather than the marketing
 // shell (owner, 13 Dec 2026). The article text is unchanged.
+//
+// ONLY WITH NEXT_PUBLIC_NEW_UI_ENABLED ON. With the flag off the page keeps the
+// marketing shell it had before the new UI, so merging the new UI does not
+// change what these public pages look like until it is switched on. Both
+// layouts read the same CATS, so the article text is identical either way.
 
 const CATS=[
   {id:'getting-started',label:'Getting Started',desc:'Create your account, verify as a tutor, link a child\'s profile',articles:[
@@ -67,7 +75,7 @@ function Article({title,body}:{title:string;body:string}){
   );
 }
 
-export default function HelpPage(){
+function HelpPageNewUi(){
   const[search,setSearch]=useState('');
   const lower=search.trim().toLowerCase();
   const filtered=lower?CATS.filter(c=>c.label.toLowerCase().includes(lower)||c.articles.some(a=>a.title.toLowerCase().includes(lower)||a.body.toLowerCase().includes(lower))):CATS;
@@ -124,4 +132,70 @@ export default function HelpPage(){
       </section>
     </PublicDocShell>
   );
+}
+
+function LegacyArticle({title,body}:{title:string;body:string}){
+  const[open,setOpen]=useState(false);
+  return(
+    <div className="border-b border-black/10">
+      <button onClick={()=>setOpen(v=>!v)} className="flex w-full items-center justify-between py-4 text-left hover:text-[#199356] transition-colors">
+        <span className="font-medium text-black">{title}</span>
+        <ChevronDown className={`h-4 w-4 text-black/50 transition-transform ${open?'rotate-180':''}`}/>
+      </button>
+      {open&&<div className="pb-6 text-[#555555] leading-relaxed whitespace-pre-line">{body}</div>}
+    </div>
+  );
+}
+
+function HelpPageLegacy(){
+  const[search,setSearch]=useState('');
+  const lower=search.trim().toLowerCase();
+  const filtered=lower?CATS.filter(c=>c.label.toLowerCase().includes(lower)||c.articles.some(a=>a.title.toLowerCase().includes(lower)||a.body.toLowerCase().includes(lower))):CATS;
+
+  return(
+    <MarketingShell>
+      <section className="mx-auto max-w-5xl px-6 py-24 text-center sm:py-32">
+        <h1 className="text-5xl font-bold leading-tight tracking-tight sm:text-6xl">How can we help you?</h1>
+        <p className="mt-4 text-[#555555] max-w-xl mx-auto">Browse articles or search for answers. Can&apos;t find what you need? Email us directly.</p>
+        <div className="mx-auto mt-8 flex max-w-2xl items-center gap-3 rounded-full border border-black/15 bg-[#F5F5F5] px-5 py-4">
+          <Search className="h-5 w-5 text-black/50 shrink-0"/>
+          <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder='Search for answers… (e.g. "how do I book a session", "refund policy")' className="w-full bg-transparent text-base text-black placeholder:text-black/40 focus:outline-none"/>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-6 pb-16">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {CATS.map(c=>(
+            <a key={c.id} href={`#${slug(c.label)}`} className="group flex items-start justify-between gap-3 rounded-2xl border border-black/10 bg-[#F5F5F5] p-6 transition-colors hover:border-[#199356]">
+              <div><p className="font-semibold text-black">{c.label}</p><p className="mt-1 text-sm text-[#555555]">{c.desc}</p></div>
+              <ChevronRight className="h-5 w-5 shrink-0 text-black/40 transition-transform group-hover:translate-x-1 group-hover:text-[#199356]"/>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      <div className="mx-auto max-w-4xl px-6 pb-24">
+        {filtered.length===0&&<p className="py-12 text-center text-[#555555]">No articles match your search.</p>}
+        {filtered.map(c=>(
+          <section key={c.id} id={slug(c.label)} className="pt-16 first:pt-0">
+            <h2 className="text-2xl font-bold sm:text-3xl">{c.label}</h2>
+            <p className="mt-1 text-sm text-[#555555]">{c.desc}</p>
+            <div className="mt-6">
+              {c.articles.filter(a=>!lower||a.title.toLowerCase().includes(lower)||a.body.toLowerCase().includes(lower)).map((a,i)=><LegacyArticle key={i} title={a.title} body={a.body}/>)}
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <section className="border-t border-black/5 bg-[#F5F5F5] py-20 text-center">
+        <h2 className="text-2xl font-bold sm:text-3xl">Still need help?</h2>
+        <p className="mt-3 text-[#555555]">Our support team is available Monday – Friday, 8 AM – 6 PM AST.</p>
+        <a href="mailto:support@myitutor.com" className="mt-6 inline-block text-lg font-semibold text-[#199356] hover:underline">support@myitutor.com</a>
+      </section>
+    </MarketingShell>
+  );
+}
+
+export default function HelpPage(){
+  return isNewUiEnabled() ? <HelpPageNewUi/> : <HelpPageLegacy/>;
 }
