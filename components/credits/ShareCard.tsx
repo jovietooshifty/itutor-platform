@@ -1,11 +1,11 @@
 'use client';
 
-// The referral share card: the personal link, copy, WhatsApp, the phone's
-// share sheet, Instagram and a QR code for sharing in person.
-//
-// Instagram has no web link for a pre-filled share, so its button opens the
-// native share sheet on a phone (where Instagram is one of the targets) and
-// otherwise copies the link with a "paste it into Instagram" hint.
+// The referral share card: the personal link, Copy, and ONE Share button that
+// opens the phone's share sheet (lib/ui/nativeShare), which already lists
+// WhatsApp, Instagram and the rest. Owners asked (13 Dec) for that in place of
+// a row of app buttons and a QR, and for no pre-written message: the link goes
+// out on its own. Where there is no share sheet the link is copied and the
+// card says "Link copied".
 //
 // Copy → Copied is a morph, not a swap: both labels sit in the same grid
 // cell (so the button never changes width) and cross-fade with a 2px blur,
@@ -13,23 +13,10 @@
 // out loud for screen readers.
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, MessageCircle, QrCode, Share2 } from 'lucide-react';
+import { Check, Copy, Share2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { downloadFile, renderBrandedQr } from '@/lib/qr/brandedQr';
 import { pressable } from '@/components/credits/press';
-
-// lucide-react 1.x dropped brand icons, so Instagram's glyph is drawn here.
-function InstagramGlyph({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-      <rect x="2" y="2" width="20" height="20" rx="5" />
-      <circle cx="12" cy="12" r="4" />
-      <circle cx="17.5" cy="6.5" r="0.5" fill="currentColor" />
-    </svg>
-  );
-}
-
-const MESSAGE = 'Join me on iTutor — great classes with real tutors. Sign up with my link:';
+import { canNativeShare, shareLink } from '@/lib/ui/nativeShare';
 
 const morph =
   'col-start-1 row-start-1 inline-flex items-center justify-center gap-1.5 transition-[opacity,filter,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-opacity';
@@ -39,22 +26,16 @@ const hidden = 'opacity-0 blur-[2px] scale-90 motion-reduce:blur-0 motion-reduce
 export default function ShareCard({ link, compact = false }: { link: string; compact?: boolean }) {
   const [copied, setCopied] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
+  // Read after mount: the server render has no navigator.
   const [canShare, setCanShare] = useState(false);
-  const [showQr, setShowQr] = useState(false);
-  const [qr, setQr] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setCanShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
+    setCanShare(canNativeShare());
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
   }, []);
-
-  useEffect(() => {
-    if (!showQr || qr) return;
-    void renderBrandedQr(link).then(setQr);
-  }, [showQr, qr, link]);
 
   const copy = async (then?: string) => {
     try {
@@ -68,15 +49,20 @@ export default function ShareCard({ link, compact = false }: { link: string; com
     }
   };
 
-  const nativeShare = async () => {
-    try {
-      await navigator.share({ title: 'iTutor', text: MESSAGE, url: link });
-    } catch {
-      /* dismissed */
+  /** The phone's share sheet, or a copy with "Link copied" where there is none. */
+  const share = async () => {
+    const outcome = await shareLink({ url: link, title: 'iTutor' });
+    if (outcome === 'copied') {
+      setCopied(true);
+      setHint('Link copied. Send it to a friend.');
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1800);
+    } else if (outcome === 'failed') {
+      setHint('Copy the link above by hand.');
+    } else {
+      setHint(null);
     }
   };
-
-  const whatsapp = `https://wa.me/?text=${encodeURIComponent(`${MESSAGE} ${link}`)}`;
 
   const button = cn(
     'inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-border bg-background px-3 text-sm font-semibold text-ink hover:bg-zinc-50',
@@ -84,9 +70,8 @@ export default function ShareCard({ link, compact = false }: { link: string; com
   );
 
   // Compact (the dashboard strip) is ONE row: link, Copy and a share icon.
-  // The phone's share sheet already holds WhatsApp, Instagram and the rest,
-  // so one icon stands in for all of them; where there is no share sheet
-  // (desktop Firefox), Copy is the whole job.
+  // Where there is no share sheet (desktop Firefox) the icon would only copy
+  // again, so Copy is the whole job there.
   const linkRow = (
     <div
       className={cn(
@@ -117,7 +102,7 @@ export default function ShareCard({ link, compact = false }: { link: string; com
       {compact && canShare ? (
         <button
           type="button"
-          onClick={() => void nativeShare()}
+          onClick={() => void share()}
           aria-label="Share your link"
           title="Share your link"
           className={cn(
@@ -146,48 +131,14 @@ export default function ShareCard({ link, compact = false }: { link: string; com
       {linkRow}
       {live}
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={button}>
-          <MessageCircle className="size-4 shrink-0 text-green-600" aria-hidden /> WhatsApp
-        </a>
-        {canShare ? (
-          <button type="button" onClick={() => void nativeShare()} className={button}>
-            <Share2 className="size-4 shrink-0" aria-hidden /> Share
-          </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => (canShare ? void nativeShare() : void copy('Link copied. Paste it into your Instagram story, bio or a DM.'))}
-          className={button}
-        >
-          <InstagramGlyph className="size-4 shrink-0 text-pink-600" /> Instagram
-        </button>
-        <button type="button" onClick={() => setShowQr((v) => !v)} aria-expanded={showQr} className={button}>
-          <QrCode className="size-4 shrink-0" aria-hidden /> {showQr ? 'Hide QR' : 'QR code'}
-        </button>
-      </div>
+      <button type="button" onClick={() => void share()} className={cn(button, 'w-full')}>
+        <Share2 className="size-4 shrink-0" aria-hidden /> Share
+      </button>
 
-      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-
-      {showQr ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-white p-4">
-          {qr ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={qr} alt="QR code for your referral link" className="size-48" />
-          ) : (
-            <div className="grid size-48 place-items-center text-sm text-muted-foreground">Drawing…</div>
-          )}
-          <p className="text-xs text-muted-foreground">Let a friend scan this to open your link.</p>
-          {qr ? (
-            <button
-              type="button"
-              onClick={() => downloadFile('itutor-referral-qr.png', qr)}
-              className={cn('rounded-lg px-2 py-1 text-xs font-semibold text-brand-deep underline', pressable)}
-            >
-              Download
-            </button>
-          ) : null}
-        </div>
+      {hint ? (
+        <p className="text-xs text-muted-foreground" role="status">
+          {hint}
+        </p>
       ) : null}
     </div>
   );

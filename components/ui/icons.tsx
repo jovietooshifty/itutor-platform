@@ -14,14 +14,26 @@
 import {
   Bell,
   CaretRight,
+  ChalkboardTeacher,
+  ChartLine,
   ChatCircle,
+  Chats,
   Compass,
   CreditCard,
+  Gear,
   GraduationCap,
   House,
+  LinkSimple,
+  Lifebuoy,
+  Lock,
   MagnifyingGlass,
   Play,
+  ShareNetwork,
+  SlidersHorizontal,
+  Ticket,
   User,
+  Users,
+  Wallet,
   type Icon as PhosphorIcon,
   type IconWeight,
 } from '@phosphor-icons/react';
@@ -36,7 +48,19 @@ export type IconName =
   | 'chat'
   | 'search'
   | 'chevron'
-  | 'play';
+  | 'play'
+  | 'users'
+  | 'filters'
+  | 'lock'
+  | 'help'
+  | 'teach'
+  | 'messages'
+  | 'wallet'
+  | 'insights'
+  | 'settings'
+  | 'coupon'
+  | 'share'
+  | 'link';
 
 const ICONS: Record<IconName, PhosphorIcon> = {
   home: House,
@@ -49,6 +73,20 @@ const ICONS: Record<IconName, PhosphorIcon> = {
   search: MagnifyingGlass,
   chevron: CaretRight,
   play: Play,
+  users: Users,
+  filters: SlidersHorizontal,
+  lock: Lock,
+  help: Lifebuoy,
+  // Tutor tabs (canvas "iTutor Teacher UI": chalkboard-teacher, chats, wallet).
+  teach: ChalkboardTeacher,
+  messages: Chats,
+  wallet: Wallet,
+  insights: ChartLine,
+  settings: Gear,
+  coupon: Ticket,
+  // Share sheet (lib/ui/nativeShare) and its copy-link fallback.
+  share: ShareNetwork,
+  link: LinkSimple,
 };
 
 export interface DsIconProps {

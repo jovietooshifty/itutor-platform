@@ -8,11 +8,13 @@
  * A class has ONE link, in groups.meeting_link, and one of two modes
  * (groups.meeting_link_mode, migration 262):
  *
- *   generated  What every class did before. POST /api/groups/[id]/meeting-link
- *              creates a Google Meet (or Zoom) meeting on the tutor's connected
- *              account the first time Join is pressed, and reuses it for 30
- *              days. Nothing is created at scheduling time, which is why the
- *              schedule can be saved before Google Meet is connected.
+ *   generated  The tutor presses Generate link, and POST /api/groups/[id]/meeting-link
+ *              { generate: true } creates a Google Meet meeting on
+ *              their connected account. Every Join button opens that one link
+ *              for 30 days. Then it expires — students' Join greys out — until
+ *              the tutor generates a new one. Nothing else ever creates or
+ *              replaces it, and nothing is created at scheduling time, which
+ *              is why the schedule can be saved before Google Meet is connected.
  *   custom     The tutor's own room. Every Join button — the tutor's and every
  *              student's — opens it as-is, and nothing is ever generated.
  *              The link itself may still be missing (migration 263): the
@@ -20,10 +22,7 @@
  *              later. Until they do, their Join answers 422 no_class_link and
  *              students see "Link not shared yet".
  *
- * A tutor's own room is usually permanent, so a student who leaves the class
- * keeps a working link. The only fix is a new room, which is why every custom
- * surface here asks for a new link each month, and LinkRotationBanner below
- * nags at month end (the rule is in lib/classes/linkRotation.ts).
+ * A tutor's own link is theirs: iTutor never edits, replaces or expires it.
  *
  * Every write goes through PATCH /api/classes/[id]/settings, which honours
  * meeting_link only when meeting_link_mode is in the same body. That is what
@@ -39,8 +38,10 @@
 import { useEffect, useId, useState } from 'react';
 import { AlertTriangle, Check, Copy, ExternalLink, Link as LinkIcon, Pencil, RefreshCw, Video } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
+import { Button } from '@/components/ui';
 import { supabase } from '@/lib/supabase/client';
-import { normalizeClassLinkUrl } from '@/lib/utils/meetingLink';
+import { normalizeClassLinkUrl, isClassLinkExpired, linkExpiresAt, liveClassLink } from '@/lib/utils/meetingLink';
 import { inRotationWindow, isRotationDue, rotationWindowStart } from '@/lib/classes/linkRotation';
 import { trinidadToday } from '@/lib/payments/secureSpot';
 import type { MeetingLinkMode } from '@/lib/types/groups';
@@ -60,16 +61,12 @@ export type VideoConnection = {
   provider: VideoProvider | null;
 };
 
-function asProvider(raw: unknown): VideoProvider | null {
-  return raw === 'zoom' ? 'zoom' : raw === 'google_meet' ? 'google_meet' : null;
-}
-
 export function providerLabel(provider: VideoProvider | null | undefined): string {
   return provider === 'zoom' ? 'Zoom' : 'Google Meet';
 }
 
 /**
- * Is the class's tutor connected to Google Meet or Zoom?
+ * Is the class's tutor connected to Google Meet?
  *
  * Counts a connection as live on is_active + connection_status alone. The
  * video-setup page also treats a past token_expires_at as disconnected, but an
@@ -106,11 +103,13 @@ export function useVideoConnection(tutorId: string | null | undefined): VideoCon
           return;
         }
         const rows = (data ?? []) as Array<{ provider: string | null; is_active: boolean | null; connection_status: string | null }>;
-        const live = rows.find((r) => r.is_active === true && r.connection_status === 'connected');
+        // Google Meet only: Zoom isn't connected on iTutor, so a Zoom row never
+        // counts as a way to generate class links.
+        const live = rows.find((r) => r.provider === 'google_meet' && r.is_active === true && r.connection_status === 'connected');
         setState(
           live
-            ? { status: 'connected', provider: asProvider(live.provider) ?? 'google_meet' }
-            : { status: 'not_connected', provider: asProvider(rows[0]?.provider) },
+            ? { status: 'connected', provider: 'google_meet' }
+            : { status: 'not_connected', provider: 'google_meet' },
         );
       } catch {
         if (alive) setState({ status: 'unknown', provider: null });
@@ -234,10 +233,107 @@ export function displayLink(url: string): string {
  * the editor, the Sessions strip and the Settings card. One string so the
  * three can't drift apart.
  */
-const ROTATION_NOTE =
-  "Rotate your class link every month. At the end of each month, create a new meeting link in Zoom, Teams or Meet and paste it here — students who have left the class can't keep joining with the old one.";
+const OWN_LINK_NOTE =
+  "iTutor never changes or expires your own link. We recommend swapping it for a new one each month, so students who have left the class can't keep joining.";
+
+/** "5 Jan" (with the year when it isn't this year). */
+export function formatLinkDate(d: Date): string {
+  return d.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+  });
+}
+
+export type GenerateClassLinkResult =
+  | { ok: true; url: string; generatedAt: string | null; expiresAt: string | null }
+  | { ok: false; message: string; reconnectUrl?: string };
+
+/**
+ * The tutor's Generate link. The ONLY call that makes a new generated link:
+ * POST /meeting-link without { generate: true } never creates one. Returns
+ * the current link unchanged if it is still inside its 30 days.
+ */
+export async function generateClassLink(groupId: string): Promise<GenerateClassLinkResult> {
+  try {
+    const res = await fetch(`/api/groups/${groupId}/meeting-link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ generate: true }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.status === 401 && json?.error === 'token_expired' && json?.reconnectUrl) {
+      return { ok: false, message: 'Reconnect Google Meet to generate a link.', reconnectUrl: json.reconnectUrl };
+    }
+    const url = json?.join_url;
+    if (!res.ok || typeof url !== 'string' || !/^https:\/\//i.test(url)) {
+      return { ok: false, message: json?.error ?? 'Could not generate a meeting link.' };
+    }
+    return {
+      ok: true,
+      url,
+      generatedAt: typeof json?.generated_at === 'string' ? json.generated_at : null,
+      expiresAt: typeof json?.expires_at === 'string' ? json.expires_at : null,
+    };
+  } catch {
+    return { ok: false, message: 'Network error. Check your connection and try again.' };
+  }
+}
 
 // ── The choice ──────────────────────────────────────────────────────────────
+
+/** Old look (flag off) vs design system (new UI): same JSX, two class maps. */
+const CHOICE_OLD = {
+  connected: "flex items-center gap-1.5 text-xs font-semibold text-brand-deep",
+  warn: "rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 space-y-2",
+  warnBtn: "inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-background px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50",
+  label: "text-xs font-bold uppercase tracking-wider text-muted-foreground",
+  input: "mt-1 w-full px-3 py-2 rounded-lg border bg-background text-sm focus:outline-none focus:ring-2",
+  inputErr: "border-rose-300 focus:ring-rose-300",
+  inputOk: "border-border focus:ring-brand",
+  err: "mt-1.5 text-xs text-rose-600",
+  okLine: "mt-1.5 flex items-center gap-2 text-xs text-muted-foreground min-w-0",
+  test: "shrink-0 inline-flex items-center gap-1 font-semibold text-brand-deep hover:underline",
+  note: "mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground",
+  card: "rounded-xl border transition-colors",
+  cardOn: "border-brand bg-brand/5",
+  cardOff: "border-border bg-background",
+  cardBtn: "w-full flex items-start gap-3 p-3 text-left disabled:cursor-not-allowed",
+  radio: "mt-0.5 size-4 shrink-0 rounded-full border-2 grid place-items-center",
+  radioOn: "border-brand",
+  dot: "size-2 rounded-full bg-brand",
+  icon: "size-4 mt-0.5 shrink-0 text-brand-deep",
+  title: "block text-sm font-semibold text-ink",
+  body: "block text-xs text-muted-foreground mt-0.5",
+  kids: "px-3 pb-3",
+  radioOff: "border-border",
+} as const;
+const CHOICE_NEW: Record<keyof typeof CHOICE_OLD, string> = {
+  connected: "flex items-center gap-1.5 text-[14px] font-extrabold text-brand-edge",
+  warn: "rounded-ds-card bw-hair border-accent-orange bg-surface-card px-ds-3 py-ds-2 text-[14px] text-ink space-y-2",
+  warnBtn: "inline-flex h-[42px] items-center gap-1.5 mb-[3px] rounded-ds-btn bw-bold border-ink bg-surface-card px-ds-3 text-[14px] font-extrabold text-ink shadow-edge-ink active:translate-y-[2px] active:shadow-edge-ink-active disabled:opacity-45",
+  label: "text-[15px] font-extrabold text-ink",
+  input: "mt-1.5 w-full min-w-0 h-[48px] px-3 rounded-ds-btn bw-hair bg-surface-card text-[16px] text-ink focus:outline-none",
+  inputErr: "border-danger shadow-[0_0_0_1px_#c2362f]",
+  inputOk: "border-border-strong focus:border-brand-edge focus:shadow-[0_0_0_1px_#0f6e3f]",
+  err: "mt-1.5 text-[14px] font-bold text-danger",
+  okLine: "mt-1.5 flex items-center gap-2 text-[14px] text-ink-muted min-w-0",
+  test: "shrink-0 inline-flex min-h-[44px] items-center gap-1 font-extrabold text-ink underline",
+  note: "mt-2 flex items-start gap-1.5 text-[13px] leading-relaxed text-ink-muted",
+  card: "rounded-ds-card bw-hair transition-colors",
+  cardOn: "border-ink bg-[#e6f7ec] shadow-[0_3px_0_rgb(var(--ds-ink))]",
+  cardOff: "border-border-strong bg-surface-card",
+  cardBtn: "w-full flex items-start gap-3 p-ds-3 min-h-[44px] text-left disabled:cursor-not-allowed",
+  radio: "mt-0.5 size-5 shrink-0 rounded-full border-2 grid place-items-center",
+  radioOn: "border-ink",
+  dot: "size-2.5 rounded-full bg-ink",
+  icon: "size-5 mt-0.5 shrink-0 text-ink",
+  title: "block text-[16px] font-extrabold text-ink",
+  body: "block text-[14px] text-ink-muted mt-0.5",
+  kids: "px-ds-3 pb-ds-3",
+  radioOff: "border-border-strong",
+};
+const choiceSkin = (): Record<keyof typeof CHOICE_OLD, string> => (isNewUiEnabled() ? CHOICE_NEW : CHOICE_OLD);
 
 export default function ClassLinkChoice({
   value,
@@ -258,9 +354,10 @@ export default function ClassLinkChoice({
   /** Show "Enter your class link." for an empty box — set once Save is pressed. */
   showErrors?: boolean;
 }) {
+  const K = choiceSkin();
   const inputId = useId();
-  const connectedProvider = connection.status === 'connected' ? connection.provider : null;
-  const generatedName = providerLabel(connectedProvider);
+  // Generated links are Google Meet only (Zoom isn't connected on iTutor).
+  const generatedName = 'Google Meet';
 
   const normalised = value.mode === 'custom' ? normalizeClassLinkUrl(value.input) : null;
   const linkError =
@@ -271,18 +368,18 @@ export default function ClassLinkChoice({
   let generatedExtra: React.ReactNode = null;
   if (value.mode === 'generated' && connection.status === 'connected') {
     generatedExtra = (
-      <div className="flex items-center gap-1.5 text-xs font-semibold text-brand-deep">
+      <div className={K.connected}>
         <Check className="size-3.5" /> {generatedName} is connected.
       </div>
     );
   } else if (value.mode === 'generated' && connection.status === 'not_connected') {
     generatedExtra = (
-      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 space-y-2">
+      <div className={K.warn}>
         <div className="flex items-start gap-2">
           <AlertTriangle className="size-3.5 mt-0.5 shrink-0" />
           <span>
-            Google Meet isn&apos;t connected yet. Your schedule will still be saved — connect before your
-            first class so Join can create the link.
+            Google Meet isn&apos;t connected yet. Your schedule will still be saved — connect it, then press
+            Generate link before your first class.
           </span>
         </div>
         {onSaveAndConnect && (
@@ -290,7 +387,7 @@ export default function ClassLinkChoice({
             type="button"
             onClick={onSaveAndConnect}
             disabled={busy}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-background px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+            className={K.warnBtn}
           >
             <Video className="size-3.5" /> Save &amp; connect Google Meet
           </button>
@@ -307,7 +404,7 @@ export default function ClassLinkChoice({
         disabled={busy}
         icon={Video}
         title={`Generate session links with ${generatedName}`}
-        body="A link is created the first time you press Join, then reused for 30 days. Your students' Join buttons open the same link."
+        body="Press Generate link to create one. Every Join button — yours and your students' — opens it for 30 days. When it expires, generate a new one."
       >
         {generatedExtra}
       </OptionCard>
@@ -323,8 +420,8 @@ export default function ClassLinkChoice({
         >
           {value.mode === 'custom' ? (
             <div>
-              <label htmlFor={inputId} className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Class link <span className="text-rose-600">*</span>
+              <label htmlFor={inputId} className={K.label}>
+                Class link <span className={isNewUiEnabled() ? 'text-danger' : 'text-rose-600'}>*</span>
               </label>
               <input
                 id={inputId}
@@ -340,14 +437,14 @@ export default function ClassLinkChoice({
                 onChange={(e) => onChange({ ...value, input: e.target.value })}
                 placeholder="https://zoom.us/j/…"
                 className={cn(
-                  'mt-1 w-full px-3 py-2 rounded-lg border bg-background text-sm focus:outline-none focus:ring-2',
-                  linkError ? 'border-rose-300 focus:ring-rose-300' : 'border-border focus:ring-brand',
+                  K.input,
+                  linkError ? K.inputErr : K.inputOk,
                 )}
               />
-              {linkError && <p className="mt-1.5 text-xs text-rose-600">{linkError}</p>}
+              {linkError && <p className={K.err}>{linkError}</p>}
               {normalised?.ok && (
-                <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground min-w-0">
-                  <Check className="size-3.5 shrink-0 text-brand-deep" />
+                <div className={K.okLine}>
+                  <Check className={cn('size-3.5 shrink-0', isNewUiEnabled() ? 'text-brand-edge' : 'text-brand-deep')} />
                   <span className="min-w-0 truncate">
                     Students will open <span className="font-medium text-ink">{normalised.url}</span>
                   </span>
@@ -357,15 +454,15 @@ export default function ClassLinkChoice({
                     href={normalised.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="shrink-0 inline-flex items-center gap-1 font-semibold text-brand-deep hover:underline"
+                    className={K.test}
                   >
                     Open to test <ExternalLink className="size-3" />
                   </a>
                 </div>
               )}
-              <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
-                <RefreshCw className="size-3 mt-0.5 shrink-0" />
-                <span>{ROTATION_NOTE}</span>
+              <p className={K.note}>
+                <Check className="size-3 mt-0.5 shrink-0" />
+                <span>{OWN_LINK_NOTE}</span>
               </p>
             </div>
           ) : null}
@@ -392,31 +489,83 @@ function OptionCard({
   body: string;
   children?: React.ReactNode;
 }) {
+  const K = choiceSkin();
   return (
-    <div className={cn('rounded-xl border transition-colors', selected ? 'border-brand bg-brand/5' : 'border-border bg-background')}>
+    <div className={cn(K.card, selected ? K.cardOn : K.cardOff)}>
       <button
         type="button"
         role="radio"
         aria-checked={selected}
         onClick={onSelect}
         disabled={disabled}
-        className="w-full flex items-start gap-3 p-3 text-left disabled:cursor-not-allowed"
+        className={K.cardBtn}
       >
         <span
           className={cn(
-            'mt-0.5 size-4 shrink-0 rounded-full border-2 grid place-items-center',
-            selected ? 'border-brand' : 'border-border',
+            K.radio,
+            selected ? K.radioOn : K.radioOff,
           )}
         >
-          {selected && <span className="size-2 rounded-full bg-brand" />}
+          {selected && <span className={K.dot} />}
         </span>
-        <Icon className="size-4 mt-0.5 shrink-0 text-brand-deep" />
+        <Icon className={K.icon} />
         <span className="min-w-0">
-          <span className="block text-sm font-semibold text-ink">{title}</span>
-          <span className="block text-xs text-muted-foreground mt-0.5">{body}</span>
+          <span className={K.title}>{title}</span>
+          <span className={K.body}>{body}</span>
         </span>
       </button>
-      {children ? <div className="px-3 pb-3">{children}</div> : null}
+      {children ? <div className={K.kids}>{children}</div> : null}
+    </div>
+  );
+}
+
+// ── New UI card ─────────────────────────────────────────────────────────────
+
+/**
+ * The design-system card behind ClassLinkPanel and LinkRotationBanner when the
+ * new UI is on. `attention` is the same yellow as the Sessions tab's "No
+ * schedule yet" notice, for a class students can't join yet.
+ */
+function LinkCardV2({
+  icon: Icon,
+  title,
+  children,
+  actions,
+  attention,
+  role,
+}: {
+  icon: any;
+  title: string;
+  children?: React.ReactNode;
+  actions?: React.ReactNode;
+  attention?: boolean;
+  role?: 'status';
+}) {
+  return (
+    <div
+      role={role}
+      className={cn(
+        'flex min-w-0 flex-col gap-ds-3 rounded-ds-card bw-hair p-ds-card sm:flex-row sm:items-center',
+        attention ? 'border-accent-yellow bg-accent-yellow/20' : 'border-border bg-surface-card',
+      )}
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-ds-3">
+        <span
+          className={cn(
+            'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink',
+            attention ? 'bg-surface-card' : 'bg-surface-sunken',
+          )}
+        >
+          <Icon className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[15px] font-extrabold leading-5 text-ink [text-wrap:pretty]">{title}</div>
+          <div className="mt-[2px] text-[14px] leading-5 text-ink-muted [text-wrap:pretty]">{children}</div>
+        </div>
+      </div>
+      {actions ? (
+        <div className="flex flex-wrap gap-ds-2 sm:shrink-0 [&>button]:flex-1 sm:[&>button]:flex-none">{actions}</div>
+      ) : null}
     </div>
   );
 }
@@ -441,28 +590,88 @@ export function ClassLinkPanel({
   tutorId,
   mode,
   url,
+  generatedAt,
   linkModeAvailable,
   compact,
   onEdit,
   onSaved,
+  onGenerated,
 }: {
   groupId: string;
   tutorId?: string | null;
   mode: MeetingLinkMode;
   url: string;
+  /** groups.meeting_link_generated_at — when the generated link was made. */
+  generatedAt?: string | null;
   linkModeAvailable: boolean;
   compact?: boolean;
   onEdit?: () => void;
   onSaved: (mode: MeetingLinkMode, url: string, setAt: string | null) => void;
+  /** Generate link succeeded; the page stores the new link and its date. */
+  onGenerated?: (url: string, generatedAt: string | null) => void;
 }) {
   const connection = useVideoConnection(tutorId);
-  const provider = providerLabel(connection.status === 'connected' ? connection.provider : null);
+  const provider = 'Google Meet';
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ClassLinkDraft>(() => draftFromClass(mode, url));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [showErrors, setShowErrors] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState('');
+
+  // Generated mode's three states: no link yet, a live link (with the date it
+  // expires), or an expired one. The expired link is never shown as usable.
+  const linkState = { mode, link: url || null, generatedAt: generatedAt ?? null };
+  const generatedLive = mode === 'generated' ? liveClassLink(linkState) : null;
+  const generatedExpired = mode === 'generated' && isClassLinkExpired(linkState);
+  const expiresAt = generatedLive ? linkExpiresAt(generatedAt) : null;
+  const expiredOn = generatedExpired ? linkExpiresAt(generatedAt) : null;
+  // The link the panel shows and copies: never an expired one.
+  const shownUrl = mode === 'custom' ? url : (generatedLive ?? '');
+
+  const generate = async () => {
+    setGenerating(true);
+    setGenerateError('');
+    const r = await generateClassLink(groupId);
+    setGenerating(false);
+    if (!r.ok) {
+      if (r.reconnectUrl) { window.location.href = r.reconnectUrl; return; }
+      setGenerateError(r.message);
+      return;
+    }
+    onGenerated?.(r.url, r.generatedAt);
+  };
+
+  const generateButton = mode === 'generated' && !generatedLive ? (
+    <button
+      type="button"
+      onClick={generate}
+      disabled={generating || connection.status === 'not_connected'}
+      className={cn(
+        'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-white text-xs font-semibold disabled:opacity-50',
+        generatedExpired ? 'bg-amber-600 hover:bg-amber-700' : 'bg-brand hover:bg-brand/90',
+      )}
+    >
+      <RefreshCw className={cn('size-3.5', generating && 'animate-spin')} />
+      {generating ? 'Generating…' : generatedExpired ? 'Generate new link' : 'Generate link'}
+    </button>
+  ) : null;
+
+  const generatedSummary: React.ReactNode =
+    mode !== 'generated' ? null : generatedLive ? (
+      <>
+        Here is your {provider} link for this month:{' '}
+        <span className="font-medium text-ink break-all">{displayLink(generatedLive)}</span>
+      </>
+    ) : generatedExpired ? (
+      <span className="text-amber-800 font-semibold">
+        This class&apos;s {provider} link expired{expiredOn ? ` on ${formatLinkDate(expiredOn)}` : ''}. Students can&apos;t join until you generate a new one.
+      </span>
+    ) : (
+      <>No meeting link yet. Generate one with {provider} — every Join button opens it for 30 days.</>
+    );
 
   // Changing a generated class to... generated is the only thing left to do
   // when the own-link option is unavailable, so there is nothing to edit.
@@ -497,7 +706,7 @@ export function ClassLinkPanel({
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(shownUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -505,7 +714,7 @@ export function ClassLinkPanel({
     }
   };
 
-  const copyButton = url ? (
+  const copyButton = shownUrl ? (
     <button
       type="button"
       onClick={copy}
@@ -535,6 +744,8 @@ export function ClassLinkPanel({
       </span>
     ) : null;
 
+  const newUi = isNewUiEnabled();
+
   const editor = editing && (
     <div className="space-y-3">
       <ClassLinkChoice
@@ -546,7 +757,17 @@ export function ClassLinkPanel({
         busy={saving}
         showErrors={showErrors}
       />
-      {error && <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-rose-700">{error}</div>}
+      {error && (
+        newUi
+          ? <p role="alert" className="m-0 text-[14px] font-bold text-danger">{error}</p>
+          : <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-sm text-rose-700">{error}</div>
+      )}
+      {newUi ? (
+        <div className="flex flex-wrap gap-ds-2 sm:justify-end [&>button]:flex-1 sm:[&>button]:flex-none">
+          <Button variant="outline" onClick={() => setEditing(false)} disabled={saving}>Cancel</Button>
+          <Button onClick={() => save(false)} disabled={saving}>{saving ? 'Saving…' : 'Save class link'}</Button>
+        </div>
+      ) : (
       <div className="flex justify-end gap-2">
         <button
           type="button"
@@ -565,6 +786,7 @@ export function ClassLinkPanel({
           {saving ? 'Saving…' : 'Save class link'}
         </button>
       </div>
+      )}
     </div>
   );
 
@@ -582,6 +804,78 @@ export function ClassLinkPanel({
     </button>
   );
 
+  // New UI: one card for both places. Same states and actions as below.
+  if (newUi) {
+    if (editing) return <div className="min-w-0">{editor}</div>;
+
+    const title = pending
+      ? 'Add your class link'
+      : mode === 'custom'
+        ? 'Your own class link'
+        : generatedLive
+          ? `Your ${provider} link for this month`
+          : generatedExpired
+            ? `Your ${provider} link expired${expiredOn ? ` on ${formatLinkDate(expiredOn)}` : ''}`
+            : 'No meeting link yet';
+
+    const body = pending
+      ? "Students can't join until you do."
+      : mode === 'custom' || generatedLive
+        ? 'Every Join button for this class opens it.'
+        : generatedExpired
+          ? "Students can't join until you generate a new one."
+          : `Generate one with ${provider}. Every Join button opens it for 30 days.`;
+
+    return (
+      <LinkCardV2
+        icon={pending || generatedExpired ? AlertTriangle : mode === 'custom' ? LinkIcon : Video}
+        title={title}
+        attention={pending || generatedExpired}
+        actions={
+          pending ? (
+            <Button size="sm" onClick={startEdit}><LinkIcon className="size-4" /> Add link</Button>
+          ) : (
+            <>
+              {mode === 'generated' && !generatedLive && (
+                <Button size="sm" onClick={generate} disabled={generating || connection.status === 'not_connected'}>
+                  <RefreshCw className={cn('size-4', generating && 'animate-spin')} />
+                  {generating ? 'Generating…' : 'Generate link'}
+                </Button>
+              )}
+              {shownUrl && (
+                <Button variant="outline" size="sm" onClick={copy}>
+                  {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                  {copied ? 'Copied' : 'Copy'}
+                </Button>
+              )}
+              {canEdit && (
+                <Button variant="outline" size="sm" onClick={startEdit}>
+                  <Pencil className="size-4" /> {mode === 'custom' ? 'Edit' : 'Change'}
+                </Button>
+              )}
+            </>
+          )
+        }
+      >
+        {shownUrl && (
+          <span className="block font-extrabold text-ink break-all">{compact ? displayLink(shownUrl) : shownUrl}</span>
+        )}
+        {body}
+        {mode === 'generated' && connection.status === 'not_connected' && (
+          <span className="mt-ds-1 block">
+            Google Meet isn&apos;t connected yet.{' '}
+            <a href={connectUrl(groupId)} className="font-extrabold text-ink underline">Connect it</a>
+            {' '}before your first class.
+          </span>
+        )}
+        {mode === 'custom' && !compact && <span className="mt-ds-1 block text-[13px]">{OWN_LINK_NOTE}</span>}
+        {generateError && (
+          <span role="alert" className="mt-ds-1 block font-bold text-danger">{generateError}</span>
+        )}
+      </LinkCardV2>
+    );
+  }
+
   if (compact) {
     return (
       <div className="space-y-3">
@@ -590,28 +884,31 @@ export function ClassLinkPanel({
             <AlertTriangle className="size-3.5 shrink-0 text-amber-600" />
             <span className="min-w-0 flex-1 font-semibold">{pendingText}</span>
             {!editing && addLinkButton}
-            <RotationNoteLine className="text-amber-800" />
           </div>
         ) : (
-          <div className="rounded-xl border border-dashed border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
+          <div className={cn(
+            'rounded-xl border px-3 py-2 text-xs flex items-center gap-2 flex-wrap',
+            generatedExpired ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-dashed border-border bg-muted/30 text-muted-foreground',
+          )}>
             {mode === 'custom'
               ? <LinkIcon className="size-3.5 shrink-0 text-brand-deep" />
               : <Video className="size-3.5 shrink-0 text-brand-deep" />}
-            <span className="min-w-0 flex-1">
+            <span className="min-w-[min(100%,14rem)] flex-1">
               {mode === 'custom' ? (
                 <>Students join with your own link · <span className="font-medium text-ink break-all">{displayLink(url)}</span></>
               ) : (
                 <>
-                  Join links are generated with {provider} the first time you press Join, then reused for 30 days.
+                  {generatedSummary}
                   {notConnected}
                 </>
               )}
             </span>
-            {mode === 'custom' && copyButton}
+            {copyButton}
+            {generateButton}
             {!editing && editButton}
-            {mode === 'custom' && <RotationNoteLine />}
           </div>
         )}
+        {generateError && <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">{generateError}</div>}
         {editor}
       </div>
     );
@@ -643,16 +940,18 @@ export function ClassLinkPanel({
                 ? pending
                   ? 'This class uses your own Zoom, Teams or Meet room. Every Join button — yours and your students\' — will open it once it\'s added.'
                   : 'Every Join button for this class — yours and your students\' — opens this link.'
-                : 'A link is created the first time you press Join, then reused for 30 days.'}
+                : generatedSummary}
               {notConnected}
             </div>
-            {url && <div className="mt-2 text-xs font-medium text-ink break-all">{url}</div>}
-            {mode === 'custom' && <RotationNoteLine className={cn('mt-2', pending && 'text-amber-800')} />}
+            {mode === 'custom' && url && <div className="mt-2 text-xs font-medium text-ink break-all">{url}</div>}
+            {mode === 'custom' && <p className="mt-2 text-[11px] text-muted-foreground">{OWN_LINK_NOTE}</p>}
+            {generateError && <p className="mt-2 text-xs text-rose-700">{generateError}</p>}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             {pending ? addLinkButton : (
               <>
                 {copyButton}
+                {generateButton}
                 {editButton}
               </>
             )}
@@ -665,20 +964,6 @@ export function ClassLinkPanel({
   );
 }
 
-/**
- * The always-on monthly rotation reminder, as one small line. In the compact
- * strip it is a flex child that takes a full row of its own (basis-full), so it
- * sits under the link and its buttons rather than squeezing between them.
- */
-function RotationNoteLine({ className }: { className?: string }) {
-  return (
-    <p className={cn('basis-full flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground', className)}>
-      <RefreshCw className="size-3 mt-0.5 shrink-0" />
-      <span>{ROTATION_NOTE}</span>
-    </p>
-  );
-}
-
 // ── Month-end rotation banner ───────────────────────────────────────────────
 
 /** Per class, so "Not now" on one class doesn't silence another. */
@@ -687,7 +972,9 @@ function rotationDismissKey(groupId: string): string {
 }
 
 /**
- * "Time to rotate your class link", at the top of the Sessions tab.
+ * "Recommended: rotate your class link", at the top of the Sessions tab.
+ * A recommendation only: the current link keeps working, nothing is blocked,
+ * and iTutor never replaces or expires a tutor's own link.
  *
  * Shown for a custom-mode class with a link saved, once isRotationDue says the
  * link predates the latest month-end window, and until a new link is saved —
@@ -754,32 +1041,50 @@ export function LinkRotationBanner({
   // before migration 263 has no date at all, so "it's the end of the month"
   // is only said when it is.
   const body = inRotationWindow(today)
-    ? "It's the end of the month. Create a new meeting link in Zoom, Teams or Meet and paste it here, so students who have left the class can no longer join."
-    : "This class is still using a link from before the last month end. Create a new meeting link in Zoom, Teams or Meet and paste it here, so students who have left the class can no longer join.";
+    ? "It's the end of the month. We recommend creating a new meeting link in Zoom, Teams or Meet and pasting it here, so students who have left the class can't keep joining. Your current link keeps working either way."
+    : "This class is still using a link from before the last month end. We recommend creating a new meeting link in Zoom, Teams or Meet and pasting it here, so students who have left the class can't keep joining. Your current link keeps working either way.";
+
+  if (isNewUiEnabled()) {
+    return (
+      <LinkCardV2
+        role="status"
+        icon={RefreshCw}
+        title="Recommended: rotate your class link"
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={dismiss}>Not now</Button>
+            <Button size="sm" onClick={onRotate}><LinkIcon className="size-4" /> Paste new link</Button>
+          </>
+        }
+      >
+        {body}
+      </LinkCardV2>
+    );
+  }
 
   return (
-    <div role="status" className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+    <div role="status" className="rounded-2xl border border-border bg-muted/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
       <div className="flex items-start gap-3 flex-1 min-w-0">
-        <div className="size-9 rounded-xl bg-amber-100 grid place-items-center shrink-0">
-          <RefreshCw className="size-4 text-amber-700" />
+        <div className="size-9 rounded-xl bg-brand/10 grid place-items-center shrink-0">
+          <RefreshCw className="size-4 text-brand-deep" />
         </div>
-        <div className="text-sm text-amber-900 min-w-0">
-          <div className="font-semibold">Time to rotate your class link</div>
-          <div className="text-xs text-amber-800 mt-0.5">{body}</div>
+        <div className="text-sm text-ink min-w-0">
+          <div className="font-semibold">Recommended: rotate your class link</div>
+          <div className="text-xs text-muted-foreground mt-0.5">{body}</div>
         </div>
       </div>
       <div className="flex items-center gap-2 shrink-0 sm:justify-end">
         <button
           type="button"
           onClick={dismiss}
-          className="px-3 py-2 rounded-lg text-xs font-semibold text-amber-900 hover:bg-amber-100"
+          className="px-3 py-2 rounded-lg text-xs font-semibold text-muted-foreground hover:bg-muted"
         >
           Not now
         </button>
         <button
           type="button"
           onClick={onRotate}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-brand text-white text-xs font-semibold hover:bg-brand/90"
         >
           <LinkIcon className="size-3.5" /> Paste new link
         </button>

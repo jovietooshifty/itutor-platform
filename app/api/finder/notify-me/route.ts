@@ -31,10 +31,10 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient, getServerClient } from '@/lib/supabase/server';
-import { track } from '@/lib/analytics/track';
-import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { isFinderEnabled } from '@/lib/featureFlags/finder';
 import { readFinderToken } from '@/lib/finder/token';
+import { signupThenNotify } from '@/lib/finder/links';
+import { optInLatestFinderRun } from '@/lib/finder/notifyOptIn';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,53 +55,24 @@ export async function POST(req: NextRequest) {
   const service = getServiceClient();
 
   // No session: this can only be an anonymous visitor, whose opt-in we cannot
-  // deliver on. Send them to make an account, carrying the intent so the claim
-  // knows to flip the flag. A 401 JSON body would replace their results screen
-  // with raw JSON, which is the one thing a no-JS form post must never do.
+  // deliver on. Send them to make an account. The link carries the run's role
+  // (signup does not ask again) and notify=1 on the claim hop, which records
+  // the opt-in once the account exists (lib/finder/links signupThenNotify).
+  // A 401 JSON body would replace their results screen with raw JSON, which is
+  // the one thing a no-JS form post must never do.
   if (!userId) {
     const token = await readFinderToken();
-    const target = token
-      ? '/signup?redirect=%2Ffind%2Fclaim%3Fto%3D%252Ffind%252Fresults&intent=notify'
-      : '/find/results?notify=failed';
+    let target = '/find/results?notify=failed';
+    if (token) {
+      const { data: run } = await service.from('finder_requests').select('role').eq('token', token).maybeSingle();
+      const role = (run as { role?: string | null } | null)?.role === 'parent' ? 'parent' : 'student';
+      target = signupThenNotify(role);
+    }
     return NextResponse.redirect(new URL(target, req.url), 303);
   }
 
-  // The caller's latest run. Ordered by created_at because run_number is only
-  // advisory (see migration 247) and an anonymous run always carries 1.
-  const { data: runRow, error: runError } = await service
-    .from('finder_requests')
-    .select('id')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (runError || !runRow) {
-    console.error('[finder/notify-me] no run to opt in:', runError?.message ?? 'none found');
+  if (!(await optInLatestFinderRun(service, userId))) {
     return NextResponse.redirect(new URL('/find/results?notify=failed', req.url), 303);
-  }
-
-  const requestId = (runRow as { id: string }).id;
-
-  // Not additionally scoped on user_id: the signal may legitimately still be
-  // unclaimed if the adoption's demand_signals write has not run yet, and
-  // request_id already came from a row we proved belongs to this account.
-  const { data: updated, error } = await service
-    .from('demand_signals')
-    .update({ notify_optin: true })
-    .eq('request_id', requestId)
-    .select('id')
-    .limit(1);
-
-  if (error) {
-    console.error('[finder/notify-me] update failed:', error.message);
-    return NextResponse.redirect(new URL('/find/results?notify=failed', req.url), 303);
-  }
-
-  const demandId = (updated as Array<{ id: string }> | null)?.[0]?.id ?? null;
-
-  if (demandId) {
-    await track(PRODUCT_EVENTS.NOTIFY_ME_CLICKED, { demand_id: demandId }, { userId });
   }
 
   // 303 so the browser follows with GET rather than re-POSTing the form.

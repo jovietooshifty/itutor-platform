@@ -112,19 +112,19 @@ export default function MessagesSidePanel({ isOpen, onClose, userId, role }: Mes
       if (hasFile) {
         const f = attachmentDraft!.file!;
         const isImage = f.type.startsWith('image/');
-        const { url, name } = await uploadMessageAttachment(userId, f, isImage ? 'image' : 'file', f.name);
+        const { path: url, name } = await uploadMessageAttachment(userId, f, isImage ? 'image' : 'file', f.name);
         attachmentUrl = url;
         attachmentType = isImage ? 'image' : 'file';
         attachmentName = name;
       } else if (hasVoice) {
-        const { url, name } = await uploadMessageAttachment(userId, attachmentDraft!.voiceBlob!, 'voice');
+        const { path: url, name } = await uploadMessageAttachment(userId, attachmentDraft!.voiceBlob!, 'voice');
         attachmentUrl = url;
         attachmentType = 'voice';
         attachmentName = name;
       }
 
       await sendMessage(selectedConversation.id, userId, newMessage.trim() || '', {
-        attachmentUrl: attachmentUrl || undefined,
+        attachmentPath: attachmentUrl || undefined,
         attachmentType: attachmentType || undefined,
         attachmentName: attachmentName || undefined,
       });
@@ -143,9 +143,9 @@ export default function MessagesSidePanel({ isOpen, onClose, userId, role }: Mes
     if (sending || !selectedConversation) return;
     setSending(true);
     try {
-      const { url, name } = await uploadMessageAttachment(userId, blob, 'voice');
+      const { path: url, name } = await uploadMessageAttachment(userId, blob, 'voice');
       await sendMessage(selectedConversation.id, userId, '', {
-        attachmentUrl: url,
+        attachmentPath: url,
         attachmentType: 'voice',
         attachmentName: name,
       });

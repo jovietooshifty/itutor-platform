@@ -36,6 +36,10 @@ interface WalletHistoryRow {
   ledger_id: string;
   session_id: string;
   amount_ttd: number;
+  // USD payouts are not live (migration 260 is not on production): every row
+  // is TTD. The fields stay in the response so the screens that read them work.
+  amount_usd: number | null;
+  payout_currency: 'TTD' | 'USD';
   status: 'in_escrow' | 'awaiting_transfer' | 'paid' | 'reversed' | 'under_review' | 'unknown';
   ledger_status: string;
   created_at: string;
@@ -49,6 +53,8 @@ interface WalletHistoryRow {
   student_avatar_url: string | null;
   subject_name: string | null;
   source_type: 'session' | 'subscription';
+  /** What the family was charged before any discount; null when unknown. */
+  list_price_ttd?: number | null;
 }
 
 function mapLedgerStatus(s: string): WalletHistoryRow['status'] {
@@ -171,6 +177,15 @@ export async function GET() {
     console.warn('[wallet] secured breakdown unavailable (non-fatal):', (err as Error)?.message);
   }
 
+  // USD payouts are not live (migration 260 is not on production): everyone is
+  // paid in TTD and nothing here reads a USD column or the fx_rates table.
+  const payoutCurrency: 'TTD' | 'USD' = 'TTD';
+  const usdTotals = {
+    pending_usd: 0, available_usd: 0, lifetime_paid_usd: 0, held_usd: 0, awaiting_rate_ttd: 0, open_ttd: 0,
+    pending_ttd: 0, available_ttd: 0, held_ttd: 0, paid_ttd: 0,
+    pending_awaiting_ttd: 0, available_awaiting_ttd: 0, held_awaiting_ttd: 0,
+  };
+
   // -- Transaction history (ledger joined with sessions + subscription payments) --
   const { data: ledger } = await admin
     .from('payout_ledger')
@@ -187,13 +202,13 @@ export async function GET() {
     const subRows    = ledger.filter((r: any) => !r.session_id && r.subscription_payment_id);
 
     // Fetch subscription row metadata: group name + student name
-    let subInfoById = new Map<string, { student_id: string | null; student_name: string | null; student_avatar_url: string | null; subject_name: string | null }>();
+    let subInfoById = new Map<string, { student_id: string | null; student_name: string | null; student_avatar_url: string | null; subject_name: string | null; amount_ttd: number | null; original_amount_ttd: number | null; platform_fee_ttd: number | null }>();
     if (subRows.length > 0) {
       const subPaymentIds = subRows.map((r: any) => r.subscription_payment_id);
       const { data: subPayments } = await admin
         .from('subscription_payments')
         .select(`
-          id, student_id,
+          id, student_id, amount_ttd, original_amount_ttd, platform_fee_ttd,
           group:groups!group_id ( name ),
           student:profiles!student_id ( full_name, display_name, avatar_url )
         `)
@@ -204,6 +219,9 @@ export async function GET() {
           student_name: (sp as any).student?.display_name ?? (sp as any).student?.full_name ?? null,
           student_avatar_url: (sp as any).student?.avatar_url ?? null,
           subject_name: (sp as any).group?.name ?? null,
+          amount_ttd: sp.amount_ttd != null ? Number(sp.amount_ttd) : null,
+          original_amount_ttd: sp.original_amount_ttd != null ? Number(sp.original_amount_ttd) : null,
+          platform_fee_ttd: sp.platform_fee_ttd != null ? Number(sp.platform_fee_ttd) : null,
         });
       }
     }
@@ -251,14 +269,17 @@ export async function GET() {
           ledger_id: row.id,
           session_id: null,
           amount_ttd: Number(row.amount_ttd ?? 0),
+          amount_usd: null,
+          payout_currency: 'TTD',
           status: mapLedgerStatus(row.status),
           ledger_status: row.status,
           created_at: row.created_at,
           released_at: row.released_at ?? null,
           batch_id: row.batch_id ?? null,
           scheduled_start_at: null,
-          charge_amount_ttd: null,
-          platform_fee_ttd: null,
+          charge_amount_ttd: info?.amount_ttd ?? null,
+          platform_fee_ttd: info?.platform_fee_ttd ?? null,
+          list_price_ttd: info?.original_amount_ttd ?? null,
           student_id: info?.student_id ?? null,
           student_name: info?.student_name ?? null,
           student_avatar_url: info?.student_avatar_url ?? null,
@@ -277,6 +298,8 @@ export async function GET() {
         ledger_id: row.id,
         session_id: row.session_id,
         amount_ttd: Number(row.amount_ttd ?? 0),
+        amount_usd: null,
+        payout_currency: 'TTD',
         status: mapLedgerStatus(row.status),
         ledger_status: row.status,
         created_at: row.created_at,
@@ -380,6 +403,9 @@ export async function GET() {
         ledger_id: `unprocessed-${s.id}`,
         session_id: s.id,
         amount_ttd: amount,
+        // Not in the ledger yet, so no rate has been frozen for it.
+        amount_usd: null,
+        payout_currency: payoutCurrency,
         status: 'in_escrow',
         ledger_status: 'unprocessed',
         created_at: s.charged_at ?? s.scheduled_start_at ?? new Date().toISOString(),
@@ -446,6 +472,11 @@ export async function GET() {
     // overview has already double-counted once by adding a term to a total
     // that contained it; this is explicitly labelled to stop that repeating.
     secured_held: securedHeld,
+    payout_currency: payoutCurrency,
+    fx_rate: null,
+    // USD-stamped rows only. TTD-stamped rows (earned before switching)
+    // are still paid in TTD and remain in the *_ttd balances.
+    usd: usdTotals,
     pending_deductions: pendingDeductions,
     history,
   });

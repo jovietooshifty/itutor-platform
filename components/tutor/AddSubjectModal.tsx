@@ -1,10 +1,12 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { Subject } from '@/lib/types/database';
 import PaidClassesLockNotice from '@/components/tutor/PaidClassesLockNotice';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
+import { useTutorPayoutCurrency } from '@/lib/hooks/useTutorPayoutCurrency';
 import { getCommissionRatePercentage } from '@/lib/utils/commissionCalculator';
 
 type AddSubjectModalProps = {
@@ -27,6 +29,7 @@ export default function AddSubjectModal({
   existingSubjectIds,
   onSubjectAdded,
 }: AddSubjectModalProps) {
+  const { approxUsdLabel } = useTutorPayoutCurrency();
   const [allSubjects, setAllSubjects] = useState<Subject[]>([]);
   const [selectedSubjects, setSelectedSubjects] = useState<SubjectWithPrice[]>([]);
   const [loading, setLoading] = useState(false);
@@ -328,7 +331,7 @@ export default function AddSubjectModal({
                         <div className="flex items-center gap-2">
                           <div className="relative">
                             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">$</span>
-                            <input
+                            <NumberInput
                               type="number"
                               min="0"
                               step="1"
@@ -376,6 +379,11 @@ export default function AddSubjectModal({
                             <span className="text-emerald-400 font-medium">You earn</span>
                             <span className="text-emerald-400 font-bold">{fmtTTD(earnings)}/hr</span>
                           </div>
+                          {approxUsdLabel(earnings) && (
+                            <div className="text-right text-[11px] text-gray-400 mt-0.5">
+                              {approxUsdLabel(earnings)}/hr at today&apos;s CBTT rate
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

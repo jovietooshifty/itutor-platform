@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
 import { refundSecuredSpotsForClass } from '@/lib/services/secureSpotService';
+import { refundCourseFeesForClass } from '@/lib/payments/courseFeeRefund';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,12 +40,23 @@ export async function DELETE(req: NextRequest, { params }: Params) {
       const admin = getServiceClient();
       const now = new Date().toISOString();
 
-      // Cancel all upcoming session occurrences
-      await admin
-        .from('group_session_occurrences')
-        .update({ status: 'cancelled' })
-        .eq('group_id', classId)
-        .neq('status', 'cancelled');
+      // Cancel the upcoming session occurrences. Occurrences have no group_id
+      // column (they hang off group_sessions), so the old .eq('group_id') matched
+      // nothing and an archived class kept its future sessions. Past ones are
+      // left alone: their attendance stays as it was.
+      const { data: sessionRows } = await admin
+        .from('group_sessions')
+        .select('id')
+        .eq('group_id', classId);
+      const sessionIds = (sessionRows ?? []).map((r: { id: string }) => r.id);
+      if (sessionIds.length) {
+        await admin
+          .from('group_session_occurrences')
+          .update({ status: 'cancelled', cancelled_at: now })
+          .in('group_session_id', sessionIds)
+          .gte('scheduled_start_at', now)
+          .neq('status', 'cancelled');
+      }
 
       // Cancel all recurring session templates
       await admin
@@ -65,6 +77,9 @@ export async function DELETE(req: NextRequest, { params }: Params) {
       // happening. Refund before returning success, so the tutor is never told
       // the class is gone while the money is still held.
       await refundSecuredSpotsForClass(admin as any, classId, 'class_deleted');
+      // And a crash course cancelled before it ends: full refunds
+      // (lib/payments/courseFeeRefund.ts). A no-op for any other class.
+      await refundCourseFeesForClass(admin as any, classId);
 
       await auditAdminOverride(actor, 'class.archive', { force });
 
@@ -94,6 +109,9 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     const status = result.status ?? 'ok';
 
     if (status === 'ok') {
+      // The RPC archives; a crash course's paid places are refunded here, as
+      // on the force path. A no-op for any other class.
+      await refundCourseFeesForClass(getServiceClient() as any, classId);
       return NextResponse.json({ ok: true });
     }
     if (status === 'class_not_found') {

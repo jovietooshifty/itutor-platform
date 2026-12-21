@@ -89,6 +89,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // The tutor can switch feedback off in Settings (migration 320). A missing
+    // column errors here and reads as "on", so this is safe before the migration.
+    const { data: tutorRow, error: tutorErr } = await admin
+      .from('profiles')
+      .select('accepts_feedback_requests')
+      .eq('id', tutorId)
+      .maybeSingle();
+    if (!tutorErr && (tutorRow as { accepts_feedback_requests?: boolean | null } | null)?.accepts_feedback_requests === false) {
+      return NextResponse.json(
+        { error: 'not_accepting', message: 'This tutor is not giving feedback right now.' },
+        { status: 409 }
+      );
+    }
+
     const result = await createFeedbackRequest(admin, {
       childId,
       tutorId,
@@ -157,7 +171,8 @@ async function notifyTutor(
     // The title already names the student, so this says who asked instead of
     // repeating them — "this student" reads coldly about a child by name.
     message: `${childName}'s family would like a general update. No deadline.`,
-    link: '/tutor/clients',
+    // Opens the give-feedback sheet for this student straight away.
+    link: `/tutor/clients?feedback=${params.childId}`,
     metadata: { request_id: params.requestId, child_id: params.childId },
   });
 
@@ -194,7 +209,7 @@ async function notifyTutor(
     // Names the action, not the destination. "Open your clients" asks the
     // reader to know what Clients is and what to do once they are there;
     // /tutor/clients hosts FeedbackComposer, so this is where they write it.
-    cta: { label: 'Write the update', href: `${base}/tutor/clients` },
+    cta: { label: 'Write the update', href: `${base}/tutor/clients?feedback=${params.childId}` },
   });
 
   const result = await sendEmail({ to: tutor.email, subject, html, text });

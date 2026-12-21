@@ -270,6 +270,8 @@ export function renderSubscriptionReceiptHtml(
   opts: { appUrl?: string; forEmail?: boolean } = {}
 ): string {
   const { appUrl, forEmail = false } = opts;
+  // A crash course (migration 285): one payment for the whole course.
+  const isCourse = d.paymentType === 'course_fee';
 
   const rows: Array<[string, string]> = [
     ['Receipt / Transaction ID', d.transactionId],
@@ -277,7 +279,7 @@ export function renderSubscriptionReceiptHtml(
     ['Student', d.studentName],
     ['Tutor', d.tutorName],
     ['Class', d.className],
-    ['Billing period', `${fmtDate(d.periodStart)} – ${fmtDate(d.periodEnd)}`],
+    [isCourse ? 'Course access' : 'Billing period', `${fmtDate(d.periodStart)} – ${fmtDate(d.periodEnd)}`],
   ];
 
   const detailRows = rows
@@ -294,7 +296,7 @@ export function renderSubscriptionReceiptHtml(
   <div style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#ffffff;color:#111827;max-width:560px;margin:0 auto;padding:24px;">
     <div style="border-bottom:3px solid ${BRAND_GREEN};padding-bottom:16px;margin-bottom:24px;">
       <div style="font-size:22px;font-weight:800;color:${BRAND_GREEN};">iTutor</div>
-      <div style="font-size:13px;color:#6b7280;margin-top:2px;">Class subscription receipt</div>
+      <div style="font-size:13px;color:#6b7280;margin-top:2px;">${isCourse ? 'Course receipt' : 'Class subscription receipt'}</div>
     </div>
 
     <p style="font-size:15px;line-height:1.6;margin:0 0 20px;">
@@ -308,7 +310,7 @@ export function renderSubscriptionReceiptHtml(
 
     <table style="width:100%;border-collapse:collapse;border-top:1px solid #e5e7eb;margin-top:16px;">
       <tr>
-        <td style="padding:10px 0 4px;color:#6b7280;font-size:14px;">Monthly class fee</td>
+        <td style="padding:10px 0 4px;color:#6b7280;font-size:14px;">${isCourse ? 'Course fee (whole course)' : 'Monthly class fee'}</td>
         <td style="padding:10px 0 4px;color:#111827;font-size:14px;text-align:right;">${fmtMoney(d.amount, d.currency)}</td>
       </tr>${
         d.creditsApplied > 0
@@ -331,7 +333,11 @@ export function renderSubscriptionReceiptHtml(
 
     <div style="margin-top:20px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:14px;">
       <p style="margin:0;font-size:13px;line-height:1.6;color:#374151;">${
-        d.paymentType === 'credit_month'
+        isCourse
+          ? `<strong>This is a one-time payment, not a subscription.</strong> It covers
+        the whole course and you will never be charged again for it. If the tutor
+        cancels the course or removes you before it ends, you are refunded in full.`
+          : d.paymentType === 'credit_month'
           ? `<strong>This is a one-month purchase.</strong> It does not renew. To keep
         your place after this month, subscribe from the class page.`
           : d.creditsApplied > 0

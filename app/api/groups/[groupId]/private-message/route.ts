@@ -46,49 +46,47 @@ export async function POST(_req: NextRequest, { params }: Params) {
       return NextResponse.json({ error: 'You must be an approved group member to message the tutor' }, { status: 403 });
     }
 
-    // Check for existing conversation between student and tutor for this group
+    // Was there already a thread (in either participant order)? Only used to
+    // decide whether to notify the tutor below.
     const { data: existing } = await service
       .from('conversations')
       .select('id')
-      .eq('group_context_id', groupId)
-      .or(`participant_1_id.eq.${user.id},participant_2_id.eq.${user.id}`)
-      .or(`participant_1_id.eq.${group.tutor_id},participant_2_id.eq.${group.tutor_id}`)
+      .or(
+        `and(participant_1_id.eq.${user.id},participant_2_id.eq.${group.tutor_id}),and(participant_1_id.eq.${group.tutor_id},participant_2_id.eq.${user.id})`
+      )
+      .limit(1)
       .maybeSingle();
 
-    if (existing) {
-      return NextResponse.json({ conversationId: existing.id });
+    // Open (or reuse) it through the same database function every screen uses
+    // (migration 292), as the signed-in user, so the messaging rules apply here
+    // too. The old insert failed outright when the pair already had a thread
+    // without this group as context.
+    const { data: conversationId, error } = await supabase.rpc('get_or_create_conversation', {
+      p_other_id: group.tutor_id,
+      p_group_context_id: groupId,
+    });
+    if (error || !conversationId) {
+      return NextResponse.json({ error: error?.message || 'Could not open the conversation' }, { status: 403 });
     }
 
-    // Create new conversation
-    const { data: conversation, error } = await service
-      .from('conversations')
-      .insert({
-        participant_1_id: user.id,
-        participant_2_id: group.tutor_id,
-        initiated_by_id: user.id,
-        group_context_id: groupId,
-        status: 'ACCEPTED',
-      })
-      .select('id')
-      .single();
+    if (existing) {
+      return NextResponse.json({ conversationId });
+    }
 
-    if (error) throw error;
-
-    // Notify tutor of new private message request (non-critical)
+    // Notify tutor of the new private conversation (non-critical)
     try {
       await service.from('notifications').insert({
         user_id: group.tutor_id,
         type: 'new_message',
         title: 'New private message',
-        message: 'A group member has sent you a private message.',
-        link: `/tutor/messages/${conversation.id}`,
-        related_conversation_id: conversation.id,
+        message: 'A group member has opened a private conversation with you.',
+        link: `/tutor/messages/${conversationId}`,
       });
     } catch {
       // Do not fail conversation creation if notification insert fails.
     }
 
-    return NextResponse.json({ conversationId: conversation.id }, { status: 201 });
+    return NextResponse.json({ conversationId }, { status: 201 });
   } catch (err) {
     console.error('[POST /api/groups/[groupId]/private-message]', err);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

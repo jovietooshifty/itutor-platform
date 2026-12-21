@@ -12,6 +12,7 @@
  * existing /api/admin/accounts/[userId]/suspend.
  */
 
+import NumberInput from '@/components/ui/NumberInput';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -145,7 +146,7 @@ function SettingsForm({
       <span className="text-sm font-medium text-gray-800">{label}</span>
       <div className="mt-1 flex items-center gap-2">
         {opts.money ? <span className="text-sm text-gray-500">TT$</span> : null}
-        <input
+        <NumberInput
           type="number"
           inputMode="decimal"
           step={opts.money ? '0.01' : '1'}
@@ -486,7 +487,7 @@ function AdjustCard({ canEdit, onDone }: { canEdit: boolean; onDone: () => void 
           onChange={(e) => setEmail(e.target.value)}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"
         />
-        <input
+        <NumberInput
           type="number"
           step="0.01"
           placeholder="TT$ (e.g. -50)"

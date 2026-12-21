@@ -14,6 +14,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { ParentAccessError, requireParentContext } from '@/lib/server/parentAccess';
+import { relativeTime } from '@/lib/utils/relativeTime';
 
 export const dynamic = 'force-dynamic';
 
@@ -131,11 +132,8 @@ export async function GET(_request: NextRequest, { params }: Params) {
         // First name only. A review is public, but a parent browsing does not
         // need another family's child fully named back to them.
         who: (nameOf.get(r.student_id) ?? 'A student').split(' ')[0],
-        when: new Date(r.created_at).toLocaleDateString('en-TT', {
-          month: 'short',
-          year: 'numeric',
-          timeZone: 'America/Port_of_Spain',
-        }),
+        // "3 weeks ago", as on the student pages (owner, 13 Dec 2026).
+        when: relativeTime(r.created_at),
       }));
     } catch {
       reviews = [];

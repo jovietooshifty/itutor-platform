@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isPhysicalClassesEnabled, PHYSICAL_CLASSES_DISABLED_MESSAGE } from '@/lib/featureFlags/physicalClasses';
+import { isPhysicalClassesEnabled, PHYSICAL_CLASSES_DISABLED_MESSAGE, IN_PERSON_NEEDS_VERIFIED } from '@/lib/featureFlags/physicalClasses';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { seatState } from '@/lib/services/seatOccupancy';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
@@ -8,11 +8,17 @@ import { generateUpcomingSessions } from '@/lib/recurrence';
 import { canOpenPreorders } from '@/lib/services/secureSpotService';
 import { classOccupancy } from '@/lib/services/classOccupancy';
 import { syncScheduleSessions } from '@/lib/classes/scheduleSessions';
+import { applyClassBreakToNewOccurrences, loadClassBreak } from '@/lib/server/classBreak';
 import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { isPaidGroup } from '@/lib/payments/groupPricing';
+import { guardPricingChange } from '@/lib/classes/coursePricingGuard';
+import { isParentOfEnrolledChild } from '@/lib/server/parentClassAccess';
 import { canSeeClassLink, readClassLinkState } from '@/lib/classes/classLinkState';
-import { normalizeClassLinkUrl } from '@/lib/utils/meetingLink';
+import { normalizeClassLinkUrl, liveClassLink } from '@/lib/utils/meetingLink';
+import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
+import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
+import { classNameError } from '@/lib/classes/classNameRule';
 
 type Params = { params: Promise<{ groupId: string }> };
 function isSchemaMismatch(error: any): boolean {
@@ -101,7 +107,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       `,
       `
         id, name, description, tutor_id, subject, pricing, created_at,
-        max_students, price_per_session, price_monthly, pricing_model, cover_image, whatsapp_url, whatsapp_link,
+        max_students, price_per_session, price_monthly, price_per_course, pricing_model, cover_image, whatsapp_url, whatsapp_link,
         google_classroom_link, schedule_display, schedule_data, require_join_requests, visibility, status, secure_spot_enabled, end_date,
         tutor:profiles!groups_tutor_id_fkey(id, full_name, avatar_url),
         group_members(id, user_id, status, profile:profiles!group_members_user_id_fkey(id, full_name, avatar_url))
@@ -123,7 +129,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       // and this is the last resort, so there is nothing left to fall back to.
       `
         id, name, description, tutor_id, subject, pricing, created_at, archived_at, status,
-        max_students, price_per_session, price_monthly, pricing_model, require_join_requests, visibility,
+        max_students, price_per_session, price_monthly, price_per_course, pricing_model, require_join_requests, visibility,
         secure_spot_enabled, end_date, cover_image, form_level, topic,
         session_length_minutes, session_frequency, recurrence_type,
         grace_period_days, auto_suspend_missed_payment, google_classroom_link,
@@ -430,6 +436,17 @@ export async function GET(req: NextRequest, { params }: Params) {
       { userId: user?.id, email: user?.email },
       { groupId, tutorId: (group as any).tutor_id },
     );
+    // What Join opens right now: the tutor's own link as saved, or a generated
+    // link inside its 30 days. An expired generated link is withheld until the
+    // tutor generates a new one.
+    let classLinkForViewer: string | null = null;
+    if (maySeeClassLink && (group as any).meeting_link) {
+      try {
+        classLinkForViewer = liveClassLink(await readClassLinkState(service, groupId));
+      } catch (linkErr: any) {
+        console.warn('[GET /api/groups] class link state unavailable:', linkErr?.message);
+      }
+    }
 
     // Fetch sessions with upcoming occurrences (service client bypasses RLS so all users get schedule preview)
     let sessionsRaw: any[] | null = null;
@@ -521,21 +538,23 @@ export async function GET(req: NextRequest, { params }: Params) {
       // This runs on the service client, so RLS does not scope it.
       const { data: promos } = await service
         .from('group_promotions')
-        .select('id, kind, discount, student_cap, duration_days, created_at')
+        .select('id, kind, discount, student_cap, duration_days, created_at, expires_at, price_duration_months')
         .eq('group_id', groupId)
         .eq('active', true)
         .is('user_id', null)
+        // Class-wide kinds only: a coupon (migration 300) is a code-only
+        // discount and must never badge the class or leak its existence.
+        .in('kind', CLASS_WIDE_KINDS as string[])
         .order('created_at', { ascending: false });
 
       const now = new Date();
       for (const promo of promos ?? []) {
-        if (promo.kind === 'open-ended') { activePromotion = promo; break; }
-        if (promo.kind === 'early-bird' && promo.student_cap && approvedMembers.length < promo.student_cap) { activePromotion = promo; break; }
-        if (promo.kind === 'time-limited' && promo.duration_days) {
-          const exp = new Date(promo.created_at);
-          exp.setDate(exp.getDate() + promo.duration_days);
-          if (now < exp) { activePromotion = promo; break; }
-        }
+        // isPromotionLive: the legacy duration_days window AND an explicit
+        // end date (expires_at, "20% off until 15 January").
+        if (!isPromotionLive(promo as any, now)) continue;
+        if (promo.kind === 'early-bird' && !(promo.student_cap && approvedMembers.length < promo.student_cap)) continue;
+        activePromotion = promo;
+        break;
       }
     } catch { /* non-fatal */ }
 
@@ -608,12 +627,22 @@ export async function GET(req: NextRequest, { params }: Params) {
 
     const venueRaw = (group as any).venue ?? null;
     const venue = Array.isArray(venueRaw) ? (venueRaw[0] ?? null) : venueRaw;
-    const maySeeAddress =
+    let maySeeAddress =
       (group as any).venue_visibility === 'public' ||
       viewerMembership.enrolled ||
       viewerMembership.secured ||
       // The tutor's own class. They wrote the address.
       (!!user && user.id === (group as any).tutor_id);
+    // A parent whose child holds a seat sees what the child sees: the child has
+    // to be taken to the door, and the parent is who takes them. Asked only when
+    // there is an address still hidden, so the common request costs nothing.
+    if (!maySeeAddress && user && venue?.address_line) {
+      try {
+        maySeeAddress = await isParentOfEnrolledChild(service as any, user.id, groupId);
+      } catch (parentErr: any) {
+        console.warn('[GET /api/groups] parent address check failed:', parentErr?.message);
+      }
+    }
 
     const venueForViewer = venue
       ? {
@@ -628,17 +657,38 @@ export async function GET(req: NextRequest, { params }: Params) {
         }
       : null;
 
+    // Paused (tutor break): families see "Paused, not taking new students".
+    const classBreak = await loadClassBreak(service, groupId).catch(() => null);
+    // whatsapp_link is canonical (PATCH /api/classes/[id]/settings writes it,
+    // wa-redirect reads it); whatsapp_url is the legacy column.
+    const whatsapp = ((group as any).whatsapp_link || (group as any).whatsapp_url || '').trim() || null;
+    const classroom = ((group as any).google_classroom_link || '').trim() || null;
+    const communityLinks = {
+      whatsapp_link: maySeeClassLink ? whatsapp : null,
+      whatsapp_url: maySeeClassLink ? whatsapp : null,
+      google_classroom_link: maySeeClassLink ? classroom : null,
+      has_whatsapp_group: Boolean(whatsapp),
+      has_google_classroom: Boolean(classroom),
+    };
+
     return NextResponse.json({
       success: true,
       group: {
         ...group,
         group_members: undefined,
         venue: venueForViewer,
+        class_break: classBreak && classBreak.state !== 'none' ? classBreak : null,
         // See maySeeClassLink above. The generated-at stamp is dropped for
         // everyone: it only drives the tutor-side 30-day reuse rule, which
         // POST /meeting-link reads for itself.
-        meeting_link: maySeeClassLink ? (group.meeting_link ?? null) : null,
+        meeting_link: classLinkForViewer,
         meeting_link_generated_at: undefined,
+        // The WhatsApp group invite and the Classroom link are the same kind of
+        // secret as the class link: whoever holds one is in the group. Before
+        // the 21 Nov 2026 sprint they went to anyone, anonymous visitors
+        // included. Everyone else gets the two booleans, which is all the
+        // marketplace needs to show them as part of the class.
+        ...communityLinks,
         /** Per seat type: capacity, enrolled, remaining, full, price. */
         seat_availability: seats?.availability ?? null,
         /** True only when every seat type the class offers is full. */
@@ -673,8 +723,9 @@ export async function GET(req: NextRequest, { params }: Params) {
           // legacy shape while the modern one gated it. The class link is the
           // same story.
           venue: venueForViewer,
-          meeting_link: maySeeClassLink ? (group.meeting_link ?? null) : null,
+          meeting_link: classLinkForViewer,
           meeting_link_generated_at: undefined,
+          ...communityLinks,
           seat_availability: seats?.availability ?? null,
           seats_full: seats?.full ?? null,
           members: isAnonymous ? [] : group.group_members,
@@ -732,7 +783,17 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       .eq('id', groupId)
       .maybeSingle();
     const updates: Record<string, any> = {};
-    if (body.name !== undefined) updates.name = body.name.trim();
+    if (body.name !== undefined) {
+      if (body.name.trim().length > NAME_MAX_LENGTH) {
+        return NextResponse.json(
+          { error: `Class name must be ${NAME_MAX_LENGTH} characters or fewer` },
+          { status: 400 }
+        );
+      }
+      const nameErr = classNameError(body.name);
+      if (nameErr) return NextResponse.json({ error: nameErr }, { status: 400 });
+      updates.name = body.name.trim();
+    }
     if (body.description !== undefined) updates.description = body.description;
     if ((body as any).visibility !== undefined) updates.visibility = (body as any).visibility;
     if ((body as any).primary_channel !== undefined) updates.primary_channel = (body as any).primary_channel;
@@ -745,10 +806,20 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     if (body.goals !== undefined) updates.goals = body.goals;
     if ((body as any).session_length_minutes !== undefined) updates.session_length_minutes = (body as any).session_length_minutes;
     if ((body as any).session_frequency !== undefined) updates.session_frequency = (body as any).session_frequency;
-    if (body.price_per_session !== undefined) updates.price_per_session = body.price_per_session;
-    if ((body as any).price_per_course !== undefined) updates.price_per_course = (body as any).price_per_course;
-    if (body.price_monthly !== undefined) updates.price_monthly = body.price_monthly;
-    if (body.pricing_model !== undefined) updates.pricing_model = body.pricing_model;
+    // Pricing goes through the crash-course rules (lib/classes/coursePricingGuard):
+    // a crash course's price is locked once a student has paid, and a class is
+    // never flipped between one-time and recurring under paying families. For
+    // every other class the four fields pass straight through, as before.
+    {
+      const pricing = await guardPricingChange(service as any, groupId, {
+        pricing_model: body.pricing_model,
+        price_monthly: body.price_monthly,
+        price_per_course: (body as any).price_per_course,
+        price_per_session: body.price_per_session,
+      });
+      if (!pricing.ok) return NextResponse.json(pricing.body, { status: pricing.status });
+      Object.assign(updates, pricing.updates);
+    }
     if ((body as any).pricing_mode !== undefined) updates.pricing_mode = (body as any).pricing_mode;
     if ((body as any).availability_window !== undefined) updates.availability_window = (body as any).availability_window;
     if ((body as any).whatsapp_url !== undefined) updates.whatsapp_url = (body as any).whatsapp_url;
@@ -846,6 +917,19 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       // An existing physical class is left alone — only a CHANGE is refused.
       if (!isPhysicalClassesEnabled() && wantsFormat && rawFormat !== 'online') {
         return NextResponse.json({ error: PHYSICAL_CLASSES_DISABLED_MESSAGE }, { status: 400 });
+      }
+      // Verified tutors only (owner, 2026-11-16). Only a CHANGE to in person is
+      // refused, so an existing in-person class can still be edited.
+      // A superadmin acting as the tutor is not gated (matches the Settings tab).
+      if (wantsFormat && !actor.isAdminOverride && rawFormat !== 'online' && rawFormat !== (currentGroup as any)?.class_format) {
+        const { data: owner } = await service
+          .from('profiles')
+          .select('tutor_verification_status')
+          .eq('id', (currentGroup as any)?.tutor_id ?? user.id)
+          .maybeSingle();
+        if (owner?.tutor_verification_status !== 'VERIFIED') {
+          return NextResponse.json({ error: IN_PERSON_NEEDS_VERIFIED }, { status: 403 });
+        }
       }
       if (wantsFormat && !FORMATS.includes(rawFormat)) {
         return NextResponse.json({ error: 'Unknown class format.' }, { status: 400 });
@@ -1079,6 +1163,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         });
         if (!scheduleSync.ok) {
           console.error('[PATCH /api/groups/[groupId]] schedule sync failed:', scheduleSync.detail);
+        } else if (scheduleSync.createdOccurrences > 0) {
+          // Sessions generated inside a class break are cancelled at once.
+          await applyClassBreakToNewOccurrences(service, groupId);
         }
       } catch (syncErr) {
         console.error('[PATCH /api/groups/[groupId]] schedule sync threw:', syncErr);

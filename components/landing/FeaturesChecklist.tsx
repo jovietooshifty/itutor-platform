@@ -40,7 +40,7 @@ export default function FeaturesChecklist() {
         </svg>
       ),
       title: 'Trusted iTutors',
-      description: 'Verified educators with proven track records of student success.',
+      description: 'Caribbean educators with proven track records of student success.',
     },
     {
       icon: (

@@ -35,6 +35,7 @@ export async function POST(request: NextRequest) {
       childId?: string;
       groupId?: string;
       seatType?: string;
+      couponCode?: string;
     };
     const { childId, groupId } = body;
     // Only 'physical' is meaningful here; anything else is online, which is what
@@ -72,6 +73,7 @@ export async function POST(request: NextRequest) {
       payerId: parentProfile.id,
       payerEmail,
       seatType: seatTypeFromBody,
+      couponCode: typeof body.couponCode === 'string' ? body.couponCode : null,
     });
 
     return NextResponse.json(result.body, { status: result.status });

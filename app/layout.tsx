@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import MobileViewportGuard from '@/components/MobileViewportGuard';
 import './globals.css';
 import { Inter, Space_Grotesk, Archivo } from 'next/font/google';
 import localFont from 'next/font/local';
@@ -39,6 +40,14 @@ const atkinson = localFont({
   variable: '--font-atkinson',
   display: 'swap',
 });
+
+// viewport-fit=cover lets env(safe-area-inset-*) report the notch and home-bar
+// insets, which the new UI's header, bottom nav and page padding rely on.
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
 
 export const metadata: Metadata = {
   title: 'iTutor - Caribbean Education Platform',
@@ -92,6 +101,7 @@ export default function RootLayout({
     >
       <body>
         <SuppressHydrationWarnings />
+        <MobileViewportGuard />
         <AuthProvider>
           {children}
           <ImpersonationBanner />

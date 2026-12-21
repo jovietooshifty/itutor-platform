@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useState } from 'react';
 import type { GroupFilters } from '@/lib/types/groups';
 import SubjectMultiSelect from '@/components/SubjectMultiSelect';
@@ -118,7 +119,7 @@ export default function GroupFiltersPanel({ filters, onChange }: GroupFiltersPro
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1">Min price</label>
-              <input
+              <NumberInput
                 type="number"
                 min={0}
                 value={filters.min_price ?? ''}
@@ -134,7 +135,7 @@ export default function GroupFiltersPanel({ filters, onChange }: GroupFiltersPro
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1">Max price</label>
-              <input
+              <NumberInput
                 type="number"
                 min={0}
                 value={filters.max_price ?? ''}

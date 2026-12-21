@@ -41,7 +41,7 @@ export async function GET(_req: NextRequest) {
           id, name, cover_image, subject, tutor_id, end_date,
           class_format, price_online_ttd, price_physical_ttd,
           venue:venues(id, name, region:regions(id, name)),
-          tutor:profiles!tutor_id ( id, full_name, avatar_url )
+          tutor:profiles!tutor_id ( id, full_name, display_name, avatar_url )
         )
       `;
     const HEAD_FULL = `

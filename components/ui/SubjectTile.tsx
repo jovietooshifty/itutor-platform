@@ -1,15 +1,20 @@
 'use client';
 
 /**
- * SubjectTile — a square tile showing a subject's two-letter code, giving
- * every class a recognisable colour without photos.
+ * SubjectTile — a square tile in the subject's colour, giving every class a
+ * recognisable colour without photos.
+ *
+ * NO LETTERS (owner, 13 Dec 2026: "remove the two letter icons"). The tile
+ * used to print a two-letter subject code ("MA", "HI", "CH"); it now carries a
+ * neutral class glyph instead. `code` is still accepted so existing callers
+ * keep compiling, but it is never shown.
  *
  * Assign a colour per subject once and keep it everywhere the subject appears,
- * in the parent and student apps alike. Codes are always ink, in the display
- * face at 15px, on all four fills.
+ * in the parent and student apps alike (subjectColor in
+ * components/parent/v2/subjectTile.ts does this).
  *
  * Decorative: the subject name is always in the row text beside it, so the
- * tile is hidden from assistive technology rather than read out as "MA".
+ * tile is hidden from assistive technology.
  */
 
 import { cn } from '@/lib/utils';
@@ -17,8 +22,11 @@ import { cn } from '@/lib/utils';
 export type SubjectColor = 'green' | 'yellow' | 'orange' | 'sage';
 
 export interface SubjectTileProps {
-  /** Two-letter subject code, e.g. "MA". */
-  code: string;
+  /**
+   * @deprecated No longer rendered (13 Dec 2026). Kept so callers that still
+   * pass the subject code compile; it may be omitted.
+   */
+  code?: string;
   color?: SubjectColor;
   /** Pixel size of the square. Default 52. */
   size?: number;
@@ -33,7 +41,6 @@ const COLORS: Record<SubjectColor, string> = {
 };
 
 export function SubjectTile({
-  code,
   color = 'green',
   size = 52,
   className,
@@ -43,13 +50,11 @@ export function SubjectTile({
       aria-hidden
       style={{ width: size, height: size }}
       className={cn(
-        'inline-flex flex-none items-center justify-center rounded-ds-sm',
-        'font-display font-extrabold text-[15px] leading-none text-ink',
+        'inline-flex flex-none items-center justify-center rounded-ds-sm text-ink',
         COLORS[color],
         className
       )}
     >
-      {code}
     </span>
   );
 }

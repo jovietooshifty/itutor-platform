@@ -10,10 +10,12 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, GraduationCap } from 'lucide-react';
+import { NavRow } from '@/components/ui';
 
 type OwnClass = { id: string; name: string; subject: string | null };
 
-export default function ParentOwnClassesCard() {
+/** `variant="ds"`: the new UI's rows (parent Home with the flag on). */
+export default function ParentOwnClassesCard({ variant = 'legacy' }: { variant?: 'legacy' | 'ds' } = {}) {
   const [classes, setClasses] = useState<OwnClass[]>([]);
 
   useEffect(() => {
@@ -26,6 +28,19 @@ export default function ParentOwnClassesCard() {
   }, []);
 
   if (classes.length === 0) return null;
+
+  if (variant === 'ds') {
+    return (
+      <section aria-labelledby="parent-own-classes" className="flex flex-col gap-ds-3">
+        <h2 id="parent-own-classes" className="m-0 font-display text-[18px] font-extrabold text-ink">
+          Your own classes
+        </h2>
+        {classes.map((c) => (
+          <NavRow key={c.id} title={c.name} meta={c.subject ?? undefined} href={`/student/classes/${c.id}`} />
+        ))}
+      </section>
+    );
+  }
 
   return (
     <div className="rounded-2xl border border-border bg-background p-4">

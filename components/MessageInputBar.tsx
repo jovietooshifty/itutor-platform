@@ -3,6 +3,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { FaceSmileIcon, PaperClipIcon, MicrophoneIcon, TrashIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
 import { PauseIcon, PlayIcon } from '@heroicons/react/24/solid';
+import { MESSAGE_ATTACHMENT_ACCEPT } from '@/lib/utils/messageAttachments';
+import { createVoiceRecorder, voiceBlob, VOICE_NOTE_MAX_SECONDS } from '@/lib/messaging/media';
 
 const EMOJIS = ['😀','😊','👍','❤️','😂','🎉','🔥','✨','🙏','👋','😅','🤔','😍','🥳','💯','📎','🎤','📷','✅','❌'];
 const WAVEFORM_BARS = 24;
@@ -68,13 +70,14 @@ export default function MessageInputBar({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      const mr = new MediaRecorder(stream);
+      // Opus ~24 kbps where the browser can (Safari: AAC/MP4) — lib/messaging/media.
+      const mr = createVoiceRecorder(stream);
       chunksRef.current = [];
       mr.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
       mr.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        const blob = voiceBlob(chunksRef.current, mr);
         if (blob.size > 0) {
           if (sendAfterStopRef.current && onVoiceRecordAndSend) onVoiceRecordAndSend(blob);
           else onVoiceRecord?.(blob);
@@ -141,6 +144,12 @@ export default function MessageInputBar({
     setElapsedSec(0);
     setWaveform(Array(WAVEFORM_BARS).fill(0));
   };
+
+  // Voice notes are capped at two minutes: send what was recorded.
+  useEffect(() => {
+    if (recording && elapsedSec >= VOICE_NOTE_MAX_SECONDS) stopAndSendVoice();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording, elapsedSec]);
 
   const togglePauseVoice = () => {
     const mr = mediaRecorderRef.current;
@@ -270,7 +279,7 @@ export default function MessageInputBar({
               {/* Attach file */}
               {onFileSelect && (
                 <>
-                  <input ref={fileInputRef} type="file" className="hidden" accept="image/*,.pdf,.doc,.docx,.txt" onChange={handleFileChange} />
+                  <input ref={fileInputRef} type="file" className="hidden" accept={MESSAGE_ATTACHMENT_ACCEPT} onChange={handleFileChange} />
                   <button type="button" onClick={() => fileInputRef.current?.click()} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-200 hover:text-gray-700" aria-label="Attach file">
                     <PaperClipIcon className="w-5 h-5" />
                   </button>

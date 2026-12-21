@@ -24,13 +24,14 @@
 // clash — is re-run below rather than skipped, because those protect the class
 // rather than the payment.
 
+import { isEnrollableStatus } from '@/lib/payments/groupPricing';
 import { NextRequest, NextResponse } from 'next/server';
 import { isPhysicalClassesEnabled, PHYSICAL_CLASSES_DISABLED_MESSAGE } from '@/lib/featureFlags/physicalClasses';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { canTakeSeat, seatConfigFromRow } from '@/lib/services/seatOccupancy';
 import { formatOffersSeat, type SeatType } from '@/lib/utils/seatCapacity';
-import { findGroupEnrollmentConflict, conflictMessage } from '@/lib/services/scheduleConflict';
 import { resolveClassJoinGate } from '@/lib/server/classJoinRequests';
+import { classBreakRefusal } from '@/lib/server/classBreak';
 import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 
@@ -96,7 +97,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (!group) return NextResponse.json({ error: 'Class not found' }, { status: 404 });
 
     const g = group as any;
-    if (g.status !== 'PUBLISHED') {
+    // A private class saved from Settings is stored as DRAFT but is running.
+    if (!isEnrollableStatus(g)) {
       return NextResponse.json({ error: 'This class is not open for enrolment.' }, { status: 404 });
     }
     // The tutor's own switch. Checked server-side rather than trusted from the
@@ -106,6 +108,10 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
     if (g.tutor_id === user.id) {
       return NextResponse.json({ error: 'You cannot enrol in your own class.' }, { status: 403 });
+    }
+    {
+      const paused = await classBreakRefusal(admin, groupId);
+      if (paused) return NextResponse.json(paused.body, { status: paused.status });
     }
 
     // Seat rules, the same two the card path applies.
@@ -151,10 +157,9 @@ export async function POST(req: NextRequest, { params }: Params) {
       );
     }
 
-    const conflict = await findGroupEnrollmentConflict(admin, user.id, groupId);
-    if (conflict) {
-      return NextResponse.json({ error: conflictMessage(conflict) }, { status: 409 });
-    }
+    // A schedule clash is a warning, not a refusal: the screen shows it before
+    // the person confirms (/api/schedule-conflict, /api/parent/booking/check), and
+    // the choice stays theirs.
 
     // The seat's own price when the tutor set one, otherwise the class price.
     const seatPrice =

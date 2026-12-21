@@ -17,6 +17,12 @@ export interface NavItem {
   label: string;
   icon: IconName;
   badge?: boolean;
+  /** A number in place of the dot (unread messages). 0 or absent = none. */
+  count?: number;
+  /** Section heading this item starts under, in the lg sidebar only. */
+  group?: string;
+  /** Sidebar only: never in the phone tab bar (tutor Grow / Account items). */
+  sideOnly?: boolean;
 }
 
 export interface BottomNavProps {
@@ -45,22 +51,25 @@ export function BottomNav({
     <nav
       aria-label="Main"
       className={cn(
-        'flex items-start justify-around gap-ds-1h bg-ink px-1 pt-[10px] pb-3',
+        // The bottom safe area (home indicator) is added under the 12px, so
+        // labels never sit on it. 0 without viewport-fit=cover.
+        'flex items-start justify-around gap-ds-1h bg-ink px-1 pt-[10px] pb-[calc(12px+env(safe-area-inset-bottom,0px))]',
         className
       )}
     >
-      {items.map((item) => {
+      {items.filter((item) => !item.sideOnly).map((item) => {
         const current = item.id === active;
         return (
           <button
             key={item.id}
             type="button"
             aria-current={current ? 'page' : undefined}
+            data-tour={`nav-${item.id}`}
             onClick={onSelect ? () => onSelect(item.id) : undefined}
             className={cn(
               'relative flex w-[70px] flex-col items-center gap-ds-1',
               'border-0 bg-transparent p-0 font-body cursor-pointer',
-              'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand focus-visible:rounded-ds-sm',
+              'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand focus-visible:rounded-ds-sm',
               current ? 'text-ink' : 'text-on-ink-subtle'
             )}
           >
@@ -82,10 +91,17 @@ export function BottomNav({
               {item.label}
             </span>
 
-            {item.badge ? (
+            {item.count ? (
+              <i
+                aria-label={`${item.count} unread`}
+                className="absolute -top-1 right-2 min-w-[18px] rounded-full bg-danger px-1 text-center text-[10px] font-extrabold not-italic leading-[18px] text-white"
+              >
+                {item.count > 9 ? '9+' : item.count}
+              </i>
+            ) : item.badge ? (
               <i
                 aria-label="Needs attention"
-                className="absolute top-0 right-3 h-[10px] w-[10px] rounded-ds-xs bg-danger border-bold border-ink"
+                className="absolute top-0 right-3 h-[10px] w-[10px] rounded-ds-xs bg-danger bw-bold border-ink"
               />
             ) : null}
           </button>

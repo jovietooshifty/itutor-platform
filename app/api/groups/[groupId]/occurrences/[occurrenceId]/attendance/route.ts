@@ -65,10 +65,13 @@ export async function GET(_req: NextRequest, { params }: Params) {
   if ('error' in auth) return auth.error;
   const { admin, group } = auth;
 
+  // Scoped to this class, so a tutor cannot read another class's register by
+  // pairing their own class id with someone else's occurrence id.
   const { data: occurrence } = await admin
     .from('group_session_occurrences')
-    .select('id, scheduled_start_at, scheduled_end_at, status, cancelled_at')
+    .select('id, scheduled_start_at, scheduled_end_at, status, cancelled_at, session:group_sessions!inner(group_id)')
     .eq('id', occurrenceId)
+    .eq('session.group_id', groupId)
     .maybeSingle();
 
   if (!occurrence) return NextResponse.json({ error: 'not_found' }, { status: 404 });
@@ -158,6 +161,19 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   const marks = Array.isArray(body.marks) ? body.marks : [];
   if (marks.length === 0) return NextResponse.json({ saved: 0 });
+
+  // The occurrence must belong to this class, and have started: attendance is
+  // a fact about a session that happened.
+  const { data: occ } = await admin
+    .from('group_session_occurrences')
+    .select('id, scheduled_start_at, session:group_sessions!inner(group_id)')
+    .eq('id', occurrenceId)
+    .eq('session.group_id', groupId)
+    .maybeSingle();
+  if (!occ) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+  if (new Date((occ as any).scheduled_start_at).getTime() > Date.now()) {
+    return NextResponse.json({ error: 'not_started' }, { status: 409 });
+  }
 
   const nowIso = new Date().toISOString();
 

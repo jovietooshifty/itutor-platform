@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useProfile } from '@/lib/hooks/useProfile';
@@ -799,7 +800,7 @@ function ToolsAiPageContent() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-gray-500">Custom:</span>
-                  <input
+                  <NumberInput
                     type="number"
                     min={1}
                     value={customMarks}

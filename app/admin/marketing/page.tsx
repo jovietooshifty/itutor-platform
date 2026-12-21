@@ -12,6 +12,8 @@
  * Data: GET /api/admin/marketing/dashboard?range= (migrations 312, 313).
  */
 
+import DateInput from '@/components/ui/DateInput';
+import NumberInput from '@/components/ui/NumberInput';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -138,15 +140,15 @@ function GoalCard({ summary, onSaved }: { summary: Summary; onSaved: () => void 
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-gray-700">
               Goal
-              <input type="number" min={1} value={goal} onChange={(e) => setGoal(e.target.value)} className="ml-1 w-28 rounded border border-gray-300 px-2 py-1" />
+              <NumberInput type="number" min={1} value={goal} onChange={(e) => setGoal(e.target.value)} className="ml-1 w-28 rounded border border-gray-300 px-2 py-1" />
             </label>
             <label className="text-gray-700">
               Days
-              <input type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} className="ml-1 w-20 rounded border border-gray-300 px-2 py-1" />
+              <NumberInput type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} className="ml-1 w-20 rounded border border-gray-300 px-2 py-1" />
             </label>
             <label className="text-gray-700">
               Start date
-              <input type="date" value={launch} onChange={(e) => setLaunch(e.target.value)} className="ml-1 rounded border border-gray-300 px-2 py-1" />
+              <DateInput type="date" value={launch} onChange={(e) => setLaunch(e.target.value)} className="ml-1 rounded border border-gray-300 px-2 py-1" />
             </label>
             <button type="button" disabled={saving} onClick={() => void save()} className="rounded-lg bg-itutor-green px-3 py-1 font-semibold text-white disabled:opacity-40">
               {saving ? 'Saving…' : 'Save'}

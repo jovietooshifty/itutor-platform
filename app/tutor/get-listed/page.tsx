@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { Suspense, useEffect, useRef, useState, Fragment } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -11,6 +12,7 @@ import { useAutosave } from '@/lib/hooks/useAutosave';
 import { supabase } from '@/lib/supabase/client';
 import SaveStatus from '@/components/SaveStatus';
 import TutorShell from '@/components/tutor/TutorShell';
+import VerificationStatusCard from '@/components/tutor/verificationV2/VerificationStatusCard';
 import PayoutSetupModal from '@/components/tutor/PayoutSetupModal';
 import {
   getTutorAvailabilityRules,
@@ -143,7 +145,7 @@ function GetListedContent() {
   // ── Autosave ────────────────────────────────────────────────────────────────
   const nameSave = useAutosave({
     value: displayName,
-    enabled: !!profile?.id,
+    enabled: false, // the name is set in verification (the name on the ID), never typed here
     validate: (v) => (v.trim() ? null : 'Enter a name to save'),
     save: async (v) => {
       const { error } = await supabase.from('profiles').update({ display_name: v.trim() }).eq('id', profile!.id);
@@ -463,6 +465,9 @@ function GetListedContent() {
         </div>
       </div>
 
+      {/* Teacher verification: its own card, not counted in the listing requirements above. */}
+      <VerificationStatusCard />
+
       {/* 1. Avatar */}
       <SectionShell done={completion.avatar} title="Profile picture" subtitle="A clear, friendly headshot helps students trust you.">
         <div className="flex items-center gap-5">
@@ -485,20 +490,12 @@ function GetListedContent() {
       </SectionShell>
 
       {/* 2. Display name */}
-      <SectionShell done={!!profile.display_name || !!profile.full_name} title="Your name" subtitle="This is how your name appears on your profile and classes. Your username stays private.">
-        <input
-          type="text"
-          value={displayName}
-          onChange={(e) => setDisplayName(e.target.value)}
-          onBlur={() => void nameSave.flush()}
-          maxLength={60}
-          placeholder="e.g. Kelon Rashad"
-          className="w-full px-3 py-2.5 rounded-xl border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-        />
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">Shown publicly on your tutor profile and group classes. Not your login username.</p>
-          <SaveStatus state={nameSave} />
-        </div>
+      <SectionShell done={!!profile.full_name} title="Your name" subtitle="Your first and last name, exactly as on your government ID. It is the only name students and parents see.">
+        <p className="text-sm font-semibold text-ink">{profile.full_name || 'Not set yet'}</p>
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          It is set when you verify your ID.{' '}
+          <Link href="/tutor/verification-v2" className="font-semibold text-brand-deep underline">Go to verification</Link>
+        </p>
       </SectionShell>
 
       {/* 3. Bio */}
@@ -621,7 +618,7 @@ function GetListedContent() {
                   <span className="w-36 text-sm font-medium text-ink truncate">{label}</span>
                   <div className="relative">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">TTD</span>
-                    <input
+                    <NumberInput
                       type="number"
                       min={0}
                       value={rateInputs[s.subject_id] ?? ''}
@@ -698,7 +695,7 @@ function GetListedContent() {
             <span className="text-xs text-muted-foreground shrink-0">Apply same rate to all:</span>
             <div className="relative">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted-foreground">TTD</span>
-              <input
+              <NumberInput
                 type="number"
                 min={0}
                 value={applyAllInput}
@@ -835,9 +832,9 @@ function SectionShell({ done, title, subtitle, children, optional }: { done: boo
           <h2 className="font-semibold text-ink">{title}</h2>
           <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
         </div>
-        {optional && !done ? (
-          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full shrink-0 bg-sky/20 text-sky-700">Optional</span>
-        ) : (
+        {/* No "Optional" pill (21 Nov 2026 sprint): an optional section that
+            isn't done simply shows no status. */}
+        {optional && !done ? null : (
           <span className={cn('text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full shrink-0', done ? 'bg-brand/15 text-brand-deep' : 'bg-muted text-muted-foreground')}>
             {done ? 'Complete' : 'Incomplete'}
           </span>

@@ -20,9 +20,13 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { supabase } from '@/lib/supabase/client';
+import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
 import { getDisplayName } from '@/lib/utils/displayName';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import UserAvatar from '@/components/UserAvatar';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
+import ParentExploreV2 from '@/components/parent/v2/ParentExploreV2';
+import ParentExploreFilters from '@/components/parent/v2/ParentExploreFilters';
 import { cn } from '@/lib/utils';
 import { Search, Star, Heart, Calendar, Clock, Users, GraduationCap, Flame, X, Check, Video, Sparkles, ChevronDown, MapPin } from 'lucide-react';
 import {
@@ -32,7 +36,7 @@ import {
   type LocationFilterState,
 } from '@/lib/classes/locationFilter';
 import LocationFilter from '@/components/marketplace/LocationFilter';
-import ClassCard from '@/components/marketplace/ClassCard';
+import ClassCard, { classCardColor } from '@/components/marketplace/ClassCard';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
 import {
@@ -44,7 +48,8 @@ import {
   type ScheduleEntry,
   type TimeBand,
 } from '@/lib/utils/scheduleFormat';
-import { formatLevel } from '@/lib/utils/formatLevel';
+import { classLevelShort } from '@/lib/classes/classTypeLine';
+import { classBreakState } from '@/lib/classes/classBreak';
 import { classCapacityDisplay, capacityLabel } from '@/lib/utils/classCapacity';
 import {
   ANY_PRICE,
@@ -108,6 +113,8 @@ type GroupLesson = {
   /** Structured weekly pattern — drives the day / time-of-day filters. */
   scheduleEntries: ScheduleEntry[];
   monthlyPrice: number;
+  /** A crash course's one-time fee (pricing_model 'ONE_TIME'); null otherwise. */
+  coursePrice?: number | null;
   seats: { taken: number; total: number | null };
   sessionLength: number | null;
   /**
@@ -117,6 +124,15 @@ type GroupLesson = {
    */
   tutorRating: number | null;
   tutorReviews: number;
+  /** The school the class's tutor teaches at, for the School filter. */
+  tutorInstitutionId?: string | null;
+  tutorSchool?: string | null;
+  /**
+   * The class's OWN rating (group_reviews, the 3-category class ratings), from
+   * /api/groups/ratings. The new-UI card shows this; null with no ratings.
+   */
+  classRating: number | null;
+  classReviews: number;
   tags: string[];
   color: string;
   description?: string | null;
@@ -130,6 +146,8 @@ type GroupLesson = {
   feedbackMode?: string | null;
   parentFeedbackPrice?: number | null;
   activePromotion?: { id: string; kind: string; discount: number; student_cap: number | null; duration_days: number | null } | null;
+  /** Tutor break: listed, but not taking new students. */
+  classBreak?: { closedToNewStudents: boolean; until: string | null } | null;
   /** Set when the class hasn't started and the tutor has opened preorders. */
   preorder?: { firstSession: string; releaseDate: string; shortClass: boolean } | null;
 };
@@ -162,6 +180,22 @@ function formatHHMM(t: string) {
 }
 
 const SUBJECT_CHIPS = ['All', 'Maths', 'English', 'Physics', 'Chemistry', 'Biology', 'SEA'];
+
+/**
+ * The weekly pattern as the Explore card should read it (owner, 13 Dec 2026:
+ * one rule, a real "Sun • Wed • 4:00 PM" whenever sessions exist). A class
+ * whose days all start at the same time but run different lengths (Sun & Fri
+ * 90 min, Thu 60 min) is one start time, not "Times vary": the durations are
+ * dropped so the card shows the start time alone. Only the card and the
+ * compact line read durations; the day/time filters use day and start.
+ */
+function cardEntries(entries: ScheduleEntry[]): ScheduleEntry[] {
+  if (entries.length < 2) return entries;
+  const starts = new Set(entries.map((e) => e.time));
+  const lengths = new Set(entries.map((e) => Number(e.durationMin) || 0));
+  if (starts.size === 1 && lengths.size > 1) return entries.map((e) => ({ ...e, durationMin: 0 }));
+  return entries;
+}
 
 // Square frame, matching the card's rounded-rect language. Shows the tutor's
 // picture when they have one and falls back to initials when they don't.
@@ -297,7 +331,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
   // The only thing the variant decides. Everything below is shared.
   const classHref = (id) => (isParent ? `/parent/classes/${id}` : `/student/explore/${id}`);
   const enrolledClassHref = (id) => (isParent ? `/parent/classes/${id}` : `/student/classes/${id}`);
-  const tutorHref = (id) => (isParent ? `/parent/tutors/${id}` : `/student/tutors/${id}/book`);
+  const tutorHref = (id) => (isParent ? `/parent/tutors/${id}` : `/student/tutors/${id}`);
   const { profile, loading } = useProfile();
   const router = useRouter();
   const [tutors, setTutors] = useState<Tutor[]>([]);
@@ -322,10 +356,21 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
   const [selectedRating, setSelectedRating] = useState<number | null>(null);
   const [priceBand, setPriceBand] = useState<string>(ANY_PRICE);
   const [selectedSchool, setSelectedSchool] = useState<string>('');
+  // How many pages of tutors / classes are on screen. Both lists grow by one page each time
+  // "Load more" is pressed; a new search or filter starts again from the first page.
   const [currentPage, setCurrentPage] = useState(1);
+  const [lessonPages, setLessonPages] = useState(1);
   const [sortOrder, setSortOrder] = useState<'relevance' | 'price_low' | 'rating_high'>('relevance');
   const [tab, setTab] = useState<'lessons' | 'tutors'>('lessons');
+  // ?tab=tutors opens the 1:1 tab (student Home's "Book a 1:1 tutor" quest).
+  // Read after mount, not in the initialiser, so server and client agree.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'tutors') setTab('tutors');
+  }, []);
   const [activeChip, setActiveChip] = useState('All');
+  // Only the new parent Explore uses this: its frames collapse the filter
+  // pills into one Filters button, which opens a sheet.
+  const [parentFiltersOpen, setParentFiltersOpen] = useState(false);
   // Day / time-of-day narrowing. Both multi-select; a lesson matches when one of
   // its recurring sessions satisfies every active filter, and a tutor matches
   // when one of their weekly availability windows does.
@@ -347,6 +392,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
   const [joiningLesson, setJoiningLesson] = useState(false);
   const [joinLesson, setJoinLesson] = useState<GroupLesson | null>(null);
   const TUTORS_PER_PAGE = 12;
+  const LESSONS_PER_PAGE = 24;
 
   useEffect(() => {
     if (loading) return;
@@ -388,8 +434,8 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
       }
       
       const tutorSelectTiers = [
-        'id, full_name, username, display_name, avatar_url, profile_banner_url, updated_at, institution_id, country, bio, tutor_verification_status, teaching_mode, tutor_type',
-        'id, full_name, username, display_name, avatar_url, updated_at, institution_id, country, bio, tutor_verification_status, teaching_mode, tutor_type',
+        'id, full_name, username, display_name, avatar_url, profile_banner_url, updated_at, institution_id, school, country, bio, tutor_verification_status, teaching_mode, tutor_type',
+        'id, full_name, username, display_name, avatar_url, updated_at, institution_id, school, country, bio, tutor_verification_status, teaching_mode, tutor_type',
         'id, full_name, username, display_name, avatar_url, country, bio, tutor_verification_status, teaching_mode, tutor_type',
         'id, full_name, username, display_name, avatar_url, country, bio, tutor_verification_status',
         'id, full_name, username, display_name, country, bio, tutor_verification_status',
@@ -606,28 +652,8 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     }
   }
 
-  const SUBJECT_STYLE: Record<string, { color: string }> = {
-    math: { color: 'from-coral to-peach' },
-    physics: { color: 'from-sky to-lavender' },
-    chemistry: { color: 'from-brand-deep to-forest' },
-    biology: { color: 'from-brand to-brand-deep' },
-    english: { color: 'from-lavender to-brand-soft' },
-    history: { color: 'from-peach to-coral' },
-    economics: { color: 'from-peach to-coral' },
-    information: { color: 'from-sky to-lavender' },
-    spanish: { color: 'from-coral to-peach' },
-    french: { color: 'from-sky to-lavender' },
-    sea: { color: 'from-brand to-brand-deep' },
-    accounting: { color: 'from-peach to-coral' },
-  };
-
-  function getSubjectStyle(subject: string) {
-    const lower = (subject || '').toLowerCase();
-    for (const [key, val] of Object.entries(SUBJECT_STYLE)) {
-      if (lower.includes(key)) return val;
-    }
-    return { color: 'from-brand to-brand-deep' };
-  }
+  // Shared with the tutor create-class preview, so both draw the same card.
+  const getSubjectStyle = (subject: string) => ({ color: classCardColor(subject) });
 
   async function fetchGroupLessons() {
     setLoadingGroupLessons(true);
@@ -672,9 +698,9 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
 
       // Fetch tutor names, tutor ratings, enrollment status, server-side member
       // counts and the marketplace ranking in parallel
-      const [{ data: tutorProfiles }, { data: tutorRatingRows }, { data: memberRows }, { data: subEnrollments }, countsRes, { data: rankRows }] = await Promise.all([
+      const [{ data: tutorProfiles }, { data: tutorRatingRows }, { data: memberRows }, { data: subEnrollments }, countsRes, { data: rankRows }, classRatingsRes] = await Promise.all([
         tutorIds.length
-          ? supabase.from('profiles').select('id, full_name, display_name, avatar_url, is_dev_account').in('id', tutorIds)
+          ? supabase.from('profiles').select('id, full_name, display_name, avatar_url, is_dev_account, institution_id, school').in('id', tutorIds)
           : Promise.resolve({ data: [] as any[] }),
         // The Rating filter has to mean something on this tab too. Classes have
         // no rating of their own yet, so it goes on the tutor who runs them.
@@ -699,7 +725,12 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           .from('group_marketplace_rankings')
           .select('group_id, pin_rank, tutor_pin_rank, ranking_score')
           .in('group_id', groupIds),
+        // Each class's own rating for the card. A failure only drops the stars.
+        fetch(`/api/groups/ratings?ids=${groupIds.join(',')}`, { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : { ratings: {} }))
+          .catch(() => ({ ratings: {} })),
       ]);
+      const classRatings: Record<string, { average: number; count: number }> = classRatingsRes?.ratings ?? {};
 
       // Remove groups owned by dev-account tutors — but dev-account viewers
       // (test/QA students) still see them, mirroring the viewer is_dev_account
@@ -798,9 +829,13 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           tutorId: g.tutor_id,
           // The profiles row can be absent (RLS, deleted tutor), so guard.
           tutorAvatar: tutor?.avatar_url ?? null,
+          tutorInstitutionId: tutor?.institution_id ?? null,
+          tutorSchool: tutor?.school ?? null,
           tutorHue: 145,
           subject: g.subject || 'General',
-          level: formatLevel(g.form_level || g.difficulty || ''),
+          // The level without its age range: "Form 4", never "Form 4 (14–15)"
+          // (owner, 13 Dec 2026).
+          level: classLevelShort(g.form_level || g.difficulty || '') ?? '',
           ...(() => {
             const entries = parseScheduleData(g.schedule_data);
             const compact = scheduleToCompact(entries);
@@ -811,13 +846,21 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
             };
           })(),
           time: '',
-          monthlyPrice: Number(g.price_monthly ?? g.price_per_session ?? g.price_per_course ?? 0),
+          // A crash course carries its fee in BOTH: monthlyPrice keeps the price
+          // filter and the "is this paid?" checks working, and coursePrice
+          // makes the card say "TT$X total · Pay once" instead of "/month".
+          monthlyPrice: g.pricing_model === 'ONE_TIME'
+            ? Number(g.price_per_course ?? 0)
+            : Number(g.price_monthly ?? g.price_per_session ?? g.price_per_course ?? 0),
+          coursePrice: g.pricing_model === 'ONE_TIME' ? Number(g.price_per_course ?? 0) : null,
           seats: { taken: memberCountMap.get(g.id) ?? 0, total: g.max_students ?? null },
           sessionLength: g.session_length_minutes ?? null,
           ...(() => {
             const tally = ratingTally.get(g.tutor_id);
             return { tutorRating: tally ? tally.sum / tally.n : null, tutorReviews: tally?.n ?? 0 };
           })(),
+          classRating: classRatings[g.id]?.average ?? null,
+          classReviews: classRatings[g.id]?.count ?? 0,
           tags: [],
           color,
           description: g.description ?? null,
@@ -835,6 +878,11 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           feedbackMode: g.feedback_mode ?? g.parent_feedback_mode ?? null,
           parentFeedbackPrice: g.parent_feedback_price ?? null,
           activePromotion: null,
+          // Tutor break: `select('*')` carries the break columns where they exist.
+          classBreak: (() => {
+            const b = classBreakState(g);
+            return b.closedToNewStudents ? { closedToNewStudents: true, until: b.until } : null;
+          })(),
         };
       });
 
@@ -846,10 +894,12 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           // classes generically — a coupon belongs on the campaign surfaces.
           supabase
             .from('group_promotions')
-            .select('id, group_id, kind, discount, student_cap, duration_days, created_at')
+            .select('id, group_id, kind, discount, student_cap, duration_days, created_at, expires_at')
             .in('group_id', groupIds)
             .eq('active', true)
             .is('user_id', null)
+            // Class-wide kinds only; coupon rows are also hidden by RLS (migration 300).
+            .in('kind', CLASS_WIDE_KINDS as string[])
             .order('created_at', { ascending: false }),
           supabase
             .from('group_enrollments')
@@ -869,14 +919,8 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
         for (const promo of promos ?? []) {
           if (bestPromoByGroup.has(promo.group_id)) continue;
           const usedCount = usageByPromoId.get(promo.id) ?? 0;
-          let valid = false;
-          if (promo.kind === 'open-ended') valid = true;
-          else if (promo.kind === 'early-bird' && promo.student_cap && usedCount < promo.student_cap) valid = true;
-          else if (promo.kind === 'time-limited' && promo.duration_days) {
-            const exp = new Date(promo.created_at);
-            exp.setDate(exp.getDate() + promo.duration_days);
-            if (now < exp) valid = true;
-          }
+          let valid = isPromotionLive(promo, now);
+          if (valid && promo.kind === 'early-bird') valid = Boolean(promo.student_cap && usedCount < promo.student_cap);
           if (valid) bestPromoByGroup.set(promo.group_id, { ...promo, used_count: usedCount });
         }
         mapped.forEach((g) => { g.activePromotion = bestPromoByGroup.get(g.id) ?? null; });
@@ -896,15 +940,24 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
         const groupIds = mapped.map((l) => l.id);
         if (!groupIds.length) { setGroupLessons(mapped); return; }
 
-        const schedRes = await fetch(`/api/groups/schedules?ids=${groupIds.join(',')}`, { cache: 'no-store' })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null);
+        // The route answers at most 100 ids per call, and the catalogue goes to
+        // 200: ask in chunks, or classes past the 100th never got a schedule
+        // and read "Schedule to be announced" whatever their sessions said.
+        const chunks: string[][] = [];
+        for (let i = 0; i < groupIds.length; i += 100) chunks.push(groupIds.slice(i, i + 100));
+        const schedResults = await Promise.all(
+          chunks.map((ids) =>
+            fetch(`/api/groups/schedules?ids=${ids.join(',')}`, { cache: 'no-store' })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          )
+        );
         const schedules: Record<string, {
           entries?: ScheduleEntry[];
           display: string | null;
           sessionLength: number | null;
           preorder?: { eligible: boolean; firstSession?: string; releaseDate?: string; shortClass?: boolean };
-        }> = schedRes?.schedules ?? {};
+        }> = Object.assign({}, ...schedResults.map((r) => r?.schedules ?? {}));
 
         setGroupLessons(mapped.map((l) => {
           const s = schedules[l.id];
@@ -919,7 +972,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
           // Structured entries win: they drive the day / time-of-day filters and
           // produce the compact one-line schedule. `display` is the fallback for
           // classes whose pattern could not be resolved into entries.
-          const entries = s.entries ?? [];
+          const entries = cardEntries(s.entries ?? []);
           const compact = entries.length ? scheduleToCompact(entries) : null;
 
           if (compact) {
@@ -934,16 +987,25 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
             };
           }
 
-          return {
-            ...l,
-            scheduleEntries: entries,
-            // Only fill the schedule line if the card hasn't got one already —
-            // a tutor's hand-written schedule still wins.
-            ...(s.display && !l.day
-              ? { day: s.display, time: '', sessionLength: s.sessionLength ?? l.sessionLength }
-              : {}),
-            preorder,
-          };
+          // No weekly pattern could be resolved from the sessions. Their own
+          // description (e.g. "Sat, Jan 9 · 4:00–5:00 PM AST") wins over the
+          // retired hand-typed schedule_data (see resolveScheduleEntries), and
+          // the card shows it as text. Before, `scheduleEntries` was wiped here
+          // while `hasCompactSchedule` stayed true from schedule_data, so the
+          // card had neither and said "Schedule to be announced" on a class
+          // with real sessions (T17 / ST5).
+          if (s.display) {
+            return {
+              ...l,
+              day: s.display.split('\n')[0],
+              time: '',
+              hasCompactSchedule: false,
+              scheduleEntries: [],
+              sessionLength: s.sessionLength ?? l.sessionLength,
+              preorder,
+            };
+          }
+          return { ...l, preorder };
         }));
         return;
       } catch { /* non-critical */ }
@@ -1018,6 +1080,17 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     }
   }
 
+  // A tutor's school is their institution_id when they picked one from the
+  // list. Older profiles (and ones typed into Account details) only carry the
+  // school's NAME, so a name that matches a listed institution counts too.
+  // Without this the filter would miss every tutor who never picked from the list.
+  const resolveSchoolId = (institutionId?: string | null, schoolName?: string | null): string | null => {
+    if (institutionId) return institutionId;
+    const n = (schoolName ?? '').trim().toLowerCase();
+    if (!n) return null;
+    return institutions.find((i) => i.name.trim().toLowerCase() === n)?.id ?? null;
+  };
+
   const filteredTutors = useMemo(() => {
     let filtered = [...tutors];
 
@@ -1045,7 +1118,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     // Filter by school/institution
     if (selectedSchool) {
       filtered = filtered.filter(tutor =>
-        tutor.institution_id === selectedSchool
+        resolveSchoolId(tutor.institution_id, tutor.school) === selectedSchool
       );
     }
 
@@ -1098,16 +1171,13 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     // higher-scored one).
 
     return filtered;
-  }, [tutors, searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, profile, sortOrder]);
+  }, [tutors, institutions, searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, profile, sortOrder]);
 
   // Reset to page 1 whenever filters change
-  useEffect(() => { setCurrentPage(1); }, [searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, sortOrder]);
+  useEffect(() => { setCurrentPage(1); setLessonPages(1); }, [searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, sortOrder]);
 
   const totalPages = Math.ceil(filteredTutors.length / TUTORS_PER_PAGE);
-  const pagedTutors = filteredTutors.slice(
-    (currentPage - 1) * TUTORS_PER_PAGE,
-    currentPage * TUTORS_PER_PAGE
-  );
+  const pagedTutors = filteredTutors.slice(0, currentPage * TUTORS_PER_PAGE);
 
   if (loading || !profile) {
     return (
@@ -1195,6 +1265,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     // price" and are correctly absent from every band starting at 100+.
     .filter((l) => priceInBand(l.monthlyPrice, classPriceBand))
     .filter((l) => selectedRating === null || (l.tutorRating !== null && l.tutorRating >= selectedRating))
+    .filter((l) => !selectedSchool || resolveSchoolId(l.tutorInstitutionId, l.tutorSchool) === selectedSchool)
     .filter((l) => matchesLocation({ classFormat: l.classFormat, venueRegionId: l.venueRegionId }, locationFilter))
     .filter((l) => !searchQuery || l.title.toLowerCase().includes(searchQuery.toLowerCase()) || l.tutor.toLowerCase().includes(searchQuery.toLowerCase()) || l.subject.toLowerCase().includes(searchQuery.toLowerCase()));
 
@@ -1204,6 +1275,154 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
   const scheduleFilterActive = selectedDays.length > 0 || selectedBands.length > 0;
   const toggleSave = (id: string) => setSavedItems((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
+  // ── The new parent Explore ──────────────────────────────────────────
+  //
+  // Presentation only. Everything above has already run: the same catalogue,
+  // the same filter pipeline, the same gating. This swaps the markup and
+  // nothing else, so the student marketplace below is untouched BY
+  // CONSTRUCTION rather than by careful editing -- which matters in a file
+  // carrying @ts-nocheck, where a careless edit compiles either way.
+  // Parent AND student since the student Explore frames (2:673, 2:812) match
+  // the parent ones. The student variant's hrefs are already student routes.
+  if (isNewUiEnabled()) {
+    // Schools a tutor teaches at, from the tutors and the classes on this page,
+    // so every option has something behind it. (Not the whole institutions list.)
+    const schoolIds = new Set<string>();
+    tutors.forEach((t) => { const id = resolveSchoolId(t.institution_id, t.school); if (id) schoolIds.add(id); });
+    groupLessons.forEach((l) => { const id = resolveSchoolId(l.tutorInstitutionId, l.tutorSchool); if (id) schoolIds.add(id); });
+    const schoolOptions = institutions
+      .filter((i) => schoolIds.has(i.id))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((i) => ({ value: i.id, label: i.name, selected: selectedSchool === i.id }));
+
+    const filterGroups = [
+      ...(schoolOptions.length
+        ? [{
+            id: 'school',
+            label: 'School',
+            multi: false,
+            kind: 'search' as const,
+            options: [{ value: '', label: 'Any school', selected: !selectedSchool }, ...schoolOptions],
+          }]
+        : []),
+      {
+        id: 'price',
+        label: tab === 'lessons' ? 'Price per month' : 'Price per hour',
+        multi: false,
+        options: PRICE_BANDS.map((b) => ({ value: b.id, label: b.label, selected: priceBand === b.id })),
+      },
+      {
+        id: 'rating',
+        label: 'Tutor rating',
+        multi: false,
+        options: RATING_OPTIONS.map((o) => ({
+          value: o.value === null ? 'any' : String(o.value),
+          label: o.label,
+          selected: selectedRating === o.value,
+        })),
+      },
+      {
+        id: 'days',
+        label: 'Days',
+        multi: true,
+        options: DAY_FILTER_OPTIONS.map((d) => ({
+          value: String(d.value),
+          label: d.short,
+          selected: selectedDays.includes(d.value),
+        })),
+      },
+      {
+        id: 'time',
+        label: 'Time of day',
+        multi: true,
+        options: TIME_BANDS.map((b) => ({
+          value: b.value,
+          label: b.short,
+          selected: selectedBands.includes(b.value),
+        })),
+      },
+      // Location was a pill on the old parent Explore. Collapsing the pills
+      // into one Filters button must not quietly drop one of them.
+      {
+        id: 'format',
+        label: 'Format',
+        multi: false,
+        options: [
+          { value: 'any', label: 'Any' },
+          { value: 'online', label: 'Online' },
+          { value: 'in_person', label: 'In person' },
+        ].map((o) => ({ ...o, selected: locationFilter.format === o.value })),
+      },
+      ...(regions.length
+        ? [{
+            id: 'region',
+            label: 'Area',
+            multi: false,
+            options: [
+              { value: '', label: 'Anywhere', selected: locationFilter.regionId === null },
+              ...regions.map((r) => ({
+                value: r.id,
+                label: r.name,
+                selected: locationFilter.regionId === r.id,
+              })),
+            ],
+          }]
+        : []),
+    ];
+
+    // Committing straight to the live filter state rather than to the drafts
+    // the old pills use: the sheet shows its result count on the button, so
+    // the list has to move as each chip is pressed.
+    const onFilterToggle = (groupId, value) => {
+      if (groupId === 'school') setSelectedSchool(value);
+      if (groupId === 'price') setPriceBand(value);
+      if (groupId === 'rating') setSelectedRating(value === 'any' ? null : Number(value));
+      if (groupId === 'days') {
+        const day = Number(value);
+        setSelectedDays((prev) => (prev.includes(day) ? prev.filter((v) => v !== day) : [...prev, day]));
+      }
+      if (groupId === 'time') {
+        setSelectedBands((prev) => (prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value]));
+      }
+      if (groupId === 'format') setLocationFilter((prev) => ({ ...prev, format: value }));
+      if (groupId === 'region') setLocationFilter((prev) => ({ ...prev, regionId: value || null }));
+    };
+
+    return (
+      <>
+        <ParentExploreV2
+          tab={tab}
+          onTabChange={setTab}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          chips={SUBJECT_CHIPS}
+          activeChip={activeChip}
+          onChipChange={setActiveChip}
+          lessons={filteredGroupLessons}
+          tutors={filteredTutors}
+          enrolledIds={enrolledLessonIds}
+          loadingLessons={loadingGroupLessons}
+          loadingTutors={loadingTutors}
+          classHref={classHref}
+          enrolledClassHref={enrolledClassHref}
+          tutorHref={tutorHref}
+          filtersApplied={anyFilterApplied}
+          onOpenFilters={() => setParentFiltersOpen(true)}
+          onClearSearch={clearFilters}
+        />
+        <ParentExploreFilters
+          open={parentFiltersOpen}
+          groups={filterGroups}
+          onToggle={onFilterToggle}
+          onClear={clearFilters}
+          onClose={() => setParentFiltersOpen(false)}
+          resultCount={tab === 'lessons' ? filteredGroupLessons.length : filteredTutors.length}
+          resultNoun={tab === 'lessons' ? 'class' : 'tutor'}
+          anyApplied={anyFilterApplied}
+        />
+      </>
+    );
+  }
   return (
     <>
       <div className="max-w-6xl mx-auto space-y-6">
@@ -1492,7 +1711,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
             ) : null}
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredGroupLessons.map((l) => (
+              {filteredGroupLessons.slice(0, lessonPages * LESSONS_PER_PAGE).map((l) => (
                 <ClassCard
                   key={l.id}
                   l={l}
@@ -1502,6 +1721,21 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
                 />
               ))}
             </div>
+
+            {!loadingGroupLessons && filteredGroupLessons.length > lessonPages * LESSONS_PER_PAGE && (
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-sm text-muted-foreground">
+                  Showing {lessonPages * LESSONS_PER_PAGE} of {filteredGroupLessons.length}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setLessonPages((n) => n + 1)}
+                  className="px-5 py-2.5 rounded-xl border border-border text-sm font-semibold hover:bg-muted transition"
+                >
+                  Load more
+                </button>
+              </div>
+            )}
           </>
         )}
 
@@ -1614,11 +1848,18 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
               </div>
             )}
 
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2">
-                <button onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} className="px-4 py-2 rounded-xl border border-border text-sm font-medium disabled:opacity-40 hover:bg-muted transition">Previous</button>
-                <span className="text-sm text-muted-foreground">Page {currentPage} of {totalPages}</span>
-                <button onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="px-4 py-2 rounded-xl border border-border text-sm font-medium disabled:opacity-40 hover:bg-muted transition">Next</button>
+            {currentPage < totalPages && (
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-sm text-muted-foreground">
+                  Showing {pagedTutors.length} of {filteredTutors.length}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => p + 1)}
+                  className="px-5 py-2.5 rounded-xl border border-border text-sm font-semibold hover:bg-muted transition"
+                >
+                  Load more
+                </button>
               </div>
             )}
           </>
@@ -1652,7 +1893,9 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
                     value: capacityLabel(joinLesson.seats.taken, joinLesson.seats.total),
                     show: capacityLabel(joinLesson.seats.taken, joinLesson.seats.total) !== null,
                   },
-                  { label: 'Price', value: joinLesson.monthlyPrice > 0
+                  { label: 'Price', value: (joinLesson.coursePrice ?? 0) > 0
+                    ? `${fmtTTD(Number(joinLesson.coursePrice))} total · Pay once`
+                    : joinLesson.monthlyPrice > 0
                     ? joinLesson.activePromotion
                       ? `${fmtTTD(Math.round(joinLesson.monthlyPrice * (1 - joinLesson.activePromotion.discount / 100)))}/month (${joinLesson.activePromotion.discount}% off)`
                       : `${fmtTTD(joinLesson.monthlyPrice)}/month`
@@ -1669,7 +1912,11 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
                   <span key={t} className="px-2.5 py-1 rounded-full bg-brand-soft text-forest text-xs font-medium">{t}</span>
                 ))}
               </div>
-              <p className="text-xs text-muted-foreground">You'll be charged monthly. Cancel anytime before the next billing cycle.</p>
+              <p className="text-xs text-muted-foreground">
+                {(joinLesson.coursePrice ?? 0) > 0
+                  ? 'One payment for the whole course. You won’t be charged again.'
+                  : 'You’ll be charged monthly. Cancel anytime before the next billing cycle.'}
+              </p>
               {enrolledLessonIds.has(joinLesson.id) ? (
                 <div className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-brand-soft text-forest font-semibold">
                   <Check className="size-4" /> Already enrolled
@@ -1681,7 +1928,9 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-brand text-white font-semibold hover:bg-brand-deep transition disabled:opacity-60"
                 >
                   <Check className="size-4" />
-                  {joiningLesson ? 'Enrolling…' : joinLesson.monthlyPrice > 0
+                  {joiningLesson ? 'Enrolling…' : (joinLesson.coursePrice ?? 0) > 0
+                    ? `Join — ${fmtTTD(Number(joinLesson.coursePrice))} once`
+                    : joinLesson.monthlyPrice > 0
                     ? joinLesson.activePromotion
                       ? `Subscribe — ${fmtTTD(Math.round(joinLesson.monthlyPrice * (1 - joinLesson.activePromotion.discount / 100)))}/month`
                       : `Subscribe — ${fmtTTD(joinLesson.monthlyPrice)}/month`

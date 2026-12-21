@@ -1,5 +1,7 @@
 'use client';
 
+import DateInput from '@/components/ui/DateInput';
+import NumberInput from '@/components/ui/NumberInput';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -11,6 +13,8 @@ import { cn } from '@/lib/utils';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { supabase } from '@/lib/supabase/client';
 import TutorShell from '@/components/tutor/TutorShell';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
+import TutorClassNewV2 from '@/components/tutor/v2/TutorClassNewV2';
 import { LEVEL_LABELS } from '@/lib/utils/formatLevel';
 import InPersonSection, { type InPersonDraft } from '@/components/tutor/classes/InPersonSection';
 import { usePhysicalClasses } from '@/lib/hooks/usePhysicalClasses';
@@ -26,6 +30,7 @@ import {
   formatSchoolDate,
   MAX_CLASS_YEARS,
 } from '@/lib/classes/academicCalendar';
+import { classNameError } from '@/lib/classes/classNameRule';
 
 type DbSubject = { id: string; name: string; label: string; curriculum: string };
 
@@ -35,6 +40,8 @@ type ClassType = 'group' | 'recurring-1on1';
 type Visibility = 'public' | 'private';
 
 export default function CreateLessonPage() {
+  // The new form renders its own shell (it docks Save draft / Publish in it).
+  if (isNewUiEnabled()) return <TutorClassNewV2 />;
   return (
     <TutorShell>
       <CreateClassContent />
@@ -76,7 +83,6 @@ function CreateClassContent() {
   // classes on staging end on the same 2027-12-12, which no school calendar
   // produces.
   const [endDateTouched, setEndDateTouched] = useState(false);
-  const [memberFee, setMemberFee] = useState(0);
   const [visibility, setVisibility] = useState<Visibility>('public');
   const [joinRequests, setJoinRequests] = useState(false);
   const [autoSuspend, setAutoSuspend] = useState(true);
@@ -90,6 +96,7 @@ function CreateClassContent() {
   // this closes: CreateGroupModal (the older /groups creation flow) got it,
   // this one — the one "Create a Class" actually links to — did not.
   const physicalClasses = usePhysicalClasses();
+  const tutorVerified = (profile as { tutor_verification_status?: string | null } | null)?.tutor_verification_status === 'VERIFIED';
   const [inPerson, setInPerson] = useState<InPersonDraft>({
     classFormat: 'online',
     venueId: null,
@@ -204,6 +211,14 @@ function CreateClassContent() {
    */
   const handleSubmit = async (status: 'PUBLISHED' | 'DRAFT') => {
     if (!profile?.id || !title.trim() || !endDate) return;
+    {
+      // At least 3 letters (lib/classes/classNameRule), as the API requires.
+      const nameProblem = classNameError(title);
+      if (nameProblem) {
+        setSaveError(nameProblem);
+        return;
+      }
+    }
     // The date input's min/max only shape the picker — a typed date, or one
     // left in the box overnight, can still fall outside them, and nothing here
     // is a <form> for the browser to validate. The API refuses the same
@@ -259,7 +274,6 @@ function CreateClassContent() {
           maxStudents: type === 'recurring-1on1' ? 1 : Math.max(minSeats, studentLimit),
           price_monthly: price,
           end_date: endDate,
-          member_service_fee: memberFee,
           pricing_model: 'MONTHLY',
           isPublic: visibility === 'public',
           require_join_requests: joinRequests,
@@ -437,7 +451,7 @@ function CreateClassContent() {
               <Field label="Student limit" hint={`Min ${minSeats} · Max 500.`}>
                 <div className="inline-flex items-center gap-2">
                   <button onClick={() => setStudentLimit(Math.max(minSeats, studentLimit - 1))} disabled={studentLimit <= minSeats} className="size-9 grid place-items-center rounded-lg border border-border hover:bg-muted text-lg font-semibold disabled:opacity-40 disabled:hover:bg-transparent">−</button>
-                  <input type="number" value={studentLimit} min={minSeats} max={500} onChange={(e) => setStudentLimit(Math.max(minSeats, Math.min(500, Number(e.target.value) || minSeats)))}
+                  <NumberInput type="number" value={studentLimit} min={minSeats} max={500} onChange={(e) => setStudentLimit(Math.max(minSeats, Math.min(500, Number(e.target.value) || minSeats)))}
                     className="w-20 text-center px-3 py-2 rounded-lg border border-border bg-background text-sm" />
                   <button onClick={() => setStudentLimit(Math.min(500, studentLimit + 1))} className="size-9 grid place-items-center rounded-lg border border-border hover:bg-muted text-lg font-semibold">+</button>
                 </div>
@@ -447,24 +461,16 @@ function CreateClassContent() {
               <Field label="Monthly price (TTD)">
                 <div className="relative">
                   <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                  <input type="number" value={price} onChange={(e) => setPrice(Number(e.target.value))}
+                  <NumberInput type="number" value={price} onChange={(e) => setPrice(Number(e.target.value))}
                     className="w-full pl-8 pr-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-brand" />
                 </div>
-              </Field>
-              <Field
-                label="Per-member service fee (TTD)"
-                infoTitle="Service fee"
-                infoBlurb="A small flat fee added to each member's bill — useful to cover materials, platform costs, or admin overhead."
-              >
-                <input type="number" value={memberFee} onChange={(e) => setMemberFee(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-brand" />
               </Field>
             </div>
             <Field
               label="Class end date"
               hint="Billing stops after this date. Every class needs one — students are charged monthly until it passes."
             >
-              <input
+              <DateInput
                 type="date"
                 value={endDate}
                 min={today}
@@ -505,7 +511,8 @@ function CreateClassContent() {
             </Field>
           </Card>
 
-          {type === 'group' && physicalClasses && (
+          {/* In person is for verified tutors only; the API refuses it too. */}
+          {type === 'group' && physicalClasses && tutorVerified && (
             <Card title="Where does this meet?">
               <p className="-mt-2 text-xs text-muted-foreground">
                 You can change this later. Everyone gets a meeting link either way —
@@ -550,7 +557,7 @@ function CreateClassContent() {
             />
             {autoSuspend && (
               <Field label="Grace window (days)" infoTitle="Grace period" infoBlurb="How many days after a missed payment before access is suspended. Gives students time to pay without being cut off immediately.">
-                <input type="number" value={graceDays} onChange={(e) => setGraceDays(Number(e.target.value))}
+                <NumberInput type="number" value={graceDays} onChange={(e) => setGraceDays(Number(e.target.value))}
                   className="w-32 px-3 py-2 rounded-lg border border-border bg-background text-sm" />
               </Field>
             )}

@@ -119,9 +119,9 @@ export default function CountrySelect({
         !value ? 'text-gray-500' : 'text-itutor-white'
       }`}
     >
-      <option value="" className="bg-gray-900 text-gray-500">Select your country</option>
+      <option value="" className={className ? undefined : 'bg-gray-900 text-gray-500'}>Select your country</option>
       {countries.map((country) => (
-        <option key={country.code} value={country.code} className="bg-gray-900 text-itutor-white">
+        <option key={country.code} value={country.code} className={className ? undefined : 'bg-gray-900 text-itutor-white'}>
           {iso2ToFlagEmoji(country.code)} {country.name}
         </option>
       ))}

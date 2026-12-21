@@ -1,5 +1,7 @@
 'use client';
 
+import DateInput from '@/components/ui/DateInput';
+import NumberInput from '@/components/ui/NumberInput';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
@@ -621,7 +623,7 @@ export default function AdminEmailsPage() {
                       <label className="block text-sm font-medium text-gray-700 mb-2">
                         Stage (Day)
                       </label>
-                      <input
+                      <NumberInput
                         type="number"
                         value={templateStage}
                         onChange={(e) => setTemplateStage(parseInt(e.target.value))}
@@ -708,7 +710,7 @@ export default function AdminEmailsPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Joined From
                   </label>
-                  <input
+                  <DateInput
                     type="date"
                     value={dateFromFilter}
                     onChange={(e) => setDateFromFilter(e.target.value)}
@@ -720,7 +722,7 @@ export default function AdminEmailsPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Joined To
                   </label>
-                  <input
+                  <DateInput
                     type="date"
                     value={dateToFilter}
                     onChange={(e) => setDateToFilter(e.target.value)}

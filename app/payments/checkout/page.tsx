@@ -28,46 +28,20 @@ import { supabase } from '@/lib/supabase/client';
 import Link from 'next/link';
 import StripePaymentForm from '@/components/booking/StripePaymentForm';
 import UserAvatar from '@/components/UserAvatar';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
+import { fetchClassDetail } from '@/lib/classes/fetchClassDetail';
+import { DetailScreen, DetailSkeleton, EmptyCard } from '@/components/parent/v2/DetailScreen';
+import { nextSessions, scheduleLine, money } from '@/components/parent/v2/ParentClassDetailV2';
+import {
+  ParentCheckoutV2,
+  type CheckoutClassInfo,
+  type CheckoutSummary,
+} from '@/components/parent/v2/ParentCheckoutV2';
+import { StudentCheckoutFrame, StudentCheckoutV2 } from '@/components/student/v2/StudentCheckoutV2';
 
-type Summary = {
-  clientSecret: string;
-  statusId: string;
-  amount: number;
-  /** Part of `amount` paid with iTutor credits. */
-  creditsApplied?: number;
-  /** A credit month: one month, never renews. */
-  oneMonth?: boolean;
-  processingFee: number;
-  total: number;
-  currency: string;
-  durationMinutes: number;
-  startAt: string | null;
-  tutor: { id: string; name: string; avatarUrl: string | null };
-  subject: string;
-  /** Where to send the student once the webhook confirms. */
-  successHref: string;
-  /** Monthly group subscription rather than a single session. */
-  isSubscription?: boolean;
-  endDate?: string | null;
-  /** Paying up front to hold a seat in a class that hasn't started yet. */
-  isSecureSpot?: boolean;
-  /** When the held first month is delivered — end of what this payment buys. */
-  releaseDate?: string | null;
-  /** Class finishes inside the first month: one-time purchase, nothing after. */
-  shortClass?: boolean;
-  /** The class being bought — so checkout says WHAT, not only how much. */
-  classProfile?: {
-    name: string;
-    coverImage: string | null;
-    subject: string | null;
-    formLevel: string | null;
-    description: string | null;
-    maxStudents: number | null;
-  } | null;
-  /** Named when the payer is not the student (a parent buying for a child). */
-  forStudent?: string | null;
-  groupId?: string | null;
-};
+// The shape lives with the parent presentation so both renderings read one type.
+type Summary = CheckoutSummary;
+
 
 export default function PaymentCheckout() {
   const searchParams = useSearchParams();
@@ -103,6 +77,13 @@ export default function PaymentCheckout() {
   }, []);
 
   const isParent = role === 'parent';
+  const isStudent = role === 'student';
+  // A parent on the new UI gets the checkout inside the parent shell
+  // (Figma 160:6464); a student gets the same blocks inside the student shell.
+  // Tutors, signed-out visitors and anyone with the flag off keep the page
+  // below. Same state, same loaders, same payment form: only the drawing forks.
+  const v2 = isNewUiEnabled() && roleLoaded && (isParent || isStudent);
+  const [classInfo, setClassInfo] = useState<CheckoutClassInfo>(null);
   const browseHref = isParent ? '/parent/classes' : '/student/explore';
   const browseLabel = isParent ? 'Back to classes' : 'Back to Explore';
 
@@ -128,6 +109,7 @@ export default function PaymentCheckout() {
           amount: d.amount,
           creditsApplied: Number(d.creditsApplied ?? 0),
           oneMonth: d.oneMonth === true,
+          oneTime: d.oneTime === true,
           processingFee: d.processingFee,
           total: d.total,
           currency: d.currency,
@@ -229,13 +211,83 @@ export default function PaymentCheckout() {
       .then((r) => r.json())
       .then((d) => {
         const a = d?.averageRating == null ? null : Number(d.averageRating);
+        // The route answers ratingCount. This read totalReviews, which it has
+        // never returned, so every tutor showed "(0 reviews)".
         setRating({
           avg: Number.isFinite(a as number) ? (a as number) : null,
-          count: Number(d?.totalReviews ?? 0),
+          count: Number(d?.ratingCount ?? 0),
         });
       })
       .catch(() => {});
   }, [summary?.tutor?.id]);
+
+  // v2 only: the class's schedule line and its next class, which the intent
+  // does not carry. Read-only, from the same loader as the class page.
+  useEffect(() => {
+    if (!v2 || !summary?.groupId) return;
+    let cancelled = false;
+    fetchClassDetail(summary.groupId)
+      .then((g) => {
+        if (cancelled || !g) return;
+        setClassInfo({ schedule: scheduleLine(g), nextClass: nextSessions(g.sessions, 1)[0]?.start ?? null });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [v2, summary?.groupId]);
+
+  if (v2 && isStudent && loading) {
+    return (
+      <StudentCheckoutFrame fallbackHref="/student/find-tutors">
+        <DetailSkeleton rows={3} />
+      </StudentCheckoutFrame>
+    );
+  }
+
+  if (v2 && isStudent && (error || !summary)) {
+    return (
+      <StudentCheckoutFrame fallbackHref="/student/find-tutors" title="Checkout unavailable">
+        <EmptyCard
+          title={error || 'Something went wrong.'}
+          body="Nothing was charged."
+          action={
+            <Link href={browseHref} className="ds-link font-display text-[15px] font-extrabold text-ink underline underline-offset-4">
+              {browseLabel}
+            </Link>
+          }
+        />
+      </StudentCheckoutFrame>
+    );
+  }
+
+  if (v2 && loading) {
+    return (
+      <DetailScreen backLabel="Back" fallbackHref="/parent/classes">
+        <DetailSkeleton rows={3} />
+      </DetailScreen>
+    );
+  }
+
+  if (v2 && (error || !summary)) {
+    return (
+      <DetailScreen backLabel="Back" fallbackHref="/parent/classes" title="Checkout unavailable">
+        <EmptyCard
+          title={error || 'Something went wrong.'}
+          body="Nothing was charged."
+          action={
+            <Link href={browseHref} className="ds-link font-display text-[15px] font-extrabold text-ink underline underline-offset-4">
+              {browseLabel}
+            </Link>
+          }
+        />
+      </DetailScreen>
+    );
+  }
+
+  // On the new UI the role decides which design draws the page; until it is
+  // known, draw nothing rather than flash the old spinner at a student or parent.
+  if (isNewUiEnabled() && !roleLoaded) return null;
 
   if (loading) {
     return (
@@ -279,13 +331,38 @@ export default function PaymentCheckout() {
   // Billing stops on the month boundary after the end date (endDateToCancelAt),
   // so this is the student's only charge.
   const classEndsSoon = (() => {
-    if (!summary.isSubscription || !summary.endDate) return false;
+    // A crash course is paid once by design and has its own notice.
+    if (!summary.isSubscription || summary.oneTime || !summary.endDate) return false;
     const endsAt = Date.parse(`${summary.endDate}T23:59:59-04:00`);
     if (!Number.isFinite(endsAt)) return false;
     const oneMonthOut = new Date();
     oneMonthOut.setMonth(oneMonthOut.getMonth() + 1);
     return endsAt < oneMonthOut.getTime();
   })();
+
+  if (v2 && isStudent) {
+    return (
+      <StudentCheckoutV2
+        summary={summary}
+        classInfo={classInfo}
+        classEndsSoon={classEndsSoon}
+        returnUrl={`${typeof window !== 'undefined' ? window.location.origin : ''}${summary.successHref}`}
+        onConfirmed={() => router.push(summary.successHref)}
+      />
+    );
+  }
+
+  if (v2) {
+    return (
+      <ParentCheckoutV2
+        summary={summary}
+        classInfo={classInfo}
+        classEndsSoon={classEndsSoon}
+        returnUrl={`${typeof window !== 'undefined' ? window.location.origin : ''}${summary.successHref}`}
+        onConfirmed={() => router.push(summary.successHref)}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-white">
@@ -302,9 +379,13 @@ export default function PaymentCheckout() {
             </>
           ) : summary.isSubscription ? (
             <>
-              {summary.forStudent
-                ? `Subscribe ${summary.forStudent.split(' ')[0]} to `
-                : 'Subscribe to '}
+              {summary.oneTime
+                ? summary.forStudent
+                  ? `Enrol ${summary.forStudent.split(' ')[0]} in `
+                  : 'Enrol in '
+                : summary.forStudent
+                  ? `Subscribe ${summary.forStudent.split(' ')[0]} to `
+                  : 'Subscribe to '}
               <span className="text-itutor-green">{summary.subject}</span>
             </>
           ) : (
@@ -482,7 +563,9 @@ export default function PaymentCheckout() {
                   <div className="flex justify-between">
                     <span className="text-gray-600">Plan</span>
                     <span className="font-semibold text-gray-900">
-                      Monthly · billed every 30 days
+                      {summary.oneTime
+                        ? `${money(summary.amount)} total · Pay once`
+                        : 'Monthly · billed every 30 days'}
                     </span>
                   </div>
                   {summary.durationMinutes ? (
@@ -512,7 +595,21 @@ export default function PaymentCheckout() {
                       pays a full month for less class than that, and there is
                       no second charge. Saying "then every month" there would
                       be false, so it gets its own notice. */}
-                  {classEndsSoon ? (
+                  {summary.oneTime ? (
+                    <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+                      <p className="text-xs leading-relaxed text-emerald-900">
+                        <strong>This is a one-time payment, not a subscription.</strong>{' '}
+                        You&apos;re charged{' '}
+                        <strong>
+                          ${summary.total.toFixed(2)} {summary.currency}
+                        </strong>{' '}
+                        once for the whole course, and{' '}
+                        <strong>never charged again</strong>. If the tutor cancels
+                        the course or removes you before it ends, you&apos;re
+                        refunded in full.
+                      </p>
+                    </div>
+                  ) : classEndsSoon ? (
                     <div className="mt-2 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3">
                       <p className="text-xs leading-relaxed text-orange-900">
                         <strong>This class ends soon.</strong> It finishes on{' '}
@@ -603,6 +700,8 @@ export default function PaymentCheckout() {
                   <span className="text-gray-600">
                     {summary.isSecureSpot
                       ? `${summary.subject} — ${summary.shortClass ? 'full class' : 'first month'}`
+                      : summary.oneTime
+                        ? `${summary.subject} — whole course`
                       : summary.oneMonth
                         ? `${summary.subject} — one month`
                         : summary.isSubscription
@@ -664,9 +763,13 @@ export default function PaymentCheckout() {
                 currency={summary.currency}
                 hideBreakdown
                 submitLabel={
+                  // "Book lesson and pay" was on every checkout, including a
+                  // monthly class subscription. Only a 1:1 lesson is a lesson.
                   summary.isSecureSpot
-                    ? `Secure your spot · $${summary.total.toFixed(2)} ${summary.currency}`
-                    : `Book lesson and pay · $${summary.total.toFixed(2)} ${summary.currency}`
+                    ? `Secure your spot · ${money(summary.total)}`
+                    : summary.isSubscription
+                      ? `Pay ${money(summary.total)}`
+                      : `Book lesson and pay · ${money(summary.total)}`
                 }
                 returnUrl={`${typeof window !== 'undefined' ? window.location.origin : ''}${summary.successHref}`}
                 onConfirmed={() => router.push(summary.successHref)}

@@ -21,14 +21,19 @@
 // hat.
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerClient } from '@/lib/supabase/server';
+import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { adoptFinderRunFromCookie } from '@/lib/finder/adoptFromCookie';
+import { optInLatestFinderRun } from '@/lib/finder/notifyOptIn';
+import { isFinderEnabled } from '@/lib/featureFlags/finder';
 import { safeRedirectPath } from '@/lib/utils/safeRedirect';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   const to = safeRedirectPath(request.nextUrl.searchParams.get('to'));
+  // "Notify me" pressed before there was an account (lib/finder/links
+  // signupThenNotify). Carried through a login bounce too.
+  const notify = request.nextUrl.searchParams.get('notify') === '1';
 
   const supabase = await getServerClient();
   const {
@@ -39,7 +44,10 @@ export async function GET(request: NextRequest) {
     // Reached without a session: the sign-in did not complete, or someone opened
     // the URL directly. Send them to log in and come straight back, so the
     // adoption still happens rather than being silently skipped.
-    const back = `/find/claim${to ? `?to=${encodeURIComponent(to)}` : ''}`;
+    const qs = new URLSearchParams();
+    if (notify) qs.set('notify', '1');
+    if (to) qs.set('to', to);
+    const back = `/find/claim${qs.toString() ? `?${qs}` : ''}`;
     return NextResponse.redirect(
       new URL(`/login?redirect=${encodeURIComponent(back)}`, request.url)
     );
@@ -58,6 +66,15 @@ export async function GET(request: NextRequest) {
 
   const role = (profile as { role?: string | null } | null)?.role ?? null;
   const fallback = role === 'parent' ? '/parent/matches' : '/student/matches';
+  const dest = new URL(to ?? fallback, request.url);
 
-  return NextResponse.redirect(new URL(to ?? fallback, request.url));
+  // The opt-in the visitor asked for before signing up, recorded now that the
+  // run is theirs, so they never press "Notify me" twice. The matches page
+  // reads ?notify= to show "You're on the list" (or the retry on failure).
+  if (notify && isFinderEnabled()) {
+    const okd = await optInLatestFinderRun(getServiceClient(), user.id);
+    dest.searchParams.set('notify', okd ? 'ok' : 'failed');
+  }
+
+  return NextResponse.redirect(dest);
 }

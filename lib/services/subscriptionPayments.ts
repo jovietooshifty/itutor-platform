@@ -15,6 +15,8 @@ import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { recordQualifyingPayment } from '@/lib/credits/qualifyingPayment';
 import { withOptionalCredits } from '@/lib/credits/cash';
 import { commitCredits, releaseCredits, safely } from '@/lib/credits/wallet';
+import { redeemPromotion } from '@/lib/promotions/resolve';
+import { courseEndInstant } from '@/lib/payments/groupPricing';
 
 export interface CreatePendingPaymentParams {
   enrollmentId: string;
@@ -192,7 +194,7 @@ export async function handleSubscriptionPayment(
           id, status, payment_status, current_period_end,
           pending_payment_expires_at, group_id, billing_provider,
           group:groups!group_id (
-            tutor_id, grace_period_days, max_students, name, subject
+            tutor_id, grace_period_days, max_students, name, subject, end_date
           )
         )
       `)
@@ -216,6 +218,9 @@ export async function handleSubscriptionPayment(
 
   // Idempotency: already activated
   if (sp.status === 'PAID') {
+    // A redelivery re-runs the (idempotent) redemption, in case the first
+    // attempt activated and then failed to record the coupon use.
+    await redeemPromotionForPayment(admin, sp);
     const group = (sp as any).enrollment?.group as any;
     return {
       ok: true, idempotent: true, enrollmentId: sp.enrollment_id,
@@ -271,6 +276,17 @@ export async function handleSubscriptionPayment(
     periodStart = heldEnd > now ? heldEnd : now;
     periodEnd = new Date(periodStart);
     periodEnd.setMonth(periodEnd.getMonth() + 1);
+  } else if (sp.type === 'course_fee') {
+    // A crash course: paid once, access to the end of the course — the last
+    // instant of its end date in Trinidad. Never renews; process-subscriptions
+    // completes the enrolment once that has passed. If the date is missing or
+    // already behind us (the course ended while the payment was in flight),
+    // access still runs a day rather than activating an already-expired seat;
+    // the payment is then visible to an admin like any other.
+    periodStart = now;
+    const courseEnd = courseEndInstant((enrollment.group as any)?.end_date ?? null);
+    const floor = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    periodEnd = courseEnd && courseEnd > floor ? courseEnd : floor;
   } else if (sp.type === 'credit_month') {
     // One month from now, bought with credits. Never renews: the
     // process-subscriptions cron completes it when this period ends.
@@ -308,7 +324,7 @@ export async function handleSubscriptionPayment(
   // against the last remaining slot. A credit month takes a seat the same way.
   // (The count leaves out this student's own row, so a continuing student is
   // never counted against their own seat.)
-  if (sp.type === 'subscription_initial' || sp.type === 'credit_month') {
+  if (sp.type === 'subscription_initial' || sp.type === 'credit_month' || sp.type === 'course_fee') {
     const group = enrollment.group as any;
     if (group?.max_students) {
       const { count } = await admin
@@ -367,6 +383,11 @@ export async function handleSubscriptionPayment(
     .eq('id', subscriptionPaymentId)
     .neq('status', 'PAID'); // no-op if already set
 
+  // The discount this payment used is now spent: a code coupon's use is
+  // counted, a scholarship or campaign coupon is marked redeemed so it cannot
+  // be used again (migration 300). Non-fatal.
+  await redeemPromotionForPayment(admin, sp);
+
   // A credit month just converted to a paid subscription: from now on Stripe
   // bills it. Left as 'credits' until this moment so an abandoned checkout
   // could not strand the month as a Stripe enrolment Stripe never bills.
@@ -397,11 +418,14 @@ export async function handleSubscriptionPayment(
     );
 
   // Notify student
+  const isCourseFee = sp.type === 'course_fee';
   await admin.from('notifications').insert({
     user_id: sp.student_id,
     type: 'subscription_payment_succeeded',
-    title: 'Subscription activated',
-    message: `Your subscription has been activated. Access runs until ${periodEnd.toLocaleDateString('en-TT')}.`,
+    title: isCourseFee ? 'You’re enrolled' : 'Subscription activated',
+    message: isCourseFee
+      ? `You’re enrolled in "${(enrollment.group as any)?.name ?? 'your course'}". This was a one-time payment — you won’t be charged again. The course runs until ${periodEnd.toLocaleDateString('en-TT', { timeZone: 'America/Port_of_Spain' })}.`
+      : `Your subscription has been activated. Access runs until ${periodEnd.toLocaleDateString('en-TT')}.`,
     link: `/student/subscriptions`,
     group_id: sp.group_id,
     metadata: { enrollment_id: sp.enrollment_id, subscription_payment_id: subscriptionPaymentId },
@@ -418,7 +442,8 @@ export async function handleSubscriptionPayment(
   if (
     (sp.type === 'subscription_initial' && enrollment.status !== 'ACTIVE') ||
     sp.type === 'subscription_reactivation' ||
-    sp.type === 'credit_month'
+    sp.type === 'credit_month' ||
+    sp.type === 'course_fee'
   ) {
     const group = (sp as any).enrollment?.group;
     const tutorId = group?.tutor_id;
@@ -477,7 +502,7 @@ export async function handleSubscriptionPayment(
   // condition: a renewal is not a join. Without the type guard every monthly
   // charge would re-announce the student as newly joined, and the activation
   // ladder would treat a long-standing subscriber as someone who just started.
-  if (sp.type === 'subscription_initial' || sp.type === 'subscription_reactivation') {
+  if (sp.type === 'subscription_initial' || sp.type === 'subscription_reactivation' || sp.type === 'course_fee') {
     await trackForUser(
       PRODUCT_EVENTS.CLASS_JOINED,
       {
@@ -531,7 +556,7 @@ async function markActivationFailed(
   //   initial   → set enrollment to ACTIVATION_FAILED
   //   renewal   → leave enrollment status alone (active access continues)
   //   reactivation → leave as SUSPENDED
-  if (sp.type === 'subscription_initial' || sp.type === 'credit_month') {
+  if (sp.type === 'subscription_initial' || sp.type === 'credit_month' || sp.type === 'course_fee') {
     // A student continuing from a credit month (ACTIVE) keeps the month they
     // already have; the failed payment is for the month after it.
     await admin
@@ -575,6 +600,31 @@ async function markActivationFailed(
   }).then(({ error: xe }) => {
     if (xe) console.warn('[handleSubscriptionPayment] exception insert failed:', xe);
   });
+}
+
+/**
+ * Record that an initial/reactivation payment used its promotion. Reads
+ * promotion_id separately rather than widening the activation select, so a
+ * schema gap here can never block an activation.
+ */
+async function redeemPromotionForPayment(
+  admin: SupabaseClient,
+  sp: { id: string; type: string; student_id: string }
+): Promise<void> {
+  // credit_month: a coupon on a month part-paid by card is used once the card part clears.
+  if (sp.type !== 'subscription_initial' && sp.type !== 'subscription_reactivation' && sp.type !== 'credit_month') return;
+  try {
+    const { data } = await admin
+      .from('subscription_payments')
+      .select('promotion_id')
+      .eq('id', sp.id)
+      .maybeSingle();
+    const promotionId = (data as { promotion_id: string | null } | null)?.promotion_id;
+    if (!promotionId) return;
+    await redeemPromotion(admin, { promotionId, studentId: sp.student_id, subscriptionPaymentId: sp.id });
+  } catch (e) {
+    console.error('[handleSubscriptionPayment] promotion redemption failed:', e);
+  }
 }
 
 export async function countActiveSubscriptions(

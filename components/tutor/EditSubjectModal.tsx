@@ -1,10 +1,12 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { TutorSubject, Subject } from '@/lib/types/database';
 import PaidClassesLockNotice from '@/components/tutor/PaidClassesLockNotice';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
+import { useTutorPayoutCurrency } from '@/lib/hooks/useTutorPayoutCurrency';
 import { getCommissionRatePercentage } from '@/lib/utils/commissionCalculator';
 
 type EditSubjectModalProps = {
@@ -22,6 +24,7 @@ export default function EditSubjectModal({
   onSubjectUpdated,
   onSubjectDeleted,
 }: EditSubjectModalProps) {
+  const { approxUsdLabel } = useTutorPayoutCurrency();
   const [pricePerHour, setPricePerHour] = useState('100');
   const [loading, setLoading] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -137,7 +140,7 @@ export default function EditSubjectModal({
                 <p className="text-xs text-gray-500 mb-3">Set your hourly rate (can be $0 for free sessions)</p>
                 <div className="relative">
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">$</span>
-                  <input
+                  <NumberInput
                     type="number"
                     min="1"
                     step="1"
@@ -177,6 +180,11 @@ export default function EditSubjectModal({
                       <span className="text-emerald-300 font-semibold">Your Earnings</span>
                       <span className="text-emerald-300 font-bold text-lg">{fmtTTD(yourEarnings)}</span>
                     </div>
+                    {approxUsdLabel(yourEarnings) && (
+                      <div className="text-right text-xs text-gray-400">
+                        {approxUsdLabel(yourEarnings)} at today&apos;s CBTT rate
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

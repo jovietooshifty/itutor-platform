@@ -12,6 +12,7 @@
  * sit under a platform. Paid joins and conversion come from migration 313.
  */
 
+import DateInput from '@/components/ui/DateInput';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pill, Segmented } from '@/components/admin/demand/DemandUi';
@@ -267,11 +268,11 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
         <div className="flex flex-wrap items-end gap-3">
           <label className="block text-xs font-semibold text-gray-700">
             From
-            <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className="mt-1 block rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900" />
+            <DateInput type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className="mt-1 block rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900" />
           </label>
           <label className="block text-xs font-semibold text-gray-700">
             To
-            <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className="mt-1 block rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900" />
+            <DateInput type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className="mt-1 block rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900" />
           </label>
         </div>
       ) : null}

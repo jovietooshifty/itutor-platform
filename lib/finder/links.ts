@@ -33,6 +33,19 @@ export function signupThen(role: FinderRole, to: string): string {
   return `/signup?role=${role}&redirect=${encodeURIComponent(claim(to))}`;
 }
 
+/**
+ * "Notify me" on a no-match result, for a visitor with no account.
+ *
+ * Signup with the Finder's role (so it does not ask again), then the claim
+ * hop with notify=1, which records the opt-in on the new account before
+ * forwarding to the matches. Before this the link carried neither: signup
+ * asked the role a second time, and the visitor arrived with the alert still
+ * off and had to press "Notify me" again (Liam, 6 Dec 2026).
+ */
+export function signupThenNotify(role: FinderRole): string {
+  return `/signup?role=${role}&redirect=${encodeURIComponent('/find/claim?notify=1&to=/find/results')}`;
+}
+
 /** Sign in to an existing account, then continue to `to`. */
 export function loginThen(to: string): string {
   return `/login?redirect=${encodeURIComponent(claim(to))}`;
@@ -50,6 +63,17 @@ export function loginThen(to: string): string {
  * visitor lands on the class they clicked, not on a dashboard.
  */
 export function classHref(groupId: string, role: FinderRole, anonymous: boolean): string {
-  const to = `/student/explore/${groupId}`;
+  // A parent's class page is /parent/classes/[id]. /student/explore/[id] is student-only and
+  // bounces a parent to signup, which is what "View class" did for signed-in parents.
+  const to = role === 'parent' ? `/parent/classes/${groupId}` : `/student/explore/${groupId}`;
   return anonymous ? signupThen(role, to) : to;
+}
+
+/**
+ * "Browse everything available now" for someone who is signed in: their own Explore.
+ * /student/find-tutors is student-only, so a parent sent there was asked to sign up.
+ * Anonymous visitors use the Finder's own browse view (/find/browse), built separately.
+ */
+export function exploreHref(role: FinderRole): string {
+  return role === 'parent' ? '/parent/classes' : '/student/find-tutors';
 }

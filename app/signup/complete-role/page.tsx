@@ -8,21 +8,25 @@ import { supabase } from '@/lib/supabase/client';
 import InstitutionAutocomplete from '@/components/InstitutionAutocomplete';
 import { Institution } from '@/lib/hooks/useInstitutionsSearch';
 import { setUserSubjects } from '@/lib/supabase/userSubjects';
+import { saveLearnerSubjects } from '@/lib/auth/saveLearnerSubjects';
 import { ensureSchoolCommunityAndMembership } from '@/lib/actions/community';
 import ProfilePhotoStep from '@/components/onboarding/ProfilePhotoStep';
 import { cn } from '@/lib/utils';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
+import CompleteRoleV2 from '@/components/auth/v2/CompleteRoleV2';
+import { parsePhone } from '@/lib/welcome/answers';
 
 type UserRole = 'student' | 'tutor' | 'parent';
 
 const YEAR_LEVELS = [
-  { value: 'SEA', label: 'SEA (10–11)' },
-  { value: 'Form 1', label: 'Form 1 (11–12)' },
-  { value: 'Form 2', label: 'Form 2 (12–13)' },
-  { value: 'Form 3', label: 'Form 3 (13–14)' },
-  { value: 'Form 4', label: 'Form 4 (14–15)' },
-  { value: 'Form 5', label: 'Form 5 (15–16)' },
-  { value: 'Lower 6', label: 'Lower 6 (16–17)' },
-  { value: 'Upper 6', label: 'Upper 6 (17–18)' },
+  { value: 'SEA', label: 'SEA' },
+  { value: 'Form 1', label: 'Form 1' },
+  { value: 'Form 2', label: 'Form 2' },
+  { value: 'Form 3', label: 'Form 3' },
+  { value: 'Form 4', label: 'Form 4' },
+  { value: 'Form 5', label: 'Form 5' },
+  { value: 'Lower 6', label: 'Lower 6' },
+  { value: 'Upper 6', label: 'Upper 6' },
 ];
 
 const TUTOR_LEVELS = [
@@ -83,7 +87,11 @@ export default function CompleteRolePage() {
   // Student profile
   const [affiliation, setAffiliation] = useState<'attend' | 'teach' | 'no' | null>(null);
   const [studentInstitution, setStudentInstitution] = useState<Institution | null>(null);
+  const [tutorInstitution, setTutorInstitution] = useState<Institution | null>(null);
   const [year, setYear] = useState('');
+  // Subjects picked in the Finder before this account existed; saved with the
+  // student profile so the Google path keeps them too.
+  const [finderSubjects, setFinderSubjects] = useState<string[]>([]);
 
   /**
    * Pick up the year level from a Finder run answered before this account
@@ -100,7 +108,8 @@ export default function CompleteRolePage() {
       try {
         const res = await fetch('/api/finder/prefill', { cache: 'no-store' });
         if (!res.ok) return;
-        const data = (await res.json()) as { form_level_label?: string | null };
+        const data = (await res.json()) as { form_level_label?: string | null; subjects?: string[] };
+        if (!cancelled && Array.isArray(data?.subjects)) setFinderSubjects(data.subjects);
         const label = data?.form_level_label ?? null;
         if (cancelled || !label) return;
         if (!YEAR_LEVELS.some((y) => y.value === label)) return;
@@ -118,6 +127,7 @@ export default function CompleteRolePage() {
   const [tLevels, setTLevels] = useState<string[]>([]);
   const [tSubjects, setTSubjects] = useState<string[]>([]);
   const [tQuery, setTQuery] = useState('');
+  const [tPhone, setTPhone] = useState('');
 
   useEffect(() => {
     const init = async () => {
@@ -210,6 +220,7 @@ export default function CompleteRolePage() {
         institution_id: showSchool && studentInstitution ? studentInstitution.id : null,
       });
       if (showSchool && studentInstitution) await ensureSchoolCommunityAndMembership(userId!);
+      if (finderSubjects.length > 0) await saveLearnerSubjects(userId!, finderSubjects, year);
       // The role dashboard is the FALLBACK, not the destination. `returnTo` is
       // the page the visitor was trying to reach before role selection cut in;
       // overwriting it here dropped it at the last step, after the callback had
@@ -225,10 +236,21 @@ export default function CompleteRolePage() {
     if (tLevels.length === 0) { setError('Select at least one teaching level.'); return; }
     const needsSubjects = tLevels.some((l) => l !== 'sea');
     if (needsSubjects && tSubjects.length === 0) { setError('Select at least one subject.'); return; }
+    // The new-UI form asks for a phone number (as email sign-up does for teachers).
+    if (isNewUiEnabled()) {
+      const parsed = parsePhone({ phone: tPhone });
+      if (!parsed.ok) { setError(parsed.error); return; }
+    }
     setError('');
     setLoading(true);
     try {
-      await saveProfile({ role: 'tutor', teaching_levels: tLevels });
+      await saveProfile({
+        role: 'tutor',
+        ...(isNewUiEnabled() ? { phone: tPhone } : {}),
+        teaching_levels: tLevels,
+        school: tutorInstitution ? tutorInstitution.name : undefined,
+        institution_id: tutorInstitution ? tutorInstitution.id : undefined,
+      });
       if (tSubjects.length > 0) await setUserSubjects(userId!, tSubjects);
       // Same as the student branch: honour `returnTo`. This is the path a
       // teacher takes when they choose Google from the Class Match Week card,
@@ -241,6 +263,46 @@ export default function CompleteRolePage() {
       setError(err instanceof Error ? err.message : 'An error occurred.');
     } finally { setLoading(false); }
   };
+
+  // New UI: same state and handlers, drawn by components/auth/v2/CompleteRoleV2.
+  if (isNewUiEnabled()) {
+    return (
+      <CompleteRoleV2
+        checking={checkingSession}
+        step={step}
+        userId={userId}
+        role={role}
+        setRole={setRole}
+        error={error}
+        clearError={() => setError('')}
+        loading={loading}
+        parentAccountsEnabled={parentAccountsEnabled}
+        onRoleContinue={handleRoleContinue}
+        years={YEAR_LEVELS}
+        year={year}
+        setYear={setYear}
+        school={studentInstitution}
+        setSchool={setStudentInstitution}
+        tutorSchool={tutorInstitution}
+        setTutorSchool={setTutorInstitution}
+        markSchoolOptional={() => setAffiliation('attend')}
+        onStudentSave={handleStudentProfile}
+        tutorLevels={TUTOR_LEVELS}
+        tLevels={tLevels}
+        toggleLevel={toggleLevel}
+        tSubjects={tSubjects}
+        tQuery={tQuery}
+        setTQuery={setTQuery}
+        subjectMatches={filteredTutorSubjects}
+        addSubject={addTutorSubject}
+        removeSubject={removeTutorSubject}
+        onTutorSave={handleTutorProfile}
+        tutorPhone={tPhone}
+        setTutorPhone={setTPhone}
+        onDone={() => router.push(destination)}
+      />
+    );
+  }
 
   if (checkingSession) {
     return (

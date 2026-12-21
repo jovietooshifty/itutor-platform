@@ -1,5 +1,7 @@
 'use client';
 
+import DateInput from '@/components/ui/DateInput';
+import NumberInput from '@/components/ui/NumberInput';
 import { useState } from 'react';
 import type { CreateGroupSessionInput, DayOfWeek, RecurrenceType } from '@/lib/types/groups';
 
@@ -104,7 +106,7 @@ export default function CreateSessionModal({ groupId, onCreated, onClose }: Crea
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Duration (min)</label>
-              <input
+              <NumberInput
                 type="number"
                 min={15}
                 max={480}
@@ -165,7 +167,7 @@ export default function CreateSessionModal({ groupId, onCreated, onClose }: Crea
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Session Date <span className="text-red-400">*</span>
               </label>
-              <input
+              <DateInput
                 type="date"
                 value={form.starts_on}
                 onChange={(e) => setForm({ ...form, starts_on: e.target.value })}

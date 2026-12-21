@@ -35,6 +35,36 @@ export async function GET(_request: NextRequest) {
       });
     }
 
+    // The subject each pending session is for. The Classes tab drew the row's
+    // subject tile from the TUTOR's name (13 Dec); this gives it the subject.
+    // Not fatal: no subject, the screen falls back to the tutor.
+    const subjectByBooking = new Map<string, string>();
+    if (pending.length > 0) {
+      try {
+        const { data: bk } = await admin
+          .from('bookings')
+          .select('id, subject_id')
+          .in('id', pending.map((r) => r.id));
+        const bookingRows = (bk ?? []) as unknown as Array<{ id: string; subject_id: string | null }>;
+        const subjectIds = Array.from(new Set(bookingRows.map((b) => b.subject_id).filter((x): x is string => Boolean(x))));
+        if (subjectIds.length > 0) {
+          const { data: subs } = await admin.from('subjects').select('id, name, label').in('id', subjectIds);
+          const subjectName = new Map(
+            ((subs ?? []) as unknown as Array<{ id: string; name: string | null; label: string | null }>).map((x) => [
+              x.id,
+              x.label || x.name || '',
+            ])
+          );
+          for (const b of bookingRows) {
+            const n = b.subject_id ? subjectName.get(b.subject_id) : '';
+            if (n) subjectByBooking.set(b.id, n);
+          }
+        }
+      } catch {
+        // Leave subjects out.
+      }
+    }
+
     const now = Date.now();
 
     return NextResponse.json({
@@ -47,6 +77,7 @@ export async function GET(_request: NextRequest) {
         tutorId: r.tutorId,
         tutorName: nameById.get(r.tutorId)?.name ?? 'Tutor',
         tutorAvatar: nameById.get(r.tutorId)?.avatar ?? null,
+        subject: subjectByBooking.get(r.id) ?? null,
         when: formatWhen(r.requestedStartAt),
         minutes: r.durationMinutes,
         // Decision 10 — labelled as-listed everywhere it is shown, so a parent

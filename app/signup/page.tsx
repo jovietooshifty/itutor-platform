@@ -12,8 +12,26 @@
 import { Suspense } from 'react';
 import { Check } from 'lucide-react';
 import SignupCard from '@/components/auth/SignupCard';
+import SignupV2 from '@/components/auth/v2/SignupV2';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 
+/**
+ * New UI on: the role picker (Figma RO01) and the role-coloured account
+ * screens (components/auth/v2/SignupV2). Off: the old card below.
+ */
 export default function SignupPage() {
+  if (isNewUiEnabled()) {
+    return (
+      // useSearchParams inside needs a Suspense boundary.
+      <Suspense fallback={null}>
+        <SignupV2 />
+      </Suspense>
+    );
+  }
+  return <LegacySignupPage />;
+}
+
+function LegacySignupPage() {
   return (
     <main
       className="min-h-screen text-white"
@@ -40,7 +58,7 @@ export default function SignupPage() {
               </p>
             </div>
             <div className="grid grid-cols-3 gap-4">
-              {[{ n: '1k+', l: 'Students' }, { n: '200+', l: 'Verified iTutors' }, { n: '4.9★', l: 'Avg rating' }].map((s) => (
+              {[{ n: '1k+', l: 'Students' }, { n: '200+', l: 'iTutors' }, { n: '4.9★', l: 'Avg rating' }].map((s) => (
                 <div key={s.l} className="rounded-2xl p-4 ring-1 ring-white/10" style={{ backgroundColor: 'rgba(255,255,255,0.05)' }}>
                   <div className="font-display text-2xl font-bold text-itutor-green">{s.n}</div>
                   <div className="mt-1 text-xs text-white/60">{s.l}</div>

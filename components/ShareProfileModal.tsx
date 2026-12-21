@@ -1,6 +1,11 @@
 'use client';
 
+// Share a profile: one Share button that opens the phone's own share sheet
+// (owner, 13 Dec 2026), copying the link where there is none. No pre-written
+// message. The QR and the link row stay, for flyers and pasting by hand.
+
 import { useEffect, useRef, useState } from 'react';
+import { canNativeShare, shareLink } from '@/lib/ui/nativeShare';
 
 type ShareProfileModalProps = {
   isOpen: boolean;
@@ -17,7 +22,11 @@ export default function ShareProfileModal({
 }: ShareProfileModalProps) {
   const [qrCodeUrl, setQrCodeUrl] = useState('');
   const [copySuccess, setCopySuccess] = useState(false);
+  const [native, setNative] = useState(true);
+  const [shareNote, setShareNote] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => setNative(canNativeShare()), []);
 
   useEffect(() => {
     if (isOpen && canvasRef.current) {
@@ -73,17 +82,11 @@ export default function ShareProfileModal({
     }
   };
 
-  const handleNativeShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `${profileName}'s iTutor Profile`,
-          text: `Check out my iTutor profile!`,
-          url: profileUrl
-        });
-      } catch (err) {
-        console.log('Share cancelled or failed');
-      }
+  const handleShare = async () => {
+    const outcome = await shareLink({ url: profileUrl, title: `${profileName} on iTutor` });
+    if (outcome === 'copied' || outcome === 'failed') {
+      setShareNote(outcome === 'copied' ? 'Link copied' : "Couldn't share. Copy the link below.");
+      setTimeout(() => setShareNote(null), 2500);
     }
   };
 
@@ -97,6 +100,7 @@ export default function ShareProfileModal({
           <h2 className="text-2xl font-bold text-gray-900">Share Profile</h2>
           <button
             onClick={onClose}
+            aria-label="Close"
             className="p-2 hover:bg-gray-100 rounded-full transition-colors"
           >
             <svg className="h-6 w-6 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -107,6 +111,21 @@ export default function ShareProfileModal({
 
         {/* Content */}
         <div className="p-6 space-y-6">
+          {/* The one share action */}
+          <div>
+            <button
+              type="button"
+              onClick={handleShare}
+              className="w-full min-h-[48px] px-6 py-3 bg-itutor-green hover:brightness-110 text-black rounded-lg font-semibold shadow-md transition-all flex items-center justify-center gap-2"
+            >
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+              </svg>
+              {shareNote ?? (native ? 'Share' : 'Copy link')}
+            </button>
+            <p className="sr-only" role="status" aria-live="polite">{shareNote ?? ''}</p>
+          </div>
+
           {/* QR Code */}
           <div className="flex flex-col items-center">
             <div className="bg-white p-4 rounded-xl border-4 border-gray-200 shadow-md">
@@ -162,7 +181,7 @@ export default function ShareProfileModal({
           <div className="flex flex-col gap-3">
             <button
               onClick={handleDownloadQR}
-              className="w-full px-6 py-3 bg-gradient-to-r from-itutor-green to-emerald-600 hover:from-emerald-600 hover:to-itutor-green text-black rounded-lg font-semibold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
+              className="w-full min-h-[48px] px-6 py-3 bg-white hover:bg-gray-50 text-gray-700 border-2 border-gray-200 rounded-lg font-semibold transition-all flex items-center justify-center gap-2"
             >
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -170,17 +189,6 @@ export default function ShareProfileModal({
               Download QR Code
             </button>
 
-            {typeof navigator !== 'undefined' && 'share' in navigator && (
-              <button
-                onClick={handleNativeShare}
-                className="w-full px-6 py-3 bg-white hover:bg-gray-50 text-gray-700 border-2 border-gray-200 rounded-lg font-semibold transition-all flex items-center justify-center gap-2"
-              >
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-                </svg>
-                Share via...
-              </button>
-            )}
           </div>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isPhysicalClassesEnabled, PHYSICAL_CLASSES_DISABLED_MESSAGE } from '@/lib/featureFlags/physicalClasses';
+import { isPhysicalClassesEnabled, PHYSICAL_CLASSES_DISABLED_MESSAGE, IN_PERSON_NEEDS_VERIFIED } from '@/lib/featureFlags/physicalClasses';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import type { CreateGroupInput } from '@/lib/types/groups';
 import { trinidadToday } from '@/lib/payments/secureSpot';
@@ -11,9 +11,14 @@ import {
   type TimeBand,
 } from '@/lib/utils/scheduleFormat';
 import { z } from 'zod';
+import { classSettingsSchema } from '@/lib/validation/classSettings';
 import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { syncProfileNow } from '@/lib/customerio/sync';
+import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
+import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
+import { classNameError } from '@/lib/classes/classNameRule';
+import { loadClassBreaks } from '@/lib/server/classBreak';
 
 function isSchemaMismatch(error: any) {
   const code = String(error?.code ?? '');
@@ -167,11 +172,11 @@ export async function GET(request: NextRequest) {
       // Tier 3: drop rating columns from profiles (may live on tutor_profiles instead)
       `id, name, description, tutor_id, subject, pricing, pricing_model, price_per_session, price_monthly, created_at,
        visibility, max_students, require_join_requests, grace_period_days, archived_at,
-       price_per_session, price_monthly, schedule_display, estimated_earnings,
+       price_per_session, price_monthly, price_per_course, schedule_display, estimated_earnings,
        tutor:profiles!groups_tutor_id_fkey(id, full_name, avatar_url),
        group_members(id, user_id, status)`,
       // Tier 4: bare minimum
-      `id, name, description, tutor_id, subject, pricing, pricing_model, price_per_session, price_monthly, created_at, archived_at, estimated_earnings, max_students,
+      `id, name, description, tutor_id, subject, pricing, pricing_model, price_per_session, price_monthly, price_per_course, created_at, archived_at, estimated_earnings, max_students,
        tutor:profiles!groups_tutor_id_fkey(id, full_name, avatar_url),
        group_members(id, user_id, status)`,
     ];
@@ -183,12 +188,14 @@ export async function GET(request: NextRequest) {
       } else {
         q = q.is('archived_at', null);
         if (useVisibilityFilter) {
+          // 'unlisted' is a legacy spelling of private (the create form wrote
+          // it for every private class until the 21 Nov 2026 sprint), so it
+          // is hidden too. Only public classes are on the marketplace.
           if (isTutor) {
-            // Tutors see their own classes plus any non-private group
-            q = q.or(`tutor_id.eq.${user.id},visibility.neq.private,visibility.is.null`);
+            // Tutors see their own classes plus any public group
+            q = q.or(`tutor_id.eq.${user.id},visibility.not.in.(private,unlisted),visibility.is.null`);
           } else {
-            // Students see anything that isn't explicitly private
-            q = q.or('visibility.neq.private,visibility.is.null');
+            q = q.or('visibility.not.in.(private,unlisted),visibility.is.null');
           }
         }
       }
@@ -222,7 +229,11 @@ export async function GET(request: NextRequest) {
     }
     if (error) throw error;
 
-    const groupRows = groups ?? [];
+    // Belt and braces for the last-resort tier, which runs WITHOUT the
+    // visibility filter: a private class must never reach someone else's list.
+    const groupRows = (groups ?? []).filter(
+      (g: any) => fetchArchived || g.tutor_id === user.id || (g.visibility !== 'private' && g.visibility !== 'unlisted')
+    );
     const groupIds = groupRows.map((g: any) => g.id);
 
     // Preload the recurring schedule per group: powers the card's "Recurring
@@ -307,9 +318,20 @@ export async function GET(request: NextRequest) {
     let enriched = groupRows.map((g: any) => {
       const approvedMembers = (g.group_members ?? []).filter((m: any) => m.status === 'approved' || m.status === 'active');
       const currentUserMembership = (g.group_members ?? []).find((m: any) => m.user_id === user.id) ?? null;
+      // A WhatsApp invite or Classroom link IS access to the group, so a list
+      // read by every signed-in user only says whether one exists. Members get
+      // the links from GET /api/groups/[id], behind canSeeClassLink.
+      const whatsapp = String(g.whatsapp_link || g.whatsapp_url || '').trim();
+      const classroom = String(g.google_classroom_link || '').trim();
+      const own = g.tutor_id === user.id;
 
       return {
         ...g,
+        whatsapp_link: own ? whatsapp || null : null,
+        whatsapp_url: own ? whatsapp || null : null,
+        google_classroom_link: own ? classroom || null : null,
+        has_whatsapp_group: Boolean(whatsapp),
+        has_google_classroom: Boolean(classroom),
         group_members: undefined,
         member_count: approvedMembers.length,
         member_previews: [],
@@ -483,23 +505,19 @@ export async function GET(request: NextRequest) {
         // Service client, so RLS does not scope this.
         const { data: promos } = await service
           .from('group_promotions')
-          .select('id, group_id, kind, discount, student_cap, duration_days, created_at')
+          .select('id, group_id, kind, discount, student_cap, duration_days, created_at, expires_at')
           .in('group_id', paginatedGroupIds)
           .eq('active', true)
           .is('user_id', null)
+          // Never a code coupon (migration 300).
+          .in('kind', CLASS_WIDE_KINDS as string[])
           .order('created_at', { ascending: false });
         const now = new Date();
         for (const promo of promos ?? []) {
           if (promotionsByGroupId.has(promo.group_id)) continue;
           const enrollmentCount = paginated.find((g: any) => g.id === promo.group_id)?.member_count ?? 0;
-          let valid = false;
-          if (promo.kind === 'open-ended') valid = true;
-          else if (promo.kind === 'early-bird' && promo.student_cap && enrollmentCount < promo.student_cap) valid = true;
-          else if (promo.kind === 'time-limited' && promo.duration_days) {
-            const exp = new Date(promo.created_at);
-            exp.setDate(exp.getDate() + promo.duration_days);
-            if (now < exp) valid = true;
-          }
+          let valid = isPromotionLive(promo as any, now);
+          if (valid && promo.kind === 'early-bird') valid = Boolean(promo.student_cap && enrollmentCount < promo.student_cap);
           if (valid) promotionsByGroupId.set(promo.group_id, promo);
         }
       } catch { /* non-fatal */ }
@@ -522,10 +540,14 @@ export async function GET(request: NextRequest) {
       } catch { /* non-fatal — session count stays 0 */ }
     }
 
+    // Paused classes (tutor break): listed, but marked "not taking new
+    // students". Read separately so a missing column never fails the list.
+    const breaks = await loadClassBreaks(service, paginatedGroupIds).catch(() => new Map());
     const paginatedWithPromos = paginated.map((g: any) => ({
       ...g,
       active_promotion: promotionsByGroupId.get(g.id) ?? null,
       session_count: sessionCountByGroupId.get(g.id) ?? 0,
+      class_break: breaks.get(g.id) ?? null,
     }));
 
     return NextResponse.json({
@@ -557,7 +579,7 @@ export async function POST(request: NextRequest) {
     const service = getServiceClient();
     const { data: profile } = await service
       .from('profiles')
-      .select('role')
+      .select('role, tutor_verification_status')
       .eq('id', user.id)
       .single();
 
@@ -578,6 +600,16 @@ export async function POST(request: NextRequest) {
     };
     if (!body.name?.trim()) {
       return NextResponse.json({ error: 'Group name is required' }, { status: 400 });
+    }
+    if (body.name.trim().length > NAME_MAX_LENGTH) {
+      return NextResponse.json(
+        { error: `Class name must be ${NAME_MAX_LENGTH} characters or fewer` },
+        { status: 400 }
+      );
+    }
+    {
+      const nameErr = classNameError(body.name);
+      if (nameErr) return NextResponse.json({ error: nameErr }, { status: 400 });
     }
 
     // Every NEW class must carry an end date — "ongoing / no end date" is not
@@ -622,6 +654,31 @@ export async function POST(request: NextRequest) {
     }
     const endDateValue = endDate.toISOString().slice(0, 10);
 
+    // ── Crash course (pricing_model 'ONE_TIME', migration 285) ──────────────
+    // One price for the whole course, in price_per_course, paid once. It must
+    // have a price (a free class is FREE, not a crash course) and it never has
+    // a monthly price, so no monthly checkout can ever be opened against it.
+    // The end date is already required above for every class.
+    const isCrashCourse = body.pricing_model === 'ONE_TIME';
+    if (isCrashCourse) {
+      const fee = Number(rawBody.price_per_course ?? rawBody.pricePerCourse);
+      if (!Number.isFinite(fee) || fee <= 0) {
+        return NextResponse.json(
+          { error: 'A crash course needs a price for the whole course, above TT$0.' },
+          { status: 400 }
+        );
+      }
+      if (fee > 100_000) {
+        return NextResponse.json({ error: 'That course price is too high.' }, { status: 400 });
+      }
+      body.price_per_course = Math.round(fee * 100) / 100;
+      body.price_monthly = null;
+      body.price_per_session = null;
+      (body as any).pricing_mode = 'PER_COURSE';
+    } else if (body.pricing_model !== undefined && !['MONTHLY', 'FREE', 'PER_SESSION'].includes(String(body.pricing_model))) {
+      return NextResponse.json({ error: 'Unknown pricing model' }, { status: 400 });
+    }
+
     // Store multiple subjects as a comma-separated string
     const subjectString =
       body.subjects && body.subjects.length > 0
@@ -630,7 +687,10 @@ export async function POST(request: NextRequest) {
 
     // Resolve visibility: form may send isPublic (boolean legacy) or visibility (string)
     const resolvedVisibility: string | null =
-      rawBody.visibility ?? (rawBody.isPublic === true ? 'public' : rawBody.isPublic === false ? 'unlisted' : null);
+      // isPublic:false used to become 'unlisted', which the marketplace query
+      // (visibility <> 'private') LISTS — so a class created as private showed
+      // up publicly. The two-value rule (21 Nov 2026 sprint): public or private.
+      rawBody.visibility ?? (rawBody.isPublic === true ? 'public' : rawBody.isPublic === false ? 'private' : null);
 
     /**
      * DRAFT or PUBLISHED. `groups.status` is NOT NULL DEFAULT 'PUBLISHED', and no
@@ -659,6 +719,11 @@ export async function POST(request: NextRequest) {
     // stops nobody from posting class_format directly.
     if (!isPhysicalClassesEnabled() && rawFormat && rawFormat !== 'online') {
       return NextResponse.json({ error: PHYSICAL_CLASSES_DISABLED_MESSAGE }, { status: 400 });
+    }
+    // Owner, 2026-11-16: meeting families in person is for verified tutors only.
+    // The create form hides the option too; this is what makes it real.
+    if (rawFormat && rawFormat !== 'online' && (profile as any)?.tutor_verification_status !== 'VERIFIED') {
+      return NextResponse.json({ error: IN_PERSON_NEEDS_VERIFIED }, { status: 403 });
     }
     const classFormat: (typeof FORMATS)[number] =
       isPhysicalClassesEnabled() && FORMATS.includes(rawFormat) ? rawFormat : 'online';
@@ -785,6 +850,25 @@ export async function POST(request: NextRequest) {
         .single());
     }
 
+    // A crash course must never fall through to the two tiers below: they drop
+    // every pricing column, so the class would be saved as FREE (the column
+    // default) and families would join a paid course for nothing. Nor may a
+    // database without migration 285 quietly store it as something else.
+    if (isCrashCourse && error) {
+      const code = String((error as any).code ?? '');
+      const msg = String((error as any).message ?? '');
+      console.error('[POST /api/groups] crash course insert failed:', code, msg);
+      const notYet = code === '23514' && /pricing_model|one_time/i.test(msg);
+      return NextResponse.json(
+        {
+          error: notYet
+            ? 'Crash courses are not available yet. Please try again later, or create a monthly class.'
+            : 'We could not create this crash course. Please try again.',
+        },
+        { status: notYet ? 409 : 500 }
+      );
+    }
+
     if (isSchemaMismatch(error)) {
       ({ data: group, error } = await service
         .from('groups')
@@ -831,6 +915,45 @@ export async function POST(request: NextRequest) {
     }
 
     if (error) throw error;
+
+    // ── Access and community settings from the create form ──────────────
+    // None of the insert tiers above carried these, so the form's WhatsApp
+    // link, Google Classroom link and join-request switch were silently
+    // dropped and the tutor had to enter them again in Settings. Saved as a
+    // separate, best-effort update so an optional column missing on some
+    // schema can never fail the class itself. Validated with the same schema
+    // as PATCH /api/classes/[id]/settings; an invalid link is skipped.
+    {
+      const isPrivate = (group as any).visibility === 'private' || resolvedVisibility === 'private';
+      // Field by field, so one bad link does not throw away the rest.
+      const shape = classSettingsSchema.shape;
+      const one = <K extends keyof typeof shape>(k: K, v: unknown) => {
+        if (v === undefined || v === null || v === '') return undefined;
+        const r = shape[k].safeParse(v);
+        if (!r.success) console.warn(`[POST /api/groups] create-form ${String(k)} skipped: invalid`);
+        return r.success ? (r.data as any) : undefined;
+      };
+      const s = {
+        whatsapp_url: one('whatsapp_url', rawBody.whatsapp_url || rawBody.whatsapp_link) as string | undefined,
+        google_classroom_link: one('google_classroom_link', rawBody.google_classroom_link) as string | undefined,
+        require_join_requests: one('require_join_requests', rawBody.require_join_requests) as boolean | undefined,
+        auto_suspend_missed_payment: one('auto_suspend_missed_payment', rawBody.auto_suspend_missed_payment) as boolean | undefined,
+        grace_period_days: one('grace_period_days', rawBody.grace_period_days) as number | undefined,
+      };
+      const extra: Record<string, unknown> = {};
+      if (s.whatsapp_url) extra.whatsapp_link = s.whatsapp_url;
+      if (s.google_classroom_link) extra.google_classroom_link = s.google_classroom_link;
+      // Private: every student needs the tutor's approval, whatever was sent.
+      if (isPrivate) extra.require_join_requests = true;
+      else if (s.require_join_requests !== undefined) extra.require_join_requests = s.require_join_requests;
+      if (s.auto_suspend_missed_payment !== undefined) extra.auto_suspend_missed_payment = s.auto_suspend_missed_payment;
+      if (s.grace_period_days !== undefined) extra.grace_period_days = s.grace_period_days;
+      if (Object.keys(extra).length > 0) {
+        const { data: updated, error: extraErr } = await service.from('groups').update(extra).eq('id', group.id).select().single();
+        if (extraErr) console.warn('[POST /api/groups] create-form settings not saved:', extraErr.message);
+        else if (updated) group = updated;
+      }
+    }
 
     // Emitted here, after the fallback chain, rather than beside any one
     // insert: four rungs can be the one that succeeded, and only this point

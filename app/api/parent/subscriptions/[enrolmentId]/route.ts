@@ -54,6 +54,18 @@ export async function POST(request: NextRequest, { params }: Params) {
     // comes from the link, not from the enrolment row.
     await requireParentChild(parentProfile.id, enrolment.student_id);
 
+    // A crash course (migration 285) was paid once: there is no billing to
+    // pause, resume, cancel or restart, and no Stripe subscription behind it.
+    if (enrolment.billing_provider === 'one_time') {
+      return NextResponse.json(
+        {
+          error: 'This course was a one-time payment. There is no billing to change — it ends with the course.',
+          reason: 'one_time_course',
+        },
+        { status: 409 }
+      );
+    }
+
     const result =
       action === 'pause'
         ? await pauseSubscription(admin, {

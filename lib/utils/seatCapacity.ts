@@ -189,7 +189,7 @@ export function seatCapacityDisplay(
 /**
  * The lowest total capacity the settings screen may offer, per seat type.
  *
- * The existing floor is `Math.max(2, enrolledCount)` against the class total,
+ * The class floor is `Math.max(CLASS_SEAT_MINIMUM, enrolledCount)` against the class total,
  * which blocks valid edits on a hybrid class: a tutor with 8 online and 2
  * physical students cannot reduce physical seats to 2, because the floor is
  * computed from all 10. The floor belongs to the seat being edited.

@@ -92,7 +92,7 @@ export default function FeaturedTutors({ tutors, paidClassesEnabled = false }: F
             </span>
           </h2>
           <p className="mx-auto max-w-[600px] text-lg text-[#4b5563] sm:text-xl 2xl:text-2xl">
-            Verified iTutors, clear pricing, exam-focused help.
+            Caribbean iTutors, clear pricing, exam-focused help.
           </p>
         </div>
 

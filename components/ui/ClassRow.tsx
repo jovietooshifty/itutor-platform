@@ -9,14 +9,19 @@
  * card chrome when the row sits inside a Card with other content.
  *
  * Prices are formatted by the caller as `TT$180`; `unit` defaults to `/month`.
+ *
+ * Age ranges ("Form 4 (14–15)", "· 16–18") are dropped from a string title or
+ * meta line: cards show the level name only (owner, 13 Dec 2026).
  */
 
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { stripAgeRange } from '@/lib/ui/text';
 import { SubjectTile, type SubjectColor } from './SubjectTile';
 
 export interface ClassRowProps {
-  code: string;
+  /** @deprecated The tile no longer shows letters (13 Dec 2026); optional. */
+  code?: string;
   color?: SubjectColor;
   title: ReactNode;
   /** Tutor · days · time. */
@@ -46,27 +51,29 @@ export function ClassRow({
     'flex w-full items-center gap-ds-3 text-left font-body text-ink',
     flat
       ? 'p-0 border-0 bg-transparent'
-      : 'p-ds-card rounded-ds-card border-hair border-border bg-surface-card',
+      : 'p-ds-card rounded-ds-card bw-hair border-border bg-surface-card',
     onClick &&
-      'cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+      'ds-press cursor-pointer focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
     className
   );
 
   const content = (
     <>
-      <SubjectTile code={code} color={color} />
-
       <span className="flex min-w-0 flex-1 flex-col gap-[2px]">
-        <span className="font-extrabold text-[15px] leading-[18px]">{title}</span>
+        <span className="font-extrabold text-[15px] leading-[18px]">
+          {typeof title === 'string' ? stripAgeRange(title) || title : title}
+        </span>
         {meta ? (
-          <span className="text-[13px] leading-[18px] text-ink-muted">{meta}</span>
+          <span className="text-[13px] leading-[18px] text-ink-muted">
+            {typeof meta === 'string' ? stripAgeRange(meta) || meta : meta}
+          </span>
         ) : null}
       </span>
 
       {price ? (
-        <span className="flex-none pl-[6px] text-right">
+        <span className="flex-none pl-[6px] text-right tabular-nums lg:flex lg:items-baseline lg:gap-[2px] lg:whitespace-nowrap">
           <span className="block font-extrabold text-[15px] leading-[18px]">{price}</span>
-          <span className="block text-[12px] leading-4 text-ink-muted">{unit}</span>
+          <span className="block text-[12px] leading-4 text-ink-muted lg:text-[13px]">{unit}</span>
         </span>
       ) : null}
     </>

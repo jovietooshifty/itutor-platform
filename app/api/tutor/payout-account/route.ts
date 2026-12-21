@@ -10,6 +10,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
+import { addressMissing, formatAddress, sanitizeAddress } from '@/lib/tutor/payoutAddress';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -41,15 +42,21 @@ export async function GET() {
   const admin = getServiceClient();
   const { data, error } = await admin
     .from('tutor_payout_accounts')
-    .select('payout_name, payout_account_identifier, bank_name, branch, account_type, verified_at, updated_at')
+    .select('payout_name, payout_account_identifier, bank_name, branch, account_type, verified_at, updated_at, payout_metadata')
     .eq('tutor_id', auth.user.id)
     .maybeSingle();
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+  if (!data) return NextResponse.json({ account: null });
 
-  return NextResponse.json({ account: data ?? null });
+  // The address lives in payout_metadata (jsonb, migration 020), so it needed no
+  // new column. Hand it back as a plain field and keep the blob server-side.
+  const { payout_metadata, ...account } = data as typeof data & { payout_metadata: Record<string, unknown> | null };
+  const address = typeof payout_metadata?.address === 'string' ? payout_metadata.address : null;
+  const address_details = payout_metadata?.address_details ? sanitizeAddress(payout_metadata.address_details) : null;
+  return NextResponse.json({ account: { ...account, address, address_details } });
 }
 
 export async function POST(request: NextRequest) {
@@ -64,6 +71,21 @@ export async function POST(request: NextRequest) {
   const bankName = (body.bank_name ?? '').toString().trim();
   const branch = (body.branch ?? '').toString().trim();
   const accountType = (body.account_type ?? '').toString().trim();
+  // Optional here so the older payout forms, which do not send it, keep working.
+  // When it is sent it replaces the stored one; when it is not, the stored one stays.
+  // The structured form (address page) wins over the single string.
+  const details = body.address_details ? sanitizeAddress(body.address_details) : null;
+  if (details) {
+    const missing = addressMissing(details);
+    if (missing) return NextResponse.json({ error: missing }, { status: 400 });
+  }
+  const address = details
+    ? formatAddress(details)
+    : typeof body.address === 'string' ? body.address.replace(/\s+/g, ' ').trim() : null;
+
+  if (address !== null && address.length > 500) {
+    return NextResponse.json({ error: 'Address must be 500 characters or fewer' }, { status: 400 });
+  }
 
   if (!payoutName || !accountNumber || !bankName || !branch) {
     return NextResponse.json(
@@ -80,6 +102,19 @@ export async function POST(request: NextRequest) {
   }
 
   const admin = getServiceClient();
+
+  // payout_metadata may already hold other keys; merge rather than overwrite.
+  let metadata: Record<string, unknown> | undefined;
+  if (address !== null) {
+    const { data: existing } = await admin
+      .from('tutor_payout_accounts')
+      .select('payout_metadata')
+      .eq('tutor_id', auth.user.id)
+      .maybeSingle();
+    const prior = (existing as { payout_metadata?: Record<string, unknown> | null } | null)?.payout_metadata ?? {};
+    metadata = { ...prior, address, ...(details ? { address_details: details } : {}) };
+  }
+
   const { error } = await admin
     .from('tutor_payout_accounts')
     .upsert(
@@ -91,6 +126,7 @@ export async function POST(request: NextRequest) {
         bank_name: bankName,
         branch,
         account_type: accountType || null,
+        ...(metadata ? { payout_metadata: metadata } : {}),
         verified_at: null,
         updated_at: new Date().toISOString(),
       },

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authenticateUser, requireGroupOwner } from '@/lib/api/groupAuth';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { createMeeting } from '@/lib/services/videoProviders';
-import { isLinkStillValid } from '@/lib/utils/meetingLink';
+import { isLinkStillValid, linkExpiresAt, liveClassLink, isClassLinkExpired } from '@/lib/utils/meetingLink';
 import { readClassLinkState, canSeeClassLink } from '@/lib/classes/classLinkState';
 import type { Session, VideoProvider } from '@/lib/types/sessions';
 
@@ -51,28 +51,42 @@ export async function GET(_req: NextRequest, { params }: Params) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    if (!state.link) {
+    // An expired generated link is not handed out: after its 30 days the
+    // tutor generates a new one. 404 (not 410) because every student poller
+    // already treats 404 as "no link any more" and greys Join out.
+    const live = liveClassLink(state);
+    if (!live) {
+      if (isClassLinkExpired(state)) {
+        return NextResponse.json(
+          { error: "This class's link has expired. Your tutor needs to generate a new one.", code: 'link_expired' },
+          { status: 404 },
+        );
+      }
       return NextResponse.json({ error: "Your tutor hasn't shared the class link yet." }, { status: 404 });
     }
 
-    return NextResponse.json({ join_url: state.link });
+    const expiresAt = state.mode === 'generated' ? linkExpiresAt(state.generatedAt) : null;
+    return NextResponse.json({ join_url: live, expires_at: expiresAt ? expiresAt.toISOString() : null });
   } catch (err) {
     console.error('[GET meeting-link]', err);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
-// POST /api/groups/[groupId]/meeting-link — the tutor's Join.
+// POST /api/groups/[groupId]/meeting-link — the tutor's Join, and Generate link.
 //
 // Custom mode: returns the tutor's own link as it is. No provider is checked
-// and nothing is generated.
+// and nothing is generated — ever.
 //
-// Generated mode: returns the cached Meet / Zoom link if it was generated less
-// than 30 days ago, otherwise generates a fresh one. Stored on
+// Generated mode: returns the current link if it was generated less than 30
+// days ago. With no current link (none yet, or expired) a new one is made ONLY
+// when the body says { "generate": true } — the tutor pressing Generate link.
+// A plain Join gets 409 link_needs_generating instead, so no click other than
+// Generate link ever makes a new room. Stored on
 // groups.meeting_link + the generated-at timestamp groups.meeting_link_generated_at
 // (migration 188). If that column doesn't exist yet, falls back to reusing any
 // stored link.
-export async function POST(_req: NextRequest, { params }: Params) {
+export async function POST(req: NextRequest, { params }: Params) {
   try {
     const user = await authenticateUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -93,12 +107,35 @@ export async function POST(_req: NextRequest, { params }: Params) {
 
     if (state.mode === 'custom') return customLinkResponse(state.link);
 
-    // Reuse the cached link for 30 days from when it was generated. When the
+    // Reuse the current link for 30 days from when it was generated. When the
     // generated-at timestamp is missing (pre-migration rows) keep reusing any
-    // stored link rather than minting a new one on every click.
+    // stored link rather than asking for a new one.
     const stillValid = state.generatedAt ? isLinkStillValid(state.generatedAt) : Boolean(state.link);
     if (state.link && stillValid) {
-      return NextResponse.json({ join_url: state.link, cached: true, mode: 'generated' });
+      const exp = linkExpiresAt(state.generatedAt);
+      return NextResponse.json({
+        join_url: state.link,
+        cached: true,
+        mode: 'generated',
+        generated_at: state.generatedAt,
+        expires_at: exp ? exp.toISOString() : null,
+      });
+    }
+
+    // No current link. Only Generate link makes one.
+    const body = await req.json().catch(() => ({}));
+    if (body?.generate !== true) {
+      const expired = isClassLinkExpired(state);
+      return NextResponse.json(
+        {
+          error: expired
+            ? "This class's meeting link has expired. Generate a new one — it will be used for the next 30 days."
+            : "This class doesn't have a meeting link yet. Generate one — it will be used for the next 30 days.",
+          code: 'link_needs_generating',
+          expired,
+        },
+        { status: 409 },
+      );
     }
 
     // The meeting is hosted on the CLASS'S TUTOR's account, not the caller's.
@@ -109,27 +146,29 @@ export async function POST(_req: NextRequest, { params }: Params) {
     const tutorId = state.tutorId;
     const actingForTutor = tutorId !== user.id;
 
-    // Get the tutor's connected video provider
+    // Class links are generated with Google Meet only. Zoom isn't connected
+    // on this platform, so a Zoom row (if one exists) is never used here.
     const { data: connection } = await service
       .from('tutor_video_provider_connections')
       .select('provider, connection_status, is_active')
       .eq('tutor_id', tutorId)
+      .eq('provider', 'google_meet')
       .eq('is_active', true)
       .eq('connection_status', 'connected')
-      .single();
+      .maybeSingle();
 
     if (!connection) {
       return NextResponse.json(
         {
           error: actingForTutor
-            ? "This class's tutor has no video provider connected, so a meeting link can't be generated for them."
-            : 'No video provider connected. Go to Settings → Video Setup to connect Google Meet or Zoom.',
+            ? "This class's tutor hasn't connected Google Meet, so a meeting link can't be generated for them."
+            : "Google Meet isn't connected. Go to Settings → Video Setup to connect Google Meet, then generate the link.",
         },
         { status: 422 }
       );
     }
 
-    const provider = connection.provider as VideoProvider;
+    const provider: VideoProvider = 'google_meet';
     const now = new Date();
 
     const sessionForMeeting = {
@@ -164,7 +203,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
       if (actingForTutor) {
         return NextResponse.json(
           {
-            error: `This class's tutor needs to reconnect ${provider === 'zoom' ? 'Zoom' : 'Google Meet'} before a link can be generated.`,
+            error: "This class's tutor needs to reconnect Google Meet before a link can be generated.",
           },
           { status: 422 },
         );
@@ -174,7 +213,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
       // where the tutor pressed Join — rather than to the class's first tab,
       // and the path is encoded so its ?tab= survives as part of `from`.
       const from = encodeURIComponent(`/tutor/classes/${groupId}?tab=sessions`);
-      const connectPath = provider === 'zoom' ? '/api/auth/zoom/connect' : '/api/auth/google/connect';
+      const connectPath = '/api/auth/google/connect';
       return NextResponse.json(
         { error: 'token_expired', reconnectUrl: `${connectPath}?from=${from}` },
         { status: 401 }
@@ -217,7 +256,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
         // explain; don't hand out a link nobody else will see.
         return NextResponse.json({ error: 'Failed to save meeting link' }, { status: 500 });
       }
-      return NextResponse.json({ join_url: joinUrl, cached: false, mode: 'generated' });
+      return NextResponse.json({ join_url: joinUrl, cached: false, mode: 'generated', generated_at: nowIso, expires_at: linkExpiresAt(nowIso)?.toISOString() ?? null });
     }
 
     // No mode column (pre-262), so no custom mode to race with.
@@ -237,7 +276,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
       }
     }
 
-    return NextResponse.json({ join_url: joinUrl, cached: false, mode: 'generated' });
+    return NextResponse.json({ join_url: joinUrl, cached: false, mode: 'generated', generated_at: nowIso, expires_at: linkExpiresAt(nowIso)?.toISOString() ?? null });
   } catch (error: any) {
     console.error('[POST /api/groups/[groupId]/meeting-link]', error);
     return NextResponse.json({ error: error?.message ?? 'Failed to generate meeting link' }, { status: 500 });

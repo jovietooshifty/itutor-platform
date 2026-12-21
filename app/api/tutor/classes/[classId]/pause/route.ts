@@ -1,6 +1,7 @@
 // POST /api/tutor/classes/[classId]/pause — the tutor-pause spec, §2 and §4.
 //
-// Three actions: pause (announce), extend, resume-early.
+// Four actions: pause (announce), extend, resume-early, cancel (take an
+// announced break off, only BEFORE its start date; see cancelTutorPause).
 //
 // AUTHORITY: the tutor of this class, alone. No admin approval — §2 is explicit.
 // That is safe specifically because pause_end is mandatory and auto-resume fires
@@ -15,11 +16,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import {
   PAUSE_NOTICE_DAYS,
+  earliestPauseStartDate,
+  cancelTutorPause,
   extendTutorPause,
   resumeTutorPauseEarly,
   scheduleTutorPause,
 } from '@/lib/payments/tutorPause';
-import { fanOutPauseNotice } from '@/lib/server/tutorPauseNotify';
+import { announceBreakToRoster, fanOutPauseNotice, notifyBreakCancelled } from '@/lib/server/tutorPauseNotify';
+import {
+  cancelOccurrencesInBreak,
+  loadClassBreak,
+  notifyBreakSessions,
+  restoreBreakOccurrences,
+} from '@/lib/server/classBreak';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,9 +90,12 @@ export async function GET(_request: NextRequest, { params }: Params) {
       .in('status', ['ACTIVE', 'GRACE'])
       .is('cancelled_at', null);
 
-    const earliestStart = new Date(Date.now() + PAUSE_NOTICE_DAYS * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
+    const earliestStart = earliestPauseStartDate();
+
+    // The class's own record of the break (migration 281), which exists with
+    // or without paying families. Paying families' rows still win for billing
+    // detail (adjusted renewal).
+    const classBreak = await loadClassBreak(admin, classId);
 
     return NextResponse.json({
       className: g.name,
@@ -101,7 +113,15 @@ export async function GET(_request: NextRequest, { params }: Params) {
             end: row.pause_end,
             adjustedRenewal: row.adjusted_renewal_date,
           }
-        : { scheduled: false, active: false, start: null, end: null, adjustedRenewal: null },
+        : classBreak.state !== 'none'
+          ? {
+              scheduled: true,
+              active: classBreak.state === 'active',
+              start: classBreak.from,
+              end: classBreak.until,
+              adjustedRenewal: null,
+            }
+          : { scheduled: false, active: false, start: null, end: null, adjustedRenewal: null },
     });
   } catch (err) {
     console.error('[GET /api/tutor/classes/[classId]/pause]', err);
@@ -152,7 +172,8 @@ export async function POST(request: NextRequest, { params }: Params) {
       .eq('pause_reason', 'tutor_break')
       .limit(1)
       .maybeSingle();
-    const previousEnd = (before as { pause_end: string | null } | null)?.pause_end ?? null;
+    const breakBefore = await loadClassBreak(admin, classId);
+    const previousEnd = (before as { pause_end: string | null } | null)?.pause_end ?? breakBefore.until ?? null;
 
     if (body.action === 'pause') {
       if (!body.pauseStart || !body.pauseEnd) {
@@ -174,12 +195,36 @@ export async function POST(request: NextRequest, { params }: Params) {
       // Announced now, so families hear before enrolment reopens or the pause
       // begins. The cron re-runs this harmlessly for anything missed.
       const { notified } = await fanOutPauseNotice(admin, { groupId: classId, kind: 'paused' });
+      // fanOutPauseNotice reaches billable families only. Free-class members,
+      // secure spots and linked parents are told here.
+      const roster = await announceBreakToRoster(admin, {
+        groupId: classId,
+        kind: 'paused',
+        from: body.pauseStart,
+        until: body.pauseEnd,
+      });
+
+      // Sessions inside the break are cancelled (soft), and every enrolled
+      // student and linked parent is told. Sessions after it stay.
+      const cancelled = await cancelOccurrencesInBreak(admin, {
+        groupId: classId,
+        tutorId: user.id,
+        from: body.pauseStart,
+        until: body.pauseEnd,
+      });
+      await notifyBreakSessions(admin, { groupId: classId, kind: 'cancelled', occurrences: cancelled, until: body.pauseEnd, from: body.pauseStart }).catch(
+        (e) => console.error('[pause] session notice failed:', e)
+      );
 
       return NextResponse.json({
         ok: true,
         action: 'pause',
         familiesAffected: result.affected,
         familiesNotified: notified,
+        othersNotified: roster.notified,
+        // Every student whose household heard, paying or not.
+        studentsTold: notified + roster.notified,
+        sessionsCancelled: cancelled.length,
         enrolmentClosedUntil: body.pauseEnd,
       });
     }
@@ -201,12 +246,34 @@ export async function POST(request: NextRequest, { params }: Params) {
         kind: 'extended',
         previousEnd,
       });
+      const roster = await announceBreakToRoster(admin, {
+        groupId: classId,
+        kind: 'extended',
+        from: breakBefore.from,
+        until: body.newPauseEnd,
+        previousEnd,
+      });
+
+      // The extra stretch of the break loses its sessions too.
+      const cancelled = await cancelOccurrencesInBreak(admin, {
+        groupId: classId,
+        tutorId: user.id,
+        from: previousEnd ?? breakBefore.from ?? new Date().toISOString(),
+        until: body.newPauseEnd,
+      });
+      await notifyBreakSessions(admin, { groupId: classId, kind: 'cancelled', occurrences: cancelled, until: body.newPauseEnd, from: breakBefore.from }).catch(
+        (e) => console.error('[pause] session notice failed:', e)
+      );
 
       return NextResponse.json({
         ok: true,
         action: 'extend',
         familiesAffected: result.affected,
         familiesNotified: notified,
+        othersNotified: roster.notified,
+        // Every student whose household heard, paying or not.
+        studentsTold: notified + roster.notified,
+        sessionsCancelled: cancelled.length,
       });
     }
 
@@ -227,6 +294,20 @@ export async function POST(request: NextRequest, { params }: Params) {
         kind: 'resuming_early',
         previousEnd,
       });
+      const roster = await announceBreakToRoster(admin, {
+        groupId: classId,
+        kind: 'resuming_early',
+        from: breakBefore.from,
+        until: body.newResumeAt,
+        previousEnd,
+      });
+
+      // Coming back sooner restores the sessions the break cancelled from the
+      // new return date on (only those — never one cancelled for another reason).
+      const restored = await restoreBreakOccurrences(admin, { groupId: classId, fromInstant: body.newResumeAt });
+      await notifyBreakSessions(admin, { groupId: classId, kind: 'restored', occurrences: restored, until: body.newResumeAt }).catch(
+        (e) => console.error('[pause] session notice failed:', e)
+      );
 
       // Note: billing does not restart here. The pause end simply moved, and the
       // same auto-resume path lifts collection on that date — after families have
@@ -236,12 +317,55 @@ export async function POST(request: NextRequest, { params }: Params) {
         action: 'resume-early',
         familiesAffected: result.affected,
         familiesNotified: notified,
+        othersNotified: roster.notified,
+        // Every student whose household heard, paying or not.
+        studentsTold: notified + roster.notified,
         resumesOn: body.newResumeAt,
       });
     }
 
+    if (body.action === 'cancel') {
+      const result = await cancelTutorPause(admin, { groupId: classId, tutorId: user.id });
+      if (!result.ok) return failure(result.reason);
+
+      // Paying households first: their break records are already cleared, so
+      // they are named explicitly.
+      const { notified } = await notifyBreakCancelled(admin, {
+        groupId: classId,
+        families: result.families,
+        from: result.breakFrom,
+        until: result.breakUntil,
+      });
+
+      const roster = await announceBreakToRoster(admin, {
+        groupId: classId,
+        kind: 'cancelled',
+        from: result.breakFrom,
+        until: result.breakUntil,
+        // Already told above.
+        excludeStudentIds: result.families.map((f) => f.studentId),
+      });
+
+      // Sessions the break cancelled come back (only those it cancelled, and
+      // only ones still ahead). The cancellation notice says so; no second one.
+      const restored = await restoreBreakOccurrences(admin, {
+        groupId: classId,
+        fromInstant: result.breakFrom ?? new Date().toISOString(),
+      });
+
+      return NextResponse.json({
+        ok: true,
+        action: 'cancel',
+        familiesAffected: result.families.length,
+        familiesNotified: notified,
+        othersNotified: roster.notified,
+        studentsTold: notified + roster.notified,
+        sessionsRestored: restored.length,
+      });
+    }
+
     return NextResponse.json(
-      { error: 'action must be pause, extend or resume-early' },
+      { error: 'action must be pause, extend, resume-early or cancel' },
       { status: 400 }
     );
   } catch (err) {
@@ -251,7 +375,7 @@ export async function POST(request: NextRequest, { params }: Params) {
 }
 
 function failure(reason: string) {
-  const status = reason === 'no_active_tutor_pause' ? 409 : 400;
+  const status = reason === 'no_active_tutor_pause' || reason === 'break_already_started' ? 409 : 400;
   const message =
     reason === 'insufficient_notice'
       ? NOTICE_MESSAGE
@@ -259,9 +383,15 @@ function failure(reason: string) {
         ? 'The break has to end after it starts.'
         : reason === 'not_earlier_than_current_end'
           ? 'That is not earlier than the date families were already given.'
-          : reason === 'no_active_tutor_pause'
+          : reason === 'break_already_started'
+            ? 'This break has already started, so it can no longer be cancelled. You can extend it or bring the return date forward instead.'
+            : reason === 'could_not_clear_break'
+              ? 'The break could not be cancelled for every family. Try again in a minute.'
+              : reason === 'no_active_tutor_pause'
             ? 'This class does not have a break to change.'
-            : reason;
+            : reason === 'could_not_record_break'
+              ? 'The break could not be saved, so nobody was told. Try again in a minute.'
+              : reason;
 
   return NextResponse.json({ error: reason, message }, { status });
 }

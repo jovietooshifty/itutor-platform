@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Button, NewUiShell, Tag } from '@/components/ui';
+import { StarPicker } from '@/components/ratings/v2/ClassRating';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 
 type Props = {
   sessionId: string;
@@ -91,6 +94,75 @@ export default function StudentSessionRatingForm({
       setError('Failed to submit rating.');
       setSubmitting(false);
     }
+  }
+
+  if (isNewUiEnabled()) {
+    const initials =
+      tutorName
+        .split(/\s+/)
+        .map((w) => w[0])
+        .filter(Boolean)
+        .slice(0, 2)
+        .join('')
+        .toUpperCase() || '?';
+    return (
+      <NewUiShell items={[]} nav={false} header={false}>
+        <div className="flex flex-col gap-ds-4 pt-ds-4">
+          <div className="flex flex-col gap-ds-2">
+            <span className="self-start">
+              <Tag tone="outline">How did it go?</Tag>
+            </span>
+            <h1 className="m-0 font-display text-[28px] font-black leading-[32px] text-ink">Rate your session</h1>
+            <p className="m-0 font-body text-[15px] text-ink-muted">
+              Please leave a rating to continue using iTutor.
+            </p>
+          </div>
+
+          <div className="flex min-w-0 items-center gap-ds-3 rounded-ds-card bg-surface-card bw-hair border-border p-ds-card">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-ds-sm bg-ink font-display text-[16px] font-black text-brand">
+              {initials}
+            </span>
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate font-body text-[16px] font-extrabold text-ink">{tutorName}</span>
+              <span className="font-body text-[14px] text-ink-muted" suppressHydrationWarning>
+                {formattedTime || 'Loading…'}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-ds-1">
+            <span className="font-body text-[15px] font-extrabold text-ink">
+              Your rating <span className="font-bold text-ink-muted">(required)</span>
+            </span>
+            <StarPicker label="Your rating" value={stars ?? 0} onChange={setStars} />
+          </div>
+
+          <label className="flex flex-col gap-ds-1">
+            <span className="font-body text-[15px] font-extrabold text-ink">
+              Written feedback <span className="font-bold text-ink-muted">(optional)</span>
+            </span>
+            <textarea
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              rows={4}
+              maxLength={2000}
+              placeholder="Share anything that would help your tutor improve"
+              className="min-h-[104px] w-full resize-y rounded-ds-sm bw-hair border-border-strong bg-surface-card p-[12px] font-body text-[16px] text-ink placeholder:text-[#757575]"
+            />
+          </label>
+
+          {error ? (
+            <p role="alert" className="m-0 font-body text-[14px] font-bold text-danger">
+              {error}
+            </p>
+          ) : null}
+
+          <Button variant="primary" size="lg" block disabled={!stars || submitting} onClick={() => void onSubmit()}>
+            {submitting ? 'Submitting…' : 'Submit rating'}
+          </Button>
+        </div>
+      </NewUiShell>
+    );
   }
 
   return (

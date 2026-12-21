@@ -27,7 +27,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     // Only 'physical' is meaningful; anything else is online, which is what an
     // online-only class can offer and what every seat was before migration 242.
     // A body is optional, so a client that sends none still enrols online.
-    const body = (await req.json().catch(() => ({}))) as { seatType?: string };
+    const body = (await req.json().catch(() => ({}))) as { seatType?: string; couponCode?: string };
     const seatTypeFromBody = body.seatType === 'physical' ? 'physical' : 'online';
 
     // Step 1: Auth — student only
@@ -48,6 +48,8 @@ export async function POST(req: NextRequest, { params }: Params) {
         groupId,
         studentId: user.id,
         parentId: gate.parentId,
+        // The link's coupon rides on the request to the parent's pay step.
+        couponCode: typeof body.couponCode === 'string' ? body.couponCode : null,
       });
       return NextResponse.json(
         {
@@ -72,6 +74,8 @@ export async function POST(req: NextRequest, { params }: Params) {
       // downstream against what the class actually offers, so an unknown or
       // absent value becomes 'online' rather than a rejection.
       seatType: seatTypeFromBody,
+      // A class coupon from the share link. Only used when supplied.
+      couponCode: typeof body.couponCode === 'string' ? body.couponCode : null,
     });
 
     return NextResponse.json(result.body, { status: result.status });

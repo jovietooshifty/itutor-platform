@@ -17,7 +17,10 @@
 // full price.
 //
 // Renders nothing for someone with no spendable credits, and the figures
-// shown are exact.
+// shown are exact. The month is priced like checkout prices it (13 Dec): the
+// class's promotion, the student's scholarship and the link's coupon all
+// apply, so a TT$120 class with a 33% coupon uses TT$80 of credits, not 120.
+// Pass the same couponCode the join sends, and childId when a parent buys.
 
 import { useEffect, useState } from 'react';
 import { Gift } from 'lucide-react';
@@ -31,10 +34,19 @@ export default function CheckoutCreditsChoice({
   groupId,
   value,
   onChange,
+  variant = 'legacy',
+  couponCode,
+  childId,
 }: {
   groupId: string;
+  /** The class coupon from the share link, as the join sends it. */
+  couponCode?: string | null;
+  /** A parent buying for a child: the child's scholarship applies. */
+  childId?: string | null;
   value: CreditChoice;
   onChange: (choice: CreditChoice) => void;
+  /** 'ds' draws it in the new design system (new-UI join sheets). Same rules. */
+  variant?: 'legacy' | 'ds';
 }) {
   const { data } = useCredits('lite');
   const balance = data?.available && !data.suspended ? data.wallet?.available ?? 0 : 0;
@@ -46,10 +58,10 @@ export default function CheckoutCreditsChoice({
     (async () => {
       // Scenario B only. C was asked for here too, purely to label an option
       // that did nothing — a wasted round trip on every class page.
-      const b = await fetch(
-        `/api/credits/quote?groupId=${encodeURIComponent(groupId)}&scenario=B`,
-        { cache: 'no-store' }
-      )
+      const q = new URLSearchParams({ groupId, scenario: 'B' });
+      if (couponCode) q.set('coupon', couponCode);
+      if (childId) q.set('childId', childId);
+      const b = await fetch(`/api/credits/quote?${q}`, { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
       if (cancelled) return;
@@ -58,7 +70,7 @@ export default function CheckoutCreditsChoice({
     return () => {
       cancelled = true;
     };
-  }, [groupId, balance]);
+  }, [groupId, balance, couponCode, childId]);
 
   if (balance <= 0) return null;
 
@@ -75,6 +87,47 @@ export default function CheckoutCreditsChoice({
     });
   }
   if (options.length === 1) return null;
+
+  if (variant === 'ds') {
+    return (
+      <section className="flex flex-col gap-ds-2" role="radiogroup" aria-label="Use your credits">
+        <h3 className="m-0 flex items-baseline gap-ds-2 text-[15px] font-extrabold text-ink">
+          Use your credits
+          <span className="text-[13px] font-bold text-ink-muted">{fmtCredits(balance)} available</span>
+        </h3>
+        {options.map((opt) => {
+          const selected = value === opt.v;
+          return (
+            <button
+              key={opt.v}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onChange(opt.v)}
+              className={cn(
+                'ds-press flex w-full items-start gap-ds-3 rounded-ds-card bg-surface-card p-ds-3 text-left cursor-pointer',
+                selected ? 'bw-bold border-ink' : 'bw-hair border-border'
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  'mt-[2px] flex size-5 flex-none items-center justify-center rounded-ds-full',
+                  selected ? 'bw-bold border-ink' : 'bw-hair border-border'
+                )}
+              >
+                {selected ? <span className="size-[10px] rounded-ds-full bg-ink" /> : null}
+              </span>
+              <span className="flex min-w-0 flex-col gap-[2px]">
+                <span className="font-body text-[15px] font-extrabold text-ink">{opt.title}</span>
+                <span className="font-body text-[13px] text-ink-muted">{opt.detail}</span>
+              </span>
+            </button>
+          );
+        })}
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-3 rounded-2xl border border-brand/30 bg-brand/5 p-5">

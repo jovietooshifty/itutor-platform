@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor } from '@/lib/auth/groupAccess';
+import { isParentOfEnrolledChild } from '@/lib/server/parentClassAccess';
 
 type Params = { params: Promise<{ groupId: string }> };
 
@@ -17,6 +18,12 @@ async function ensureGroupAccess(groupId: string, userId: string, email?: string
       .eq('user_id', userId)
       .maybeSingle();
     if (!membership || !['approved', 'active', 'invited'].includes(membership.status)) {
+      // A parent may READ the stream of a class their child is in — it is the
+      // child's class page, shown to the person who pays for it. This function
+      // serves only the GET below, so it grants no posting or replying.
+      if (await isParentOfEnrolledChild(service, userId, groupId)) {
+        return { service, isTutor: false };
+      }
       return { error: 'Forbidden', status: 403 as const };
     }
   }
@@ -60,12 +67,22 @@ export async function GET(req: NextRequest, { params }: Params) {
     if (fullPostsResult.error?.code === 'PGRST204' || fullPostsResult.error?.message?.includes('marks_available') || fullPostsResult.error?.message?.includes('due_date') || fullPostsResult.error?.message?.includes('pinned_at')) {
       // Migration not yet fully run — fall back to minimal base columns only
       console.warn('[GET /api/groups/[groupId]/stream] extended columns missing, using minimal fallback select');
-      const fallbackResult = await service
+      // Keep the pin columns (migration 103) when only the assignment columns are
+      // missing: dropping them made every pinned post read as unpinned on refresh.
+      let fallbackResult: { data: any[] | null; error: { message: string } | null } = await service
         .from('stream_posts')
-        .select('id, group_id, author_id, author_role, post_type, message_body, created_at, updated_at')
+        .select('id, group_id, author_id, author_role, post_type, message_body, pinned_at, pin_expires_at, created_at, updated_at')
         .eq('group_id', groupId)
         .order('created_at', { ascending: false })
         .range(offset, offset + limit - 1);
+      if (fallbackResult.error) {
+        fallbackResult = await service
+          .from('stream_posts')
+          .select('id, group_id, author_id, author_role, post_type, message_body, created_at, updated_at')
+          .eq('group_id', groupId)
+          .order('created_at', { ascending: false })
+          .range(offset, offset + limit - 1);
+      }
       if (fallbackResult.error) {
         console.warn('[GET /api/groups/[groupId]/stream] fallback posts query failed:', fallbackResult.error.message);
         return NextResponse.json({ posts: [], pagination: { page, limit, has_more: false } });

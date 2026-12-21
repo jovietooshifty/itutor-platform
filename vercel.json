@@ -53,12 +53,28 @@
       "schedule": "15 4 * * *"
     },
     {
+      "path": "/api/cron/progress-student-levels",
+      "schedule": "20 4 * * *"
+    },
+    {
       "path": "/api/cron/credits-nightly",
       "schedule": "15 6 * * *"
     },
     {
+      "path": "/api/cron/send-rating-prompts",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/verification-cleanup?apply=1",
+      "schedule": "45 2 * * *"
+    },
+    {
       "path": "/api/cron/confirm-paid-joins",
       "schedule": "15 5 * * *"
+    },
+    {
+      "path": "/api/cron/expire-abandoned-checkouts",
+      "schedule": "45 6 * * *"
     }
   ]
 }

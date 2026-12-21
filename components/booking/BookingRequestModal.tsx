@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useState, useMemo } from 'react';
 import { createBookingRequest, getSessionTypes } from '@/lib/services/bookingService';
 import { SessionType } from '@/lib/types/booking';
@@ -177,7 +178,7 @@ export default function BookingRequestModal({
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Duration (minutes)
             </label>
-            <input
+            <NumberInput
               type="number"
               min="30"
               max="300"

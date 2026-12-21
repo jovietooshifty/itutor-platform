@@ -60,6 +60,22 @@ export async function canOpenPreorders(
   admin: SupabaseClient,
   groupId: string
 ): Promise<{ ok: true } | { ok: false; reason: string; message: string }> {
+  // A crash course is already paid once, up front (migration 285). "Secure
+  // your spot" charges the first MONTH, which a crash course does not have —
+  // it would quote price_monthly (null) and hand out free reservations.
+  const { data: pricing } = await admin
+    .from('groups')
+    .select('pricing_model')
+    .eq('id', groupId)
+    .maybeSingle();
+  if ((pricing as { pricing_model?: string | null } | null)?.pricing_model === 'ONE_TIME') {
+    return {
+      ok: false,
+      reason: 'crash_course',
+      message: 'A crash course is paid once when students join, so it does not take reservations.',
+    };
+  }
+
   const { data: sessions, error } = await admin
     .from('group_sessions')
     .select(SESSION_COLUMNS)

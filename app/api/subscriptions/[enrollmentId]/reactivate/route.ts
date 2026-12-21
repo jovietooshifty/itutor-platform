@@ -65,6 +65,18 @@ export async function POST(_req: NextRequest, { params }: Params) {
     //
     // Re-subscribing via /api/groups/[groupId]/subscribe mints a fresh
     // Stripe Subscription, which is the correct way back in.
+    // A crash course (one_time) is paid once and never charged again: there is
+    // no billing to restart. Joining it again goes through the class page.
+    if ((enrollment as any).billing_provider === 'one_time') {
+      return NextResponse.json(
+        {
+          error: 'This course was a one-time payment and cannot be reactivated. Join it again from the class page.',
+          billing_provider: 'one_time',
+          resubscribe_url: `/student/explore/${enrollment.group_id}`,
+        },
+        { status: 409 }
+      );
+    }
     if ((enrollment as any).billing_provider === 'stripe' || (enrollment as any).billing_provider === 'credits') {
       return NextResponse.json(
         {

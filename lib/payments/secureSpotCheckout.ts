@@ -45,6 +45,7 @@ import { notifySpotSecured } from '@/lib/services/secureSpotService';
 import { track, trackForUser } from '@/lib/analytics/track';
 import { stampCheckoutRef } from '@/lib/analytics/checkoutRef';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
+import { classBreakRefusal } from '@/lib/server/classBreak';
 
 const SESSION_COLUMNS =
   'recurrence_type, recurrence_days, start_time, duration_minutes, starts_on, ends_on';
@@ -85,7 +86,7 @@ export async function createSecureSpotCheckout(params: {
 
   const { data: group, error: groupError } = await admin
     .from('groups')
-    .select('id, name, tutor_id, price_monthly, max_students, secure_spot_enabled, end_date, archived_at')
+    .select('id, name, tutor_id, pricing_model, price_monthly, max_students, secure_spot_enabled, end_date, archived_at')
     .eq('id', groupId)
     .maybeSingle();
 
@@ -99,6 +100,19 @@ export async function createSecureSpotCheckout(params: {
   // buys a readable error instead of a bare reason code.
   if ((group as any).archived_at) {
     return { ok: false, status: 400, body: { error: CLAIM_MESSAGE.group_archived } };
+  }
+  {
+    const paused = await classBreakRefusal(admin, groupId);
+    if (paused) return { ok: false, status: paused.status, body: paused.body };
+  }
+  // A crash course is paid once on joining (courseFeeCheckout); secure spot
+  // would charge its non-existent monthly price — i.e. nothing.
+  if ((group as any).pricing_model === 'ONE_TIME') {
+    return {
+      ok: false,
+      status: 400,
+      body: { error: 'This is a crash course: join it directly.', reason: 'crash_course' },
+    };
   }
   if (!(group as any).secure_spot_enabled) {
     return {
@@ -319,7 +333,7 @@ export async function createSecureSpotCheckout(params: {
         // is charged off-session. It also surfaces an expired card at month one
         // instead of silently failing later.
         setup_future_usage: 'off_session',
-        automatic_payment_methods: { enabled: true },
+        payment_method_types: ['card'], // card only (13 Dec): no Stripe Link / US bank promo on a TT$ charge
         metadata: {
           // `kind` is what the webhook switches on, matching group_subscription
           // and create_booking.

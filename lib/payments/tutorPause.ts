@@ -19,6 +19,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getStripeClient } from './stripeClient';
 import { removeCreditsFromRenewal } from '@/lib/credits/renewalCredits';
+import { loadClassBreak, writeClassBreakWindow } from '@/lib/server/classBreak';
 
 /** Minimum notice before a pause starts, extends, or ends early. */
 export const PAUSE_NOTICE_DAYS = 7;
@@ -42,11 +43,52 @@ export function isLongPause(start: string | Date, end: string | Date): boolean {
   return pauseLengthDays(start, end) >= LONG_PAUSE_WEEKS * 7;
 }
 
-/** Has the caller given enough notice for a change taking effect at `when`? */
-export function hasSufficientNotice(when: string | Date, now: Date = new Date()): boolean {
-  const t = new Date(when).getTime();
-  if (!Number.isFinite(t)) return false;
-  return t - now.getTime() >= PAUSE_NOTICE_DAYS * DAY_MS;
+/** The time zone the notice rule counts calendar days in (classes are scheduled in Trinidad). */
+export const PAUSE_NOTICE_TIME_ZONE = 'America/Port_of_Spain';
+
+/** The calendar date (YYYY-MM-DD) of an instant, in `timeZone`. */
+export function calendarDateIn(when: string | Date, timeZone: string = PAUSE_NOTICE_TIME_ZONE): string | null {
+  const d = new Date(when);
+  if (!Number.isFinite(d.getTime())) return null;
+  // en-CA formats as YYYY-MM-DD.
+  return d.toLocaleDateString('en-CA', { timeZone });
+}
+
+function addDaysToDate(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/**
+ * The first calendar day (YYYY-MM-DD) a break can start on: today in Trinidad
+ * plus PAUSE_NOTICE_DAYS calendar days.
+ *
+ * Notice is counted in CALENDAR DAYS in the class's time zone, not in 7 x 24
+ * hours from this instant. The forms send a picked day as 12:00 UTC (8 AM in
+ * Trinidad), so the old instant-based rule refused "today + 7" whenever it was
+ * picked after 8 AM, and it took "today" from the UTC date: at 8 PM on 11 Dec
+ * in Trinidad (already 12 Dec in UTC) it offered 19 Dec instead of 18 Dec
+ * (owner, 11 Dec 2026). The rule is still seven days' notice; only the counting
+ * is now the way a family reads a calendar.
+ */
+export function earliestPauseStartDate(now: Date = new Date(), timeZone: string = PAUSE_NOTICE_TIME_ZONE): string {
+  const today = calendarDateIn(now, timeZone) ?? now.toISOString().slice(0, 10);
+  return addDaysToDate(today, PAUSE_NOTICE_DAYS);
+}
+
+/**
+ * Has the caller given enough notice for a change taking effect at `when`?
+ * True when `when` falls on or after earliestPauseStartDate(now), both read as
+ * calendar dates in Trinidad.
+ */
+export function hasSufficientNotice(
+  when: string | Date,
+  now: Date = new Date(),
+  timeZone: string = PAUSE_NOTICE_TIME_ZONE
+): boolean {
+  const day = calendarDateIn(when, timeZone);
+  if (!day) return false;
+  return day >= earliestPauseStartDate(now, timeZone);
 }
 
 /**
@@ -118,6 +160,10 @@ async function loadClassEnrolments(
     .eq('group_id', groupId)
     .in('status', BILLABLE_STATUSES)
     .is('cancelled_at', null)
+    // A crash course (billing_provider 'one_time', migration 285) has no
+    // renewal to move and no Stripe subscription to pause: it was paid once
+    // and runs to the course end date. Left out so a pause is a no-op for it.
+    .or('billing_provider.is.null,billing_provider.neq.one_time')
     .limit(500);
   return (data ?? []) as unknown as EnrolmentRow[];
 }
@@ -173,7 +219,7 @@ export async function scheduleTutorPause(
         })
       : null;
 
-    await admin
+    const { error: rowErr } = await admin
       .from('group_enrollments')
       .update({
         pause_reason: 'tutor_break',
@@ -187,15 +233,33 @@ export async function scheduleTutorPause(
         pause_notified_at: null,
       })
       .eq('id', row.id);
+    if (rowErr) {
+      // Said, not swallowed: a family whose row did not take the break would
+      // still be billed through it (Dec 2026: "Break saved" with nothing stored).
+      console.error(`[tutorPause] could not record the break on enrolment ${row.id}:`, rowErr.message);
+      return { ok: false, reason: 'could_not_record_break' };
+    }
 
     adjusted[row.id] = adjustedRenewal;
   }
 
   // Seats held: new enrolment shut until the class comes back.
-  await admin
+  const { error: closeErr } = await admin
     .from('groups')
     .update({ enrolment_closed_until: params.pauseEnd })
     .eq('id', params.groupId);
+  if (closeErr) console.error('[tutorPause] could not close enrolment for the break:', closeErr.message);
+  // The break itself, on the class (migration 281), so the class reads as
+  // paused with or without paying families. Separate write: a missing column
+  // must not undo the enrolment closure above.
+  const windowSaved = await writeClassBreakWindow(admin, params.groupId, { paused_from: params.pauseStart, paused_until: params.pauseEnd });
+
+  // Neither class-level record took and no family row carries it: nothing
+  // anywhere says this class has a break, so reporting success would be a lie
+  // the tutor finds out about later (the "5 classes paused" line that vanished).
+  if (closeErr && !windowSaved && enrolments.length === 0) {
+    return { ok: false, reason: 'could_not_record_break' };
+  }
 
   return { ok: true, affected: enrolments.length, adjustedRenewalByEnrolment: adjusted };
 }
@@ -216,7 +280,12 @@ export async function extendTutorPause(
 
   const enrolments = await loadClassEnrolments(admin, params.groupId);
   const paused = enrolments.filter((r) => r.pause_reason === 'tutor_break');
-  if (paused.length === 0) return { ok: false, reason: 'no_active_tutor_pause' };
+  // A class with no paying families still has its break on the class row.
+  const classBreak = await loadClassBreak(admin, params.groupId, now);
+  if (paused.length === 0 && classBreak.state === 'none') return { ok: false, reason: 'no_active_tutor_pause' };
+  if (classBreak.from && new Date(params.newPauseEnd).getTime() <= new Date(classBreak.from).getTime()) {
+    return { ok: false, reason: 'pause_end_must_be_after_start' };
+  }
 
   const adjusted: Record<string, string | null> = {};
 
@@ -259,6 +328,7 @@ export async function extendTutorPause(
     .from('groups')
     .update({ enrolment_closed_until: params.newPauseEnd })
     .eq('id', params.groupId);
+  await writeClassBreakWindow(admin, params.groupId, { paused_until: params.newPauseEnd });
 
   return { ok: true, affected: paused.length, adjustedRenewalByEnrolment: adjusted };
 }
@@ -283,7 +353,11 @@ export async function resumeTutorPauseEarly(
 
   const enrolments = await loadClassEnrolments(admin, params.groupId);
   const paused = enrolments.filter((r) => r.pause_reason === 'tutor_break');
-  if (paused.length === 0) return { ok: false, reason: 'no_active_tutor_pause' };
+  const classBreak = await loadClassBreak(admin, params.groupId, now);
+  if (paused.length === 0 && classBreak.state === 'none') return { ok: false, reason: 'no_active_tutor_pause' };
+  if (classBreak.until && new Date(params.newResumeAt).getTime() >= new Date(classBreak.until).getTime()) {
+    return { ok: false, reason: 'not_earlier_than_current_end' };
+  }
 
   const adjusted: Record<string, string | null> = {};
 
@@ -331,6 +405,7 @@ export async function resumeTutorPauseEarly(
     .from('groups')
     .update({ enrolment_closed_until: params.newResumeAt })
     .eq('id', params.groupId);
+  await writeClassBreakWindow(admin, params.groupId, { paused_until: params.newResumeAt });
 
   return { ok: true, affected: paused.length, adjustedRenewalByEnrolment: adjusted };
 }
@@ -473,4 +548,129 @@ export async function resumeDuePauses(
   }
 
   return { resumed, failed };
+}
+
+// ---------------------------------------------------------------------------
+// Cancelling a break
+// ---------------------------------------------------------------------------
+
+export type TutorPauseCancelOutcome =
+  | {
+      ok: true;
+      /** Families whose break was taken off. */
+      families: Array<{ studentId: string; renewal: string | null }>;
+      breakFrom: string | null;
+      breakUntil: string | null;
+    }
+  | { ok: false; reason: string };
+
+/**
+ * Takes an ANNOUNCED break off a class, and only before its start date.
+ *
+ * Owner rule (16 Dec 2026): once the start date arrives the break is running
+ * and can no longer be cancelled; it can still be extended or ended early
+ * through the usual notice. That is also what keeps this simple and safe: a
+ * break that has not begun has suspended nothing at Stripe and moved no renewal
+ * date, so cancelling only clears our own records. There is no billing to
+ * restart.
+ *
+ * No notice period: families were told about a break that is now off, and
+ * nothing they pay for changes.
+ *
+ * "Begun" is judged by the date, not by paused_at: the activation job runs on a
+ * cron, so a break whose start has passed may not have been stamped yet, and it
+ * must not be cancellable in that gap.
+ *
+ * Per family and idempotent: a row that fails to clear keeps its break, and
+ * pressing the button again picks up exactly the rows that are left.
+ */
+export async function cancelTutorPause(
+  admin: SupabaseClient,
+  params: { groupId: string; tutorId: string; now?: Date }
+): Promise<TutorPauseCancelOutcome> {
+  const now = params.now ?? new Date();
+  const classBreak = await loadClassBreak(admin, params.groupId, now);
+
+  const { data } = await admin
+    .from('group_enrollments')
+    .select(`${COLUMNS}, pause_start, pause_end`)
+    .eq('group_id', params.groupId)
+    .eq('pause_reason', 'tutor_break')
+    .in('status', BILLABLE_STATUSES)
+    .is('cancelled_at', null)
+    .limit(500);
+
+  const rows = (data ?? []) as unknown as Array<
+    EnrolmentRow & { pause_start: string | null; pause_end: string | null }
+  >;
+
+  if (rows.length === 0 && classBreak.state === 'none') {
+    return { ok: false, reason: 'no_active_tutor_pause' };
+  }
+
+  const startedByDate = (iso: string | null) => Boolean(iso) && new Date(iso as string).getTime() <= now.getTime();
+  if (
+    classBreak.state === 'active' ||
+    rows.some((r) => Boolean(r.paused_at) || startedByDate(r.pause_start))
+  ) {
+    return { ok: false, reason: 'break_already_started' };
+  }
+
+  const families: Array<{ studentId: string; renewal: string | null }> = [];
+  let failed = 0;
+
+  for (const row of rows) {
+    const { error } = await admin
+      .from('group_enrollments')
+      .update({
+        paused_by: null,
+        pause_reason: null,
+        pause_start: null,
+        pause_end: null,
+        adjusted_renewal_date: null,
+        // The baseline belongs to the break that just ended; leaving it would
+        // make the NEXT break start from a stale renewal date.
+        original_renewal_date: null,
+        pause_notified_at: null,
+      })
+      .eq('id', row.id)
+      // Never touch a row the activation job stamped while we were working.
+      .is('paused_at', null);
+    if (error) {
+      console.error(`[tutorPause] could not clear the break on enrolment ${row.id}:`, error.message);
+      failed += 1;
+      continue;
+    }
+    families.push({
+      studentId: row.student_id,
+      renewal: row.original_renewal_date ?? row.next_payment_due_at ?? row.current_period_end ?? null,
+    });
+  }
+
+  // The class itself only comes off the break once every family has.
+  if (failed > 0) return { ok: false, reason: 'could_not_clear_break' };
+
+  const { data: g } = await admin
+    .from('groups')
+    .select('enrolment_closed_until')
+    .eq('id', params.groupId)
+    .maybeSingle();
+  const closed = (g as { enrolment_closed_until: string | null } | null)?.enrolment_closed_until ?? null;
+  // Reopened only if the break is what closed it: a date set for another
+  // reason is not ours to lift.
+  if (closed && classBreak.until && new Date(closed).getTime() === new Date(classBreak.until).getTime()) {
+    const { error: openErr } = await admin
+      .from('groups')
+      .update({ enrolment_closed_until: null })
+      .eq('id', params.groupId);
+    if (openErr) console.error('[tutorPause] could not reopen enrolment:', openErr.message);
+  }
+  await writeClassBreakWindow(admin, params.groupId, { paused_from: null, paused_until: null });
+
+  return {
+    ok: true,
+    families,
+    breakFrom: classBreak.from ?? rows[0]?.pause_start ?? null,
+    breakUntil: classBreak.until ?? rows[0]?.pause_end ?? null,
+  };
 }

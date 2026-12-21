@@ -84,7 +84,7 @@ export default function Hero() {
             transition={{ delay: 0.6 }}
             className="mt-7 max-w-lg text-lg text-ink-muted"
           >
-            Connect with verified Caribbean tutors for CSEC, CAPE &amp; beyond.
+            Connect with Caribbean tutors for CSEC, CAPE &amp; beyond.
             Personalised 1-on-1 sessions that turn struggles into strengths.
           </motion.p>
 
@@ -188,7 +188,7 @@ export default function Hero() {
               <BadgeCheck className="h-5 w-5 text-brand" />
               <div>
                 <p className="text-2xl font-bold text-ink leading-none">150+</p>
-                <p className="text-xs text-ink-muted">Verified iTutors</p>
+                <p className="text-xs text-ink-muted">iTutors</p>
               </div>
             </div>
           </motion.div>

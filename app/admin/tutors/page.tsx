@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
@@ -70,7 +71,7 @@ function EditModal({
                 onChange={(e) => setBoost(Number(e.target.value))}
                 className="flex-1 accent-green-600"
               />
-              <input
+              <NumberInput
                 type="number" min={0} max={100} value={boost}
                 onChange={(e) => setBoost(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
                 className="w-20 rounded-lg border border-gray-300 px-2 py-1.5 text-sm focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500"
@@ -84,7 +85,7 @@ function EditModal({
             <p className="mb-2 text-xs text-gray-500">
               Explicit placement — overrides score. 1 = very top, 2 = second, etc. Leave empty to unpin.
             </p>
-            <input
+            <NumberInput
               type="number" min={1} value={pin} placeholder="Unpinned"
               onChange={(e) => setPin(e.target.value)}
               className="w-32 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500"

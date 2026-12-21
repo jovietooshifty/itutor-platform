@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { DAY_FILTER_OPTIONS, TIME_BANDS, type TimeBand } from '@/lib/utils/scheduleFormat';
 
 export type GroupFiltersState = {
@@ -74,7 +75,7 @@ export default function FilterPanel({
         </select>
 
         <div className="grid grid-cols-2 gap-2">
-          <input
+          <NumberInput
             value={filters.minPrice}
             onChange={(e) => onChange({ ...filters, minPrice: e.target.value })}
             placeholder="Min $"
@@ -82,7 +83,7 @@ export default function FilterPanel({
             min={0}
             className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
           />
-          <input
+          <NumberInput
             value={filters.maxPrice}
             onChange={(e) => onChange({ ...filters, maxPrice: e.target.value })}
             placeholder="Max $"

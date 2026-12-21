@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor } from '@/lib/auth/groupAccess';
-import { findGroupEnrollmentConflict, conflictMessage } from '@/lib/services/scheduleConflict';
 import {
   createClassJoinRequest,
   performGroupJoin,
   resolveClassJoinGate,
 } from '@/lib/server/classJoinRequests';
+import { classBreakRefusal } from '@/lib/server/classBreak';
 
 type Params = { params: Promise<{ groupId: string }> };
 function isSchemaMismatch(error: any): boolean {
@@ -115,12 +115,15 @@ export async function POST(_req: NextRequest, { params }: Params) {
       return NextResponse.json({ member: existing, already_exists: true });
     }
 
-    // Child schedule conflict — the student's own upcoming schedule (1:1 + group)
-    // vs this class's occurrences. Applies regardless of who initiates the join.
-    const conflict = await findGroupEnrollmentConflict(service, user.id, groupId);
-    if (conflict) {
-      return NextResponse.json({ error: conflictMessage(conflict) }, { status: 409 });
+    // Paused class: not taking new students until the break ends.
+    {
+      const paused = await classBreakRefusal(service, groupId);
+      if (paused) return NextResponse.json(paused.body, { status: paused.status });
     }
+
+    // A schedule clash is a warning, not a refusal: the screen shows it before
+    // the person confirms (/api/schedule-conflict, /api/parent/booking/check), and
+    // the choice stays theirs.
 
     // THE PARENT'S GATE, BEFORE THE TUTOR'S.
     // A child whose parent set "ask for approval first" does not join here —

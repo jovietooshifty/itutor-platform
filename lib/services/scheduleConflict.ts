@@ -73,7 +73,9 @@ export async function findChildScheduleConflict(
 
 // Conflict check for ENROLLING in a (recurring) group: does ANY of the group's
 // upcoming occurrences overlap the child's existing busy windows? Returns the
-// first clash. Bounded to the next N occurrences.
+// first clash — as the EXISTING commitment (its label AND its own start/end),
+// so the message names the other class at the time that class meets. Bounded
+// to the next N occurrences.
 export async function findGroupEnrollmentConflict(
   admin: ServiceClient,
   studentId: string,
@@ -101,7 +103,7 @@ export async function findGroupEnrollmentConflict(
   for (const occ of groupOccs) {
     for (const b of busy) {
       if (b.start < occ.scheduled_end_at && occ.scheduled_start_at < b.end) {
-        return { type: b.type, label: b.label, start: occ.scheduled_start_at, end: occ.scheduled_end_at };
+        return { type: b.type, label: b.label, start: b.start, end: b.end };
       }
     }
   }
@@ -163,8 +165,25 @@ async function childGroupIds(admin: ServiceClient, studentId: string): Promise<s
   return [...ids];
 }
 
-// Human-readable 409 message for a blocked booking/enrolment.
-export function conflictMessage(c: ScheduleConflict): string {
-  const when = new Date(c.start).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  return `That time clashes with ${c.label} already on this student's schedule (${when}). Pick a different slot.`;
+// Human-readable heads-up for a schedule clash. A clash WARNS; it never blocks
+// a booking or an enrolment, so this reads as information, not a refusal.
+// `self` is the student looking at their own screen ("your schedule"); the
+// default is a parent reading about their child.
+//
+// TIME ZONE: always Trinidad wall-clock. The old message formatted with the
+// server's zone (UTC on Vercel), so a 4:00 PM class read "8:00 PM" (owner,
+// 13 Dec). groups.timezone is NOT used on purpose: it reads 'UTC' on every
+// row and is wrong; the occurrence generator writes Trinidad times.
+export function conflictMessage(c: ScheduleConflict, opts?: { self?: boolean }): string {
+  const when = new Date(c.start).toLocaleString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'America/Port_of_Spain',
+  });
+  const whose = opts?.self ? 'your schedule' : "this student's schedule";
+  return `This overlaps with ${c.label} already on ${whose} (${when}). You can still go ahead.`;
 }

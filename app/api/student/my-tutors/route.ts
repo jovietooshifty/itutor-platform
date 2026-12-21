@@ -66,20 +66,33 @@ export async function GET(_request: NextRequest) {
       )
     );
 
+    // Every class of the student's each tutor teaches. The card used to show
+    // whichever class came back first, archived ones included, so a student
+    // in Caribbean History Prep read "Your SEA Exam Strategy Group tutor"
+    // (owner, 13 Dec 2026). Archived classes are skipped; names are sorted so
+    // the line is stable.
+    const classesByTutor = new Map<string, string[]>();
     if (groupIds.length > 0) {
       const { data: groups } = await admin
         .from('groups')
         .select('id, name, tutor_id')
-        .in('id', groupIds);
+        .in('id', groupIds)
+        .is('archived_at', null);
 
       for (const g of (groups ?? []) as unknown as Array<{
         id: string;
         name: string | null;
         tutor_id: string;
       }>) {
-        if (g.tutor_id && !via.has(g.tutor_id)) {
-          via.set(g.tutor_id, g.name ?? 'Group class');
-        }
+        if (!g.tutor_id) continue;
+        const list = classesByTutor.get(g.tutor_id) ?? [];
+        list.push(g.name?.trim() || 'Group class');
+        classesByTutor.set(g.tutor_id, list);
+      }
+      for (const [tutorId, names] of Array.from(classesByTutor.entries())) {
+        names.sort((a, b) => a.localeCompare(b));
+        // A class names the connection better than "1:1 sessions" does.
+        via.set(tutorId, names.join(' · '));
       }
     }
 
@@ -114,9 +127,13 @@ export async function GET(_request: NextRequest) {
         // Decision 31: verification status is the only trust attribute shown.
         verified: p?.tutor_verification_status === 'VERIFIED',
         via: via.get(id) ?? null,
+        classes: classesByTutor.get(id) ?? [],
         quota: {
           used: quota.used,
           usedBy: quota.usedBy,
+          // This month's request is still waiting on the tutor (not answered,
+          // not superseded). The card shows "Processing" while it is.
+          pending: quota.openRequestId !== null,
           // The plain reason §9.2 asks for, naming who spent it.
           reason: quota.reason,
           nextOpens: quota.nextOpens,

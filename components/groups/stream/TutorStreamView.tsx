@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { StreamPostWithAuthor } from '@/lib/types/groupStream';
 import { timeAgo } from './timeAgo';
 
+import DateTimeInput from '@/components/ui/DateTimeInput';
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 function fmtDate(iso: string) {
@@ -769,7 +770,7 @@ export default function TutorStreamView({ groupId, lessonId, currentUserId, tuto
               {/* Due date */}
               <div className="mb-[18px]">
                 <label className="block text-[12px] font-bold text-[#6b7280] uppercase tracking-[0.04em] mb-1.5">Due date (optional)</label>
-                <input
+                <DateTimeInput
                   type="datetime-local"
                   value={mDue}
                   onChange={(e) => setMDue(e.target.value)}

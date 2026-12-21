@@ -15,6 +15,7 @@
  * /api/admin/credit-codes and /api/admin/credits/settings.
  */
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -26,6 +27,7 @@ import CreditsAdminNav from '@/components/admin/credits/CreditsAdminNav';
 import { ShowMoreFooter, useShowMore } from '@/components/admin/ShowMore';
 import { PUBLIC_BASE, downloadFile, renderBrandedQr, renderBrandedQrSvg } from '@/lib/qr/brandedQr';
 
+import DateTimeInput from '@/components/ui/DateTimeInput';
 type Campaign = {
   id: string;
   name: string;
@@ -168,12 +170,12 @@ function CreateCampaign({ onCreated }: { onCreated: (id: string) => void }) {
         </label>
         <label>
           <span className={label}>TT$ value per {kind === 'batch' ? 'code' : 'redemption'}</span>
-          <input className={input} type="number" min={1} step="0.01" value={form.value_ttd} onChange={set('value_ttd')} />
+          <NumberInput className={input} type="number" min={1} step="0.01" value={form.value_ttd} onChange={set('value_ttd')} />
         </label>
         {kind === 'batch' ? (
           <label>
             <span className={label}>Number of codes (max 5,000)</span>
-            <input className={input} type="number" min={1} max={5000} value={form.count} onChange={set('count')} />
+            <NumberInput className={input} type="number" min={1} max={5000} value={form.count} onChange={set('count')} />
           </label>
         ) : (
           <label>
@@ -183,15 +185,15 @@ function CreateCampaign({ onCreated }: { onCreated: (id: string) => void }) {
         )}
         <label>
           <span className={label}>Starts</span>
-          <input className={input} type="datetime-local" value={form.starts_at} onChange={set('starts_at')} />
+          <DateTimeInput className={input} type="datetime-local" value={form.starts_at} onChange={set('starts_at')} />
         </label>
         <label>
           <span className={label}>Ends (blank = open-ended)</span>
-          <input className={input} type="datetime-local" value={form.ends_at} onChange={set('ends_at')} />
+          <DateTimeInput className={input} type="datetime-local" value={form.ends_at} onChange={set('ends_at')} />
         </label>
         <label>
           <span className={label}>Maximum redemptions (blank = no cap)</span>
-          <input className={input} type="number" min={1} value={form.max_redemptions} onChange={set('max_redemptions')} />
+          <NumberInput className={input} type="number" min={1} value={form.max_redemptions} onChange={set('max_redemptions')} />
         </label>
         <label>
           <span className={label}>Who can redeem</span>
@@ -202,15 +204,15 @@ function CreateCampaign({ onCreated }: { onCreated: (id: string) => void }) {
         </label>
         <label>
           <span className={label}>Credits expire after (days; blank = never)</span>
-          <input className={input} type="number" min={1} value={form.credit_expiry_days} onChange={set('credit_expiry_days')} />
+          <NumberInput className={input} type="number" min={1} value={form.credit_expiry_days} onChange={set('credit_expiry_days')} />
         </label>
         <label>
           <span className={label}>Total TT$ budget (blank = no budget)</span>
-          <input className={input} type="number" min={1} step="0.01" value={form.budget_ttd} onChange={set('budget_ttd')} />
+          <NumberInput className={input} type="number" min={1} step="0.01" value={form.budget_ttd} onChange={set('budget_ttd')} />
         </label>
         <label>
           <span className={label}>Redemptions per account (blank = once per code)</span>
-          <input className={input} type="number" min={1} value={form.max_per_account} onChange={set('max_per_account')} />
+          <NumberInput className={input} type="number" min={1} value={form.max_per_account} onChange={set('max_per_account')} />
         </label>
         <label className="sm:col-span-2 lg:col-span-3">
           <span className={label}>Internal note</span>
@@ -397,27 +399,27 @@ function CampaignDetail({ id, canEdit, canAdmin, onChanged }: { id: string; canE
         <div className="mt-3 grid gap-3 rounded-lg border border-gray-200 p-3 sm:grid-cols-4">
           <label className="text-xs font-semibold text-gray-700">
             Starts
-            <input type="datetime-local" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.starts_at} onChange={(e) => setEdit({ ...edit, starts_at: e.target.value })} />
+            <DateTimeInput type="datetime-local" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.starts_at} onChange={(e) => setEdit({ ...edit, starts_at: e.target.value })} />
           </label>
           <label className="text-xs font-semibold text-gray-700">
             Ends
-            <input type="datetime-local" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.ends_at} onChange={(e) => setEdit({ ...edit, ends_at: e.target.value })} />
+            <DateTimeInput type="datetime-local" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.ends_at} onChange={(e) => setEdit({ ...edit, ends_at: e.target.value })} />
           </label>
           <label className="text-xs font-semibold text-gray-700">
             Max redemptions
-            <input type="number" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.max_redemptions} onChange={(e) => setEdit({ ...edit, max_redemptions: e.target.value })} />
+            <NumberInput type="number" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.max_redemptions} onChange={(e) => setEdit({ ...edit, max_redemptions: e.target.value })} />
           </label>
           <label className="text-xs font-semibold text-gray-700">
             TT$ value (future redemptions)
-            <input type="number" step="0.01" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.value_ttd} onChange={(e) => setEdit({ ...edit, value_ttd: e.target.value })} />
+            <NumberInput type="number" step="0.01" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.value_ttd} onChange={(e) => setEdit({ ...edit, value_ttd: e.target.value })} />
           </label>
           <label className="text-xs font-semibold text-gray-700">
             Total TT$ budget (blank = none)
-            <input type="number" step="0.01" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.budget_ttd} onChange={(e) => setEdit({ ...edit, budget_ttd: e.target.value })} />
+            <NumberInput type="number" step="0.01" className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.budget_ttd} onChange={(e) => setEdit({ ...edit, budget_ttd: e.target.value })} />
           </label>
           <label className="text-xs font-semibold text-gray-700">
             Redemptions per account
-            <input type="number" min={1} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.max_per_account} onChange={(e) => setEdit({ ...edit, max_per_account: e.target.value })} />
+            <NumberInput type="number" min={1} className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm" value={edit.max_per_account} onChange={(e) => setEdit({ ...edit, max_per_account: e.target.value })} />
           </label>
           <div className="flex items-end gap-2 sm:col-span-4">
             <button

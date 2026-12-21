@@ -39,6 +39,8 @@
     "node_modules",
     "supabase/functions/**",
     "scripts/**",
-    "Pilot/**"
+    "Pilot/**",
+    "tests/**",
+    "vitest.config.ts"
   ]
 }

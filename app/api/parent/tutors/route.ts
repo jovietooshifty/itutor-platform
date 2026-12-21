@@ -4,19 +4,76 @@
 // messaging targets the parent when a child is linked, so the parent needs an
 // inbox and a way to start one) and the parent-facing tutor profile.
 //
-// SCOPED TO TUTORS WHO ACTUALLY TEACH THEIR CHILDREN. A parent cannot open a
-// thread with an arbitrary tutor: the relationship is what grants the contact,
-// exactly as it does on the student side. Without that this becomes a directory
-// of adults any account can message.
+// `tutors` is SCOPED TO TUTORS WHO ACTUALLY TEACH THEIR CHILDREN; the tutor
+// profile reads it for "Teaches your child".
+//
+// `contacts` is everyone else the parent can message. Since 30 Nov 2026 (owner)
+// a parent can message ANY tutor, from a tutor profile or a class page, to ask
+// before a child is taught. So the inbox also lists tutors the parent already
+// has a conversation with, and `?tutor=<id>` adds the one being messaged now
+// (only if that account really is a tutor: this never exposes other roles).
 
 import { NextRequest, NextResponse } from 'next/server';
 import { ParentAccessError, requireParentContext } from '@/lib/server/parentAccess';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(_request: NextRequest) {
+type ContactRow = {
+  id: string;
+  full_name: string | null;
+  display_name: string | null;
+  username: string | null;
+  avatar_url: string | null;
+  tutor_verification_status: string | null;
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Tutors this parent has a conversation with, plus `requested` if it is a tutor. */
+async function loadContacts(admin: any, parentId: string, requested: string | null) {
+  const { data: convs } = await admin
+    .from('conversations')
+    .select('participant_1_id, participant_2_id')
+    .or(`participant_1_id.eq.${parentId},participant_2_id.eq.${parentId}`)
+    .limit(500);
+  const ids = new Set<string>();
+  for (const c of (convs ?? []) as Array<{ participant_1_id: string; participant_2_id: string }>) {
+    const other = c.participant_1_id === parentId ? c.participant_2_id : c.participant_1_id;
+    if (other) ids.add(other);
+  }
+  if (requested && UUID_RE.test(requested)) ids.add(requested);
+  if (ids.size === 0) return [];
+
+  const { data: profiles } = await admin
+    .from('profiles')
+    .select('id, full_name, display_name, username, avatar_url, tutor_verification_status')
+    .in('id', [...ids])
+    .eq('role', 'tutor');
+
+  return ((profiles ?? []) as ContactRow[]).map((t) => ({
+    id: t.id,
+    name: t.display_name || t.full_name || t.username || 'Tutor',
+    avatar: t.avatar_url ?? null,
+    verified: t.tutor_verification_status === 'VERIFIED',
+    teaches: [] as string[],
+    via: 'Tutor',
+  }));
+}
+
+export async function GET(request: NextRequest) {
   try {
     const { admin, parentProfile } = await requireParentContext();
+    const requested = request.nextUrl.searchParams.get('tutor');
+    const contactsPromise = loadContacts(admin, parentProfile.id, requested).catch((e: unknown) => {
+      console.error('[GET /api/parent/tutors] contacts', e);
+      return [];
+    });
+    // Every answer carries the contacts, minus anyone already in `tutors`.
+    const respond = async (tutors: Array<{ id: string }>) => {
+      const taught = new Set(tutors.map((t) => t.id));
+      const contacts = (await contactsPromise).filter((c) => !taught.has(c.id));
+      return NextResponse.json({ tutors, contacts });
+    };
 
     const { data: links } = await admin
       .from('parent_child_links')
@@ -24,7 +81,7 @@ export async function GET(_request: NextRequest) {
       .eq('parent_id', parentProfile.id);
 
     const childIds = ((links ?? []) as unknown as Array<{ child_id: string }>).map((l) => l.child_id);
-    if (childIds.length === 0) return NextResponse.json({ tutors: [] });
+    if (childIds.length === 0) return respond([]);
 
     const { data: childProfiles } = await admin
       .from('profiles')
@@ -104,7 +161,7 @@ export async function GET(_request: NextRequest) {
     }
 
     const tutorIds = [...teaches.keys()];
-    if (tutorIds.length === 0) return NextResponse.json({ tutors: [] });
+    if (tutorIds.length === 0) return respond([]);
 
     const { data: profiles } = await admin
       .from('profiles')
@@ -136,7 +193,7 @@ export async function GET(_request: NextRequest) {
       via: viaClass.get(t.id) ?? '1:1 sessions',
     }));
 
-    return NextResponse.json({ tutors });
+    return respond(tutors);
   } catch (err) {
     if (err instanceof ParentAccessError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -236,7 +237,7 @@ export default function VerificationDegreePage() {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Graduation year</label>
-              <input
+              <NumberInput
                 required
                 type="number"
                 min={1950}

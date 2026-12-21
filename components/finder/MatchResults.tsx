@@ -29,7 +29,7 @@ import {
 import { nearMissButtonLabel, type GatingDimension } from '@/lib/matching/finder';
 import { levelLabel, type CanonicalLevel } from '@/lib/matching/levels';
 import type { AvailabilityBlock } from '@/lib/matching/availability';
-import { classHref, signupThen } from '@/lib/finder/links';
+import { classHref, exploreHref, signupThenNotify } from '@/lib/finder/links';
 /**
  * What `finder_requests.results` stores per match: the RANKING, not the card.
  * It used to live on MatchCard, which no longer exists — the Finder renders
@@ -55,6 +55,8 @@ import ClassCard from '@/components/marketplace/ClassCard';
 import { getServiceClient } from '@/lib/supabase/server';
 import { loadFinderSupply } from '@/lib/finder/supply';
 import { supplyRowToCard } from '@/lib/finder/cardData';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
+import MatchResultsV2 from './v2/MatchResultsV2';
 
 export interface FinderRequestRow {
   id: string;
@@ -178,6 +180,54 @@ export default async function MatchResults({
             `Nothing matched exactly, but here is what we teach in this subject.`
           : null;
 
+  // New UI: same data and rules, drawn by MatchResultsV2 (Figma PO05).
+  if (isNewUiEnabled()) {
+    const chips: { label: string; href: string }[] = [];
+    if (levelText) chips.push({ label: levelText, href: `${findBase}step=${STEP.LEVEL}` });
+    chips.push({ label: blocksPhrase(blocks), href: `${findBase}step=${STEP.AVAILABILITY}` });
+    if (lessonTypeText) chips.push({ label: lessonTypeText, href: `${findBase}step=${STEP.LESSON_TYPE}` });
+    if (row.delivery_pref) chips.push({ label: deliveryPrefLabel(row.delivery_pref), href: `${findBase}step=${STEP.DELIVERY}` });
+    chips.push({ label: budgetLabelFor(row.budget_max), href: `${findBase}step=${STEP.BUDGET}` });
+
+    // Load the alert opt-in state for the empty-state card so it renders in the
+    // subscribed state immediately on page load (no flash from default → subscribed).
+    // Only needed when there are no matches and the visitor has an account.
+    let initialSubscribed = false;
+    if (row.match_class === 'none' && !isAnonymous) {
+      const { data: signal } = await getServiceClient()
+        .from('demand_signals')
+        .select('notify_optin')
+        .eq('request_id', row.id)
+        .maybeSingle();
+      initialSubscribed = (signal as { notify_optin: boolean } | null)?.notify_optin === true;
+    }
+
+    return (
+      <MatchResultsV2
+        role={role}
+        isAnonymous={isAnonymous}
+        learner={learner}
+        matchClass={row.match_class}
+        heading={heading}
+        chips={chips}
+        cards={cards.map(({ match, row: r }) => ({ groupId: match.group_id, row: r }))}
+        missNote={row.match_class === 'near' && row.near_miss_on === 'availability' && blocks.length > 0 ? blocksPhrase(blocks) : null}
+        nearMiss={
+          row.match_class === 'near' && row.near_miss_on
+            ? {
+                href: `${findBase}step=${nearMissStep(row.near_miss_on as GatingDimension)}`,
+                label: nearMissButtonLabel(row.near_miss_on as GatingDimension),
+              }
+            : null
+        }
+        lessonType={row.lesson_type}
+        notify={notify}
+        requestId={row.id}
+        initialSubscribed={initialSubscribed}
+      />
+    );
+  }
+
   // Exactly Explore's own content container — `max-w-6xl mx-auto space-y-6`,
   // with no padding of its own, because every shell that renders this supplies
   // it on <main>. All three entry points are now inside one: /student/matches
@@ -275,7 +325,7 @@ export default async function MatchResults({
               // the one place in this flow where it genuinely buys the visitor
               // something, so the copy says what it buys.
               <Link
-                href={`${signupThen(role, '/find/results')}&intent=notify`}
+                href={signupThenNotify(role)}
                 className="inline-flex rounded-full bg-brand px-6 py-3 text-[15px] font-semibold text-white transition hover:brightness-110"
               >
                 Create a free account and we&rsquo;ll email you
@@ -304,7 +354,7 @@ export default async function MatchResults({
                 browser client, which RLS empties for an anonymous visitor. So
                 anonymously this goes to the Finder's own unfiltered view. */}
             <Link
-              href={isAnonymous ? `/find/browse?role=${role}` : '/student/find-tutors'}
+              href={isAnonymous ? `/find/browse?role=${role}` : exploreHref(role)}
               className="block text-[14px] font-semibold text-brand-deep underline underline-offset-2"
             >
               Browse everything available now

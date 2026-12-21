@@ -107,6 +107,8 @@ export type GroupData = {
   price_per_session: number | null;
   // Carried so callers ask isPaidGroup() the same question the server asks.
   pricing_model?: string | null;
+  /** A crash course's one-time fee (pricing_model 'ONE_TIME', migration 285). */
+  price_per_course?: number | null;
   max_students: number;
   require_join_requests: boolean;
   feedback_mode: string | null;
@@ -115,8 +117,12 @@ export type GroupData = {
   schedule_data: string | null;
   session_length_minutes: number | null;
   session_frequency: string | null;
+  /** Null unless the viewer is enrolled (or the tutor); see has_* for everyone. */
   whatsapp_link: string | null;
   google_classroom_link: string | null;
+  /** Whether the class has a WhatsApp group / Google Classroom — public. */
+  has_whatsapp_group: boolean;
+  has_google_classroom: boolean;
   average_rating: number | null;
   tutor: { id: string; full_name: string | null; display_name: string | null; avatar_url: string | null; verified: boolean } | null;
   member_count: number;
@@ -156,6 +162,8 @@ export type GroupData = {
   } | null;
   /** The tutor takes cash at the venue. Never true for an online-only class. */
   accepts_cash?: boolean | null;
+  /** Tutor break (Pause class), from GET /api/groups/[groupId]. Null = none. */
+  class_break?: { state: 'none' | 'scheduled' | 'active'; from: string | null; until: string | null; closedToNewStudents: boolean } | null;
   /** Per seat type, from the server. Null when 242 is not applied. */
   seat_availability?: Array<{
     seat: 'online' | 'physical';
@@ -186,8 +194,20 @@ export function needsTutorRequest(group: GroupData): boolean {
   return group.require_join_requests && !['approved', 'invited', 'active'].includes(group.memberStatus ?? '');
 }
 
+/** A crash course: one price for the whole course, paid once. */
+export function isCrashCourse(group: Pick<GroupData, 'pricing_model' | 'price_per_course'>): boolean {
+  return group.pricing_model === 'ONE_TIME' && Number(group.price_per_course ?? 0) > 0;
+}
+
+/** What one place costs: the course fee for a crash course, else the monthly / session price. */
+export function groupPrice(group: GroupData): number {
+  if (isCrashCourse(group)) return Number(group.price_per_course);
+  return group.price_monthly ?? group.price_per_session ?? 0;
+}
+
 export function preorderFor(group: GroupData) {
-  if (!group.secure_spot_enabled) return null;
+  // A crash course is paid once on joining; it never takes reservations.
+  if (!group.secure_spot_enabled || isCrashCourse(group)) return null;
   const eligibility = preorderEligibility(group.sessions);
   if (!eligibility.eligible) return null;
   const { firstSession } = eligibility;
@@ -243,7 +263,7 @@ function WeekdayChips({ days }: { days: Set<number> }) {
             aria-label={`${label}${on ? ' (class day)' : ''}`}
             className={cn(
               'inline-flex h-7 min-w-[2.5rem] items-center justify-center rounded-full px-2 text-[11px] font-semibold',
-              on ? 'bg-brand text-white' : 'bg-muted text-muted-foreground/50'
+              on ? 'bg-brand text-[#0d2318]' : 'bg-muted text-muted-foreground/50'
             )}
           >
             {label}
@@ -342,10 +362,12 @@ export function Detail({
   // the waitlist — those are behaviour, not display, and must keep reading
   // the real numbers.
   const capacity = classCapacityDisplay(group.member_count, group.max_students);
-  const price = group.price_monthly ?? group.price_per_session ?? 0;
-  const promo = group.active_promotion;
+  const course = isCrashCourse(group);
+  const price = groupPrice(group);
+  // Promotions discount monthly subscriptions only.
+  const promo = course ? null : group.active_promotion;
   const discountedPrice = promo ? Math.round(price * (1 - promo.discount / 100)) : null;
-  const perLabel = group.price_monthly ? 'mo' : 'session';
+  const perLabel = course ? 'total · pay once' : group.price_monthly ? 'mo' : 'session';
   const seatsPct = Math.min(100, Math.round((group.member_count / Math.max(1, group.max_students)) * 100));
 
   const tutorName = group.tutor?.display_name || group.tutor?.full_name || 'Tutor';
@@ -403,7 +425,7 @@ export function Detail({
   // box is the wrong place for scarcity, and the header badge already carries
   // it once there is something to say.
   if (capacity.kind !== 'hidden') stats.push({ label: 'Availability', value: capacity.label });
-  stats.push({ label: 'Billing', value: price > 0 ? (group.price_monthly ? 'Monthly' : 'Per session') : 'Free' });
+  stats.push({ label: 'Billing', value: price > 0 ? (course ? 'Pay once' : group.price_monthly ? 'Monthly' : 'Per session') : 'Free' });
   if (group.session_length_minutes) stats.push({ label: 'Session', value: `${group.session_length_minutes} min` });
   else stats.push({ label: 'Joining', value: group.require_join_requests ? 'On approval' : 'Instant' });
 
@@ -571,7 +593,7 @@ export function Detail({
       )}
 
       {/* Hero header with primary action */}
-      <section className="overflow-hidden rounded-3xl border border-border bg-gradient-to-br from-brand to-brand-deep text-white shadow-[0_20px_50px_-30px_rgba(16,120,70,0.7)]">
+      <section className="overflow-hidden rounded-3xl border border-border bg-gradient-to-br from-brand to-brand-deep text-[#0d2318] shadow-[0_20px_50px_-30px_rgba(16,120,70,0.7)]">
         {group.cover_image && (
           // Banners are authored 4:1 on light washes (lib/utils/bannerCanvas.ts),
           // so they get their own strip above the hero rather than sitting behind
@@ -672,7 +694,7 @@ export function Detail({
                   ) : (
                     <span className="text-brand-deep">Free</span>
                   )}
-                  {price > 0 && <span className="text-xs font-semibold text-muted-foreground">/{perLabel}</span>}
+                  {price > 0 && <span className="text-xs font-semibold text-muted-foreground">{course ? ` ${perLabel}` : `/${perLabel}`}</span>}
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <span>{ctaCaption}</span>
@@ -697,9 +719,9 @@ export function Detail({
               disabled={ctaDisabled}
               className={cn(
                 'mt-3 inline-flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-bold transition disabled:opacity-60 disabled:cursor-not-allowed',
-                group.enrolled ? 'bg-brand text-white hover:bg-brand-deep'
+                group.enrolled ? 'bg-brand text-[#0d2318] hover:bg-brand-deep'
                   : isFull ? 'bg-ink text-white hover:opacity-90'
-                  : 'bg-brand text-white shadow-[0_8px_20px_-8px_rgba(16,120,70,0.8)] hover:bg-brand-deep'
+                  : 'bg-brand text-[#0d2318] shadow-[0_8px_20px_-8px_rgba(16,120,70,0.8)] hover:bg-brand-deep'
               )}
             >
               {group.enrolled ? <CheckCircle2 className="size-4" /> : isFull && !isPending ? <Lock className="size-4" /> : gated ? <ShieldCheck className="size-4" /> : null}
@@ -757,10 +779,10 @@ export function Detail({
           </section>
 
           {/* Class channels — info only until enrolled */}
-          {(group.whatsapp_link || group.google_classroom_link) && (
+          {(group.has_whatsapp_group || group.has_google_classroom) && (
             <section className="rounded-3xl border border-border bg-background p-5 space-y-3">
               <h3 className="text-base font-bold text-ink">Class channels</h3>
-              {group.enrolled ? (
+              {group.enrolled && (group.whatsapp_link || group.google_classroom_link) ? (
                 <>
                   <p className="text-xs text-muted-foreground">Join your tutor's external channels for announcements and materials.</p>
                   <div className="flex flex-wrap gap-2">
@@ -781,13 +803,13 @@ export function Detail({
               ) : (
                 <div className="flex items-start gap-3">
                   <div className="size-8 rounded-lg bg-muted grid place-items-center shrink-0">
-                    {group.whatsapp_link && !group.google_classroom_link
+                    {group.has_whatsapp_group && !group.has_google_classroom
                       ? <MessageSquare className="size-4 text-muted-foreground" />
                       : <Globe className="size-4 text-muted-foreground" />}
                   </div>
                   <div>
                     <p className="text-sm font-medium text-ink">
-                      This class uses {[group.whatsapp_link && 'WhatsApp', group.google_classroom_link && 'Google Classroom'].filter(Boolean).join(' and ')}
+                      This class uses {[group.has_whatsapp_group && 'a WhatsApp group', group.has_google_classroom && 'Google Classroom'].filter(Boolean).join(' and ')}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">Join the class to access the group link.</p>
                   </div>
@@ -804,7 +826,7 @@ export function Detail({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={group.tutor.avatar_url} alt={tutorName} className="size-14 shrink-0 rounded-2xl object-cover" />
                 ) : (
-                  <div className="size-14 shrink-0 rounded-2xl bg-gradient-to-br from-brand to-emerald-400 grid place-items-center text-white font-bold">{tutorInitials}</div>
+                  <div className="size-14 shrink-0 rounded-2xl bg-gradient-to-br from-brand to-emerald-400 grid place-items-center text-[#0d2318] font-bold">{tutorInitials}</div>
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -924,7 +946,7 @@ export function Detail({
                   </Link>
                 ) : (
                   <button onClick={handleCta} disabled={ctaDisabled}
-                    className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-deep disabled:opacity-60">
+                    className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-brand px-4 py-2.5 text-sm font-semibold text-[#0d2318] transition hover:bg-brand-deep disabled:opacity-60">
                     {isPending ? 'Request pending'
                       : paymentPending ? 'Complete payment'
                       : isFull ? 'Join the waitlist'
@@ -1056,7 +1078,7 @@ export function Detail({
               {price > 0 ? (
                 <>
                   {fmtTTD(discountedPrice ?? price)}
-                  <span className="text-[10px] font-medium text-muted-foreground">/{perLabel}</span>
+                  <span className="text-[10px] font-medium text-muted-foreground">{course ? ` ${perLabel}` : `/${perLabel}`}</span>
                 </>
               ) : (
                 <span className="text-brand-deep">Free</span>
@@ -1069,9 +1091,9 @@ export function Detail({
             disabled={ctaDisabled}
             className={cn(
               'inline-flex items-center justify-center gap-1.5 rounded-2xl px-5 py-2.5 text-sm font-bold transition disabled:opacity-60 disabled:cursor-not-allowed',
-              group.enrolled ? 'bg-brand text-white hover:bg-brand-deep'
+              group.enrolled ? 'bg-brand text-[#0d2318] hover:bg-brand-deep'
                 : isFull ? 'bg-ink text-white hover:opacity-90'
-                : 'bg-brand text-white hover:bg-brand-deep'
+                : 'bg-brand text-[#0d2318] hover:bg-brand-deep'
             )}
           >
             {group.enrolled && <CheckCircle2 className="size-4" />}
@@ -1209,7 +1231,7 @@ function LapsedSpotBanner({ group }: { group: GroupData }) {
         <button
           onClick={handleSubscribe}
           disabled={submitting}
-          className="rounded-2xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-deep disabled:opacity-60"
+          className="rounded-2xl bg-brand px-4 py-2.5 text-sm font-semibold text-[#0d2318] transition hover:bg-brand-deep disabled:opacity-60"
         >
           {submitting ? 'Starting…' : 'Subscribe to continue'}
         </button>
@@ -1385,13 +1407,17 @@ function SecureSpotExplainer({
   );
 }
 
-export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, parentGate = null }: {
+export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, parentGate = null, couponCode = null, onCouponRejected }: {
   group: GroupData;
   onBack: () => void;
   onSuccess: (step: Step) => void;
   profile: any;
   hasLinkedParent: boolean;
   parentGate?: ParentGate | null;
+  /** A class coupon from the share link (?coupon=). Sent to the subscribe checkout. */
+  couponCode?: string | null;
+  /** Checkout refused the coupon: the page forgets it so the next press pays the normal price. */
+  onCouponRejected?: () => void;
 }) {
   // ── Which seats this class has, and which one is being bought ─────────────
   //
@@ -1403,7 +1429,9 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
   const physicalClasses = usePhysicalClasses();
   const cashAvailable =
     physicalClasses &&
-    group.accepts_cash === true && group.class_format && group.class_format !== 'online';
+    group.accepts_cash === true && group.class_format && group.class_format !== 'online' &&
+    // Cash is a monthly arrangement with the tutor; a crash course is paid once, by card.
+    !isCrashCourse(group);
   const [payMethod, setPayMethod] = useState<'card' | 'cash'>('card');
 
   const openSeats = (group.seat_availability ?? []).filter(s => !s.unavailable && !s.full);
@@ -1425,8 +1453,9 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
       ? offeredSeats.every(s => s.full)
       : group.max_students - group.member_count <= 0;
   const isRequest = needsTutorRequest(group);
-  const price = group.price_monthly ?? group.price_per_session ?? 0;
-  const promo = group.active_promotion;
+  const course = isCrashCourse(group);
+  const price = groupPrice(group);
+  const promo = course ? null : group.active_promotion;
   const discountedPrice = promo ? Math.round(price * (1 - promo.discount / 100)) : null;
   const effectivePrice = discountedPrice ?? price;
   const hasFeedbackAddon = false; // parent accounts coming soon
@@ -1455,7 +1484,8 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
   // page needs to decide what to send.
   const { data: creditData } = useCredits('lite');
   const creditBalance = creditData?.wallet?.available ?? 0;
-  const creditsOffered = price > 0 && !isFull && !gated && !cashChosen && !preorder;
+  // Credits buy months; a crash course is not offered them (v1).
+  const creditsOffered = price > 0 && !isFull && !gated && !cashChosen && !preorder && !course;
   const usingCredits = creditsOffered ? creditChoice : 'none';
 
   const heading = isFull ? 'Join the waitlist'
@@ -1506,10 +1536,11 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
         const res = await fetch(`/api/groups/${group.id}/subscribe`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ seatType: chosenSeat }),
+          body: JSON.stringify({ seatType: chosenSeat, couponCode: couponCode ?? undefined }),
         });
         const data = await res.json();
         if (data.parent_approval_required) { onSuccess('awaiting-parent'); return; }
+        if (data.reason === 'coupon_unavailable') { onCouponRejected?.(); throw new Error(data.error); }
         if (data.join_requested) { onSuccess('awaiting-approval'); return; }
         if (data.checkout_url) { window.location.href = data.checkout_url; return; }
         if (!res.ok) throw new Error(data.error || 'Could not send your request. Please try again.');
@@ -1586,10 +1617,12 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
           // seat that does not exist rather than downgrading it, because someone
           // who chose "in person" and got an online seat would find out by
           // turning up at a venue not expecting them.
-          body: JSON.stringify({ seatType: chosenSeat }),
+          // The link's coupon, when there is one; checkout re-validates it.
+          body: JSON.stringify({ seatType: chosenSeat, couponCode: couponCode ?? undefined }),
         });
         const data = await res.json();
         if (data.parent_approval_required) { onSuccess('awaiting-parent'); return; }
+        if (data.reason === 'coupon_unavailable') { onCouponRejected?.(); throw new Error(data.error); }
         // A class that takes requests: the server raised the request rather
         // than starting a checkout. The tutor approves, then this button pays.
         if (data.join_requested) { onSuccess('awaiting-approval'); return; }
@@ -1788,7 +1821,9 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
               ? 'One month, paid with credits'
               : preorder
                 ? (preorder.shortClass ? 'One-time payment for the whole class' : 'One-time payment for your first month')
-                : group.price_monthly ? 'Monthly subscription' : 'Per-session billing'}
+                : course
+                  ? 'Crash course · one payment for the whole course'
+                  : group.price_monthly ? 'Monthly subscription' : 'Per-session billing'}
         </InfoRow>
         {preorder && (
           <InfoRow icon={<Calendar className="size-4 text-brand-deep" />} label="Classes start">
@@ -1818,6 +1853,12 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
                   This buys <strong className="text-ink">one month</strong> and does not renew, so
                   nothing is charged after it. We&apos;ll remind you before it ends, and your place
                   is held for a week afterwards while you decide whether to subscribe.
+                </>
+              ) : course ? (
+                <>
+                  You&apos;ll be charged <strong className="text-ink">{fmtTTD(totalPrice)} once</strong> for the whole
+                  course, and never charged again. If the tutor cancels the course or removes you before it ends,
+                  you&apos;re refunded in full.
                 </>
               ) : (
                 <>You&apos;ll be charged {fmtTTD(totalPrice)}{group.price_monthly ? ' each month' : ' per session'}. Cancel any time from your account.</>
@@ -1857,7 +1898,7 @@ export function JoinFlow({ group, onBack, onSuccess, profile, hasLinkedParent, p
       <button
         onClick={handleConfirm}
         disabled={submitting || feedbackDecisionRequired}
-        className="block w-full text-center px-5 py-3 rounded-2xl bg-brand text-white font-semibold hover:bg-brand-deep disabled:opacity-50 disabled:cursor-not-allowed"
+        className="block w-full text-center px-5 py-3 rounded-2xl bg-brand text-[#0d2318] font-semibold hover:bg-brand-deep disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {submitting ? <span className="inline-flex items-center gap-2 justify-center"><Loader2 className="size-4 animate-spin" /> Processing…</span> : confirmLabel}
       </button>
@@ -2008,8 +2049,9 @@ export function JoinedScreen({ group, kind }: { group: GroupData; kind: 'enrolle
 
 function ClassSummaryCard({ group }: { group: GroupData }) {
   const gradient = gradientForGroup(group.name);
-  const price = group.price_monthly ?? group.price_per_session ?? 0;
-  const promo = group.active_promotion;
+  const course = isCrashCourse(group);
+  const price = groupPrice(group);
+  const promo = course ? null : group.active_promotion;
   const discountedPrice = promo ? Math.round(price * (1 - promo.discount / 100)) : null;
   const tutorName = group.tutor?.display_name || group.tutor?.full_name || 'Tutor';
   const schedule = (() => {
@@ -2041,7 +2083,7 @@ function ClassSummaryCard({ group }: { group: GroupData }) {
               <div className="text-[11px] text-muted-foreground">/{group.price_monthly ? 'mo' : 'session'}</div>
             </>
           ) : (
-            <><div className="font-bold text-ink">{fmtTTD(price)}</div><div className="text-[11px] text-muted-foreground">/{group.price_monthly ? 'mo' : 'session'}</div></>
+            <><div className="font-bold text-ink">{fmtTTD(price)}</div><div className="text-[11px] text-muted-foreground">{course ? 'total · pay once' : `/${group.price_monthly ? 'mo' : 'session'}`}</div></>
           )
         ) : (
           <div className="font-bold text-brand-deep">Free</div>

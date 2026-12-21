@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
 import { useRouter } from 'next/navigation';
@@ -775,7 +776,7 @@ export default function TutorGroupView({ group, currentUserId, onGroupUpdated }:
                       <label className="text-[12.5px] font-semibold text-emerald-900">Monthly price (TTD)</label>
                       <div className="relative max-w-[180px]">
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">$</span>
-                        <input
+                        <NumberInput
                           type="number" min={1} step={1}
                           value={manageForm.price_monthly}
                           onChange={(e) => setManageForm((p) => ({ ...p, price_monthly: e.target.value }))}

@@ -13,6 +13,13 @@ export type NotificationType =
   | 'session_reminder'
   | 'rating_received'
   | 'verification_complete'
+  | 'VERIFICATION_APPROVED'
+  | 'VERIFICATION_REJECTED'
+  | 'VERIFICATION_REVOKED'
+  | 'VERIFICATION_IN_REVIEW'
+  | 'VERIFICATION_REVERIFICATION_REQUIRED'
+  | 'VERIFICATION_CHECK_FAILED'
+  | 'VERIFICATION_MORE_INFO'
   | 'class_renewal_rate_prompt'
   | 'NEW_REVIEW'
   | 'join_request'
@@ -65,6 +72,14 @@ export interface Message {
   attachment_url?: string | null;
   attachment_type?: MessageAttachmentType | null;
   attachment_name?: string | null;
+  /** Path in the private message-attachments bucket (migration 290). */
+  attachment_path?: string | null;
+  attachment_mime?: string | null;
+  attachment_size?: number | null;
+  /** Set by a future retention job; the UI then shows "Attachment expired". */
+  attachment_expired_at?: string | null;
+  /** True when the message carries a file (live payloads omit the path). */
+  has_attachment?: boolean;
   is_read: boolean;
   created_at: string;
 }
@@ -101,7 +116,16 @@ export function getNotificationIcon(type: NotificationType): string {
     case 'NEW_REVIEW':
       return '⭐';
     case 'verification_complete':
+    case 'VERIFICATION_APPROVED':
       return '🎉';
+    case 'VERIFICATION_REJECTED':
+    case 'VERIFICATION_REVOKED':
+    case 'VERIFICATION_CHECK_FAILED':
+      return '⚠️';
+    case 'VERIFICATION_IN_REVIEW':
+    case 'VERIFICATION_MORE_INFO':
+    case 'VERIFICATION_REVERIFICATION_REQUIRED':
+      return '🛡️';
     case 'class_renewal_rate_prompt':
       return '🏆';
     case 'join_request':
@@ -125,7 +149,16 @@ export function getNotificationColor(type: NotificationType): string {
       return 'bg-blue-500/20 text-blue-400';
     case 'booking_accepted':
     case 'verification_complete':
+    case 'VERIFICATION_APPROVED':
       return 'bg-green-500/20 text-green-400';
+    case 'VERIFICATION_REJECTED':
+    case 'VERIFICATION_REVOKED':
+    case 'VERIFICATION_CHECK_FAILED':
+      return 'bg-red-500/20 text-red-400';
+    case 'VERIFICATION_IN_REVIEW':
+    case 'VERIFICATION_MORE_INFO':
+    case 'VERIFICATION_REVERIFICATION_REQUIRED':
+      return 'bg-blue-500/20 text-blue-400';
     case 'booking_declined':
     case 'booking_cancelled':
       return 'bg-red-500/20 text-red-400';

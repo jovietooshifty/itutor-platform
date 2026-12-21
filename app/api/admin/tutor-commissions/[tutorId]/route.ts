@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/middleware/adminAuth';
 import { getServiceClient } from '@/lib/supabase/server';
+import { effectiveRates, notifyCommissionChanges } from '@/lib/server/commissionNotify';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -30,6 +31,8 @@ export async function PUT(req: NextRequest, { params }: Params) {
   }
 
   const admin = getServiceClient();
+  // The rate the tutor pays today, so they can be told if it moves (T31).
+  const before = (await effectiveRates(admin, [tutorId])).get(tutorId);
 
   const { error: upsertErr } = await admin
     .from('tutor_commission_settings')
@@ -49,5 +52,11 @@ export async function PUT(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: upsertErr.message }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true });
+  let notified = 0;
+  if (before !== undefined) {
+    const after = (await effectiveRates(admin, [tutorId])).get(tutorId);
+    if (after !== undefined) notified = await notifyCommissionChanges(admin, [{ tutorId, before, after }]);
+  }
+
+  return NextResponse.json({ ok: true, notified });
 }

@@ -18,6 +18,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient } from '@/lib/supabase/server';
+import { readClassLinkState } from '@/lib/classes/classLinkState';
+import { liveClassLink } from '@/lib/utils/meetingLink';
 import { sendGroupOccurrenceReminder } from '@/lib/reminders/groupClassReminders';
 
 export const dynamic = 'force-dynamic';
@@ -99,7 +101,7 @@ export async function GET(request: NextRequest) {
           tutorId: group.tutor_id ?? null,
           startAt: new Date((occ as any).scheduled_start_at),
           reminderType: '10m',
-          joinUrl: group.meeting_link ?? null,
+          joinUrl: await reminderJoinUrl(admin, group),
           appUrl,
         });
         out.ten_minute += res.sent;
@@ -167,7 +169,7 @@ export async function GET(request: NextRequest) {
           tutorId: group.tutor_id ?? null,
           startAt: new Date((occ as any).scheduled_start_at),
           reminderType: 'today',
-          joinUrl: group.meeting_link ?? null,
+          joinUrl: await reminderJoinUrl(admin, group),
           appUrl,
         });
         out.starts_today += res.sent;
@@ -180,4 +182,23 @@ export async function GET(request: NextRequest) {
 
   console.log('[group-class-reminders]', out);
   return NextResponse.json({ ok: out.errors.length === 0, ...out });
+}
+
+/**
+ * The link a reminder email may carry: the tutor's own link as saved, or a
+ * generated link still inside its 30 days. An expired generated link is left
+ * out (the email then points at the class page) rather than sending students
+ * to a room that no longer works. Read through the tolerant classLinkState
+ * reader so a database without the mode columns can't fail the whole cron.
+ */
+async function reminderJoinUrl(
+  admin: ReturnType<typeof getServiceClient>,
+  group: { id: string; meeting_link?: string | null },
+): Promise<string | null> {
+  if (!group.meeting_link) return null;
+  try {
+    return liveClassLink(await readClassLinkState(admin as any, group.id));
+  } catch {
+    return null;
+  }
 }

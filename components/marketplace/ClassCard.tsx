@@ -22,14 +22,19 @@ import Link from 'next/link';
 import { Star, Calendar, Clock, Users, Flame, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
-import { classCapacityDisplay } from '@/lib/utils/classCapacity';
+import { classCapacityDisplay, classSizeBand } from '@/lib/utils/classCapacity';
 import type { ScheduleEntry } from '@/lib/utils/scheduleFormat';
+import { PAUSED_LISTING_LINE } from '@/lib/classes/classBreak';
+import { classTypeLine } from '@/lib/classes/classTypeLine';
+import VerificationBadges from '@/components/verification/VerificationBadges';
 
 /** Everything the card renders. Filter-only fields live on the caller. */
 export type ClassCardData = {
   id: string;
   title: string;
   tutor: string;
+  /** The teacher's profile id. Lets the card show their verification labels. */
+  tutorId?: string | null;
   tutorAvatar?: string | null;
   subject: string;
   level: string;
@@ -38,6 +43,12 @@ export type ClassCardData = {
   hasCompactSchedule: boolean;
   scheduleEntries: ScheduleEntry[];
   monthlyPrice: number;
+  /**
+   * A crash course's one-time fee (pricing_model 'ONE_TIME'). When above zero
+   * the card shows "TT$2,000 total · Pay once" instead of a monthly price, and
+   * monthlyPrice is ignored. See lib/classes/priceLabel.ts.
+   */
+  coursePrice?: number | null;
   seats: { taken: number; total: number | null };
   sessionLength: number | null;
   tutorRating: number | null;
@@ -50,6 +61,8 @@ export type ClassCardData = {
   venueArea?: string | null;
   activePromotion?: { id: string; kind: string; discount: number; student_cap: number | null; duration_days: number | null } | null;
   preorder?: { firstSession: string; releaseDate: string; shortClass: boolean } | null;
+  /** Tutor break (Pause class): listed, but not taking new students. */
+  classBreak?: { closedToNewStudents: boolean; until: string | null } | null;
 };
 
 function promoLabel(promo: { kind: string; discount: number; student_cap: number | null; duration_days: number | null; created_at?: string; used_count?: number }): string {
@@ -97,6 +110,28 @@ function TutorAvatar({ avatarUrl, name, size = 40 }: { avatarUrl?: string | null
   );
 }
 
+
+/** The banner gradient for a class with no cover image, by subject keyword. */
+const SUBJECT_COLOR: Record<string, string> = {
+  math: 'from-coral to-peach',
+  physics: 'from-sky to-lavender',
+  chemistry: 'from-brand-deep to-forest',
+  biology: 'from-brand to-brand-deep',
+  english: 'from-lavender to-brand-soft',
+  history: 'from-peach to-coral',
+  economics: 'from-peach to-coral',
+  information: 'from-sky to-lavender',
+  spanish: 'from-coral to-peach',
+  french: 'from-sky to-lavender',
+  sea: 'from-brand to-brand-deep',
+  accounting: 'from-peach to-coral',
+};
+export function classCardColor(subject: string): string {
+  const lower = (subject || '').toLowerCase();
+  for (const [key, val] of Object.entries(SUBJECT_COLOR)) if (lower.includes(key)) return val;
+  return 'from-brand to-brand-deep';
+}
+
 export { TutorAvatar, promoLabel, formatDuration };
 
 export default function ClassCard({
@@ -122,6 +157,7 @@ export default function ClassCard({
   // count did, so showing one without the other keeps the
   // problem and only removes the words.
   const capacity = classCapacityDisplay(l.seats.taken, l.seats.total);
+  const size = classSizeBand(l.seats.taken);
   const pctFull =
     capacity.kind === 'hidden' || !l.seats.total
       ? null
@@ -159,13 +195,30 @@ export default function ClassCard({
             <TutorAvatar avatarUrl={l.tutorAvatar} name={l.tutor} size={22} />
             <span className="text-sm text-muted-foreground">by {l.tutor}</span>
           </div>
-          <div className="text-xs text-muted-foreground mt-1">{l.subject}{l.level ? ` · ${l.level}` : ''}</div>
+          {/* Three separate labels, only for teachers verified in the v2 flow. */}
+          <VerificationBadges tutorId={l.tutorId} compact className="mt-1.5" />
+          {/* One plain line: level and type. No subject (the title has it). */}
+          <div className="text-xs text-muted-foreground mt-1">{classTypeLine({ level: l.level, capacity: l.seats.total })}</div>
           {l.description && (
             <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2">{l.description}</p>
           )}
         </div>
 
         <div className="flex flex-wrap gap-1.5">
+          {/* Class size as a band, never the exact number (owner, 30 Nov). */}
+          <span
+            title={size.title}
+            aria-label={size.title}
+            className="inline-flex items-center gap-1 text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full border border-border bg-muted text-muted-foreground"
+          >
+            <Users className="size-3" aria-hidden />
+            {size.label}
+          </span>
+          {l.classBreak?.closedToNewStudents && !enrolled && (
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-border bg-muted text-ink">
+              {PAUSED_LISTING_LINE}
+            </span>
+          )}
           {l.requireJoinRequests && !enrolled && (
             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-border bg-muted text-muted-foreground">
               Approval required
@@ -195,7 +248,7 @@ export default function ClassCard({
             </div>
           )}
           {/* Recurring schedule — days and time on one line, e.g.
-              "Recurring every Monday and Wednesday · 5:00–7:00 PM AST".
+              "Mon • Wed • 5:00–7:00 PM AST".
               Renders nothing when the class has no recurring
               schedule, rather than a "Schedule TBD" placeholder —
               `day` is '' in that case, not the placeholder string. */}
@@ -252,7 +305,17 @@ export default function ClassCard({
 
         <div className="flex items-end justify-between pt-3 mt-auto border-t border-border">
           <div>
-            {l.monthlyPrice > 0 ? (
+            {(l.coursePrice ?? 0) > 0 ? (
+              // Crash course: one price for the whole course. No promotion —
+              // promotions discount monthly subscriptions only.
+              <div className="flex flex-col">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-lg font-bold text-ink">{fmtTTD(Number(l.coursePrice))}</span>
+                  <span className="text-xs text-muted-foreground">total</span>
+                </div>
+                <span className="text-xs font-semibold text-muted-foreground">Pay once</span>
+              </div>
+            ) : l.monthlyPrice > 0 ? (
               l.activePromotion ? (
                 <div>
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -302,7 +365,7 @@ export default function ClassCard({
                   not open. The "Starts <date>" badge above
                   already tells a student the class is upcoming;
                   reserving is offered on the class page itself. */}
-              {full ? 'Join waitlist' : 'View class'}
+              {full && !l.classBreak?.closedToNewStudents ? 'Join waitlist' : 'View class'}
             </Link>
           )}
         </div>

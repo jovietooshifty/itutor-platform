@@ -24,7 +24,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
 
     const { data: enrollment, error: enrErr } = await admin
       .from('group_enrollments')
-      .select('id, student_id, group_id, status, payment_status, cancel_at_period_end, current_period_end')
+      .select('id, student_id, group_id, status, payment_status, cancel_at_period_end, current_period_end, billing_provider')
       .eq('id', enrollmentId)
       .single();
 
@@ -40,6 +40,18 @@ export async function POST(_req: NextRequest, { params }: Params) {
       return NextResponse.json({ error: 'Enrollment is not active' }, { status: 400 });
     }
 
+    // A crash course (migration 285) has no recurring charge to cancel: it was
+    // paid once and ends with the course.
+    if ((enrollment as any).billing_provider === 'one_time') {
+      return NextResponse.json(
+        {
+          error: 'This course was a one-time payment, so there is nothing to cancel. You keep access until the course ends.',
+          billing_provider: 'one_time',
+        },
+        { status: 409 }
+      );
+    }
+
     if (enrollment.cancel_at_period_end) {
       return NextResponse.json({ error: 'Cancellation is already scheduled' }, { status: 409 });
     }
@@ -51,6 +63,11 @@ export async function POST(_req: NextRequest, { params }: Params) {
       .update({
         cancel_at_period_end: true,
         cancelled_at: now,
+        // A free scholarship place (migration 301) has no paid period to run
+        // out, so it ends now; the daily cron's task 1 then finalises it.
+        ...((enrollment as any).billing_provider === 'scholarship' && !enrollment.current_period_end
+          ? { current_period_end: now }
+          : {}),
       })
       .eq('id', enrollmentId);
 

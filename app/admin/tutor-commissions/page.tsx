@@ -1,5 +1,6 @@
 'use client';
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
@@ -110,7 +111,7 @@ function EditModal({
                 Commission Rate (%)
               </label>
               <div className="relative">
-                <input
+                <NumberInput
                   type="number"
                   min="0"
                   max="100"
@@ -553,7 +554,7 @@ export default function TutorCommissionsPage() {
                     Default commission rate
                   </label>
                   <div className="relative">
-                    <input
+                    <NumberInput
                       type="number"
                       min="0"
                       max="100"

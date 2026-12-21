@@ -2,17 +2,20 @@
 
 // Share a class from inside the platform.
 //
-// This deliberately replaces the OS share sheet (navigator.share). That sheet
-// is the phone's, not ours: it hands the tutor a wall of apps, looks nothing
-// like iTutor, and on desktop is either absent or a Windows dialog. What a
-// tutor actually needs is the two things below — a link they can paste
-// anywhere, and a QR they can put on a flyer or a WhatsApp status.
+// One Share button that opens the phone's own share sheet (WhatsApp,
+// Instagram, Messages...), owner 13 Dec 2026. That reverses the earlier choice
+// to replace the OS sheet: owners would rather have one familiar button than
+// our own rows of apps. Where there is no share sheet (most desktops) the same
+// button copies the link. No pre-written message: the link unfurls with the
+// class name and banner (app/student/explore/[groupId]/layout.tsx).
+// The link row and the QR stay, for pasting by hand and for flyers.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Copy, Check, Download, X, QrCode as QrIcon } from 'lucide-react';
+import { Copy, Check, Download, X, QrCode as QrIcon, Share2 } from 'lucide-react';
 
 import { PUBLIC_BASE, renderBrandedQr } from '@/lib/qr/brandedQr';
+import { canNativeShare, shareLink } from '@/lib/ui/nativeShare';
 
 /**
  * Filenames for the downloaded QR. Strips anything a filesystem would object
@@ -49,11 +52,14 @@ export default function ShareClassModal({
   const [qrFailed, setQrFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [native, setNative] = useState(true);
+  const [shareNote, setShareNote] = useState<string | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shareTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   // The portal target only exists in the browser.
-  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => { setMounted(true); setNative(canNativeShare()); }, []);
 
   // Render the QR lazily — only once the modal is actually opened, since
   // drawing it pulls in the qrcode bundle and the brand mark.
@@ -69,7 +75,10 @@ export default function ShareClassModal({
     return () => { cancelled = true; };
   }, [open, url]);
 
-  useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
+  useEffect(() => () => {
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    if (shareTimer.current) clearTimeout(shareTimer.current);
+  }, []);
 
   // Escape closes, and focus lands on the close button so the dialog is
   // reachable without a mouse.
@@ -92,6 +101,16 @@ export default function ShareClassModal({
       // link is on screen and selectable, so there is still a way through.
     }
   }, [url]);
+
+  // The phone's share sheet; copies the link where there is none.
+  const share = useCallback(async () => {
+    const outcome = await shareLink({ url, title });
+    if (outcome === 'copied' || outcome === 'failed') {
+      setShareNote(outcome === 'copied' ? 'Link copied' : "Couldn't share. Copy the link below.");
+      if (shareTimer.current) clearTimeout(shareTimer.current);
+      shareTimer.current = setTimeout(() => setShareNote(null), 2500);
+    }
+  }, [url, title]);
 
   const download = useCallback(() => {
     if (!qr) return;
@@ -141,6 +160,19 @@ export default function ShareClassModal({
         </div>
 
         <div className="p-5 space-y-5">
+          {/* The one share action */}
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={share}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#199356] px-4 text-sm font-bold text-white transition hover:brightness-110 active:translate-y-px"
+            >
+              {native ? <Share2 className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+              {shareNote ?? (native ? 'Share' : 'Copy link')}
+            </button>
+            <p className="sr-only" role="status" aria-live="polite">{shareNote ?? ''}</p>
+          </div>
+
           {/* Link */}
           <div className="space-y-2">
             <div className="text-[10px] uppercase tracking-wider font-bold text-muted-foreground">
@@ -153,7 +185,7 @@ export default function ShareClassModal({
               <button
                 type="button"
                 onClick={copy}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-brand-deep hover:underline shrink-0"
+                className="inline-flex min-h-[44px] items-center gap-1 px-2 -mr-2 text-xs font-semibold text-brand-deep hover:underline shrink-0"
               >
                 {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
                 {copied ? 'Copied' : 'Copy'}

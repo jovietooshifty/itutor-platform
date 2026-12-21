@@ -33,12 +33,15 @@ export async function promoCodeProblem(admin: SupabaseClient, raw: string): Prom
   if (!PROMO_CODE_PATTERN.test(code)) {
     return 'A promo code is 4 to 24 letters, numbers or hyphens.';
   }
-  const [{ data: existing }, { data: referral }, { data: link }] = await Promise.all([
+  const [{ data: existing }, { data: referral }, { data: link }, { data: coupon }] = await Promise.all([
     admin.from('credit_codes').select('id').eq('code', code).maybeSingle(),
     admin.from('referral_codes').select('user_id').eq('code', code.toLowerCase()).maybeSingle(),
     admin.from('campaign_codes').select('code').eq('code', code.toLowerCase()).maybeSingle(),
+    // Class coupon codes (migration 300). Before that migration the column is
+    // absent, the read errors and `data` is null, so there is nothing to collide with.
+    admin.from('group_promotions').select('id').eq('code', code).maybeSingle(),
   ]);
-  if (existing) return 'That code is already in use.';
+  if (existing || coupon) return 'That code is already in use.';
   if (referral) return 'That code matches a student’s referral code. Choose another.';
   if (link) return 'That code matches a tracked campaign link. Choose another.';
   return null;

@@ -132,6 +132,11 @@ export async function setUserSubjects(userId: string, subjectLabels: string[]) {
     return { error: fetchError || new Error('Failed to fetch subjects') };
   }
 
+  // Labels with no row in `subjects` are skipped by the insert below. Report
+  // them so a caller can tell the user instead of saving fewer than they picked.
+  const found = new Set(subjects.map((s: any) => s.label));
+  const missing = subjectLabels.filter((l) => !found.has(l));
+
   // Delete existing user_subjects for this user
   const { error: deleteError } = await supabase
     .from('user_subjects')
@@ -160,7 +165,7 @@ export async function setUserSubjects(userId: string, subjectLabels: string[]) {
     }
   }
 
-  return { error: null };
+  return { error: null, missing };
 }
 
 /**

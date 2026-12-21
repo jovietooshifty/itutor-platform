@@ -12,6 +12,11 @@
 //  5. Enter grace period (overdue)
 //  6. Suspend (grace period elapsed)
 //  7. Complete one-month credit purchases whose month is over
+//  9. Complete crash courses whose end date has passed
+//
+// Tasks 1 and 4–6 also skip billing_provider 'one_time' (migration 285): a
+// crash course is paid once, so there is nothing to renew, remind about,
+// grace or suspend — only Task 9, which ends it when the course does.
 //
 // Tasks 4–6 skip billing_provider 'credits' (migration 268): a month bought
 // with credits never renews, so there is nothing to remind about, no grace
@@ -61,6 +66,8 @@ export async function GET(req: NextRequest) {
       // itself. Running our reminders/grace/suspension against them too would
       // suspend a student while Stripe is still successfully retrying.
       .neq('billing_provider', 'stripe')
+      // A crash course someone left still ends with the course (Task 9).
+      .neq('billing_provider', 'one_time')
       .eq('cancel_at_period_end', true)
       .neq('status', 'CANCELLED')
       .lt('current_period_end', nowIso);
@@ -338,7 +345,7 @@ export async function GET(req: NextRequest) {
       // Stripe owns the cycle for these — it charges, retries and duns them
       // itself. Running our reminders/grace/suspension against them too would
       // suspend a student while Stripe is still successfully retrying.
-      .not('billing_provider', 'in', '(stripe,credits)')
+      .not('billing_provider', 'in', '(stripe,credits,one_time)')
       .eq('status', 'ACTIVE')
       .eq('cancel_at_period_end', false)
       .not('next_payment_due_at', 'is', null)
@@ -417,7 +424,7 @@ export async function GET(req: NextRequest) {
       // Stripe owns the cycle for these — it charges, retries and duns them
       // itself. Running our reminders/grace/suspension against them too would
       // suspend a student while Stripe is still successfully retrying.
-      .not('billing_provider', 'in', '(stripe,credits)')
+      .not('billing_provider', 'in', '(stripe,credits,one_time)')
       .eq('status', 'ACTIVE')
       .eq('cancel_at_period_end', false)
       .lt('next_payment_due_at', nowIso);
@@ -585,7 +592,7 @@ export async function GET(req: NextRequest) {
       // Stripe owns the cycle for these — it charges, retries and duns them
       // itself. Running our reminders/grace/suspension against them too would
       // suspend a student while Stripe is still successfully retrying.
-      .not('billing_provider', 'in', '(stripe,credits)')
+      .not('billing_provider', 'in', '(stripe,credits,one_time)')
       .eq('status', 'GRACE')
       .eq('cancel_at_period_end', false)
       .lt('grace_period_ends_at', nowIso);
@@ -952,6 +959,79 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     console.error('[cron/process-subscriptions] Task 8 failed:', err);
     results.task8_credit_month_reminders = { error: String(err) };
+  }
+
+  // ─── TASK 9: Complete finished crash courses ──────────────────────
+  // A crash course (billing_provider 'one_time', migration 285) was paid once
+  // and its access runs to the last instant of the course's end date
+  // (current_period_end, set at activation). Once that has passed the
+  // enrolment is COMPLETED and the roster row removed, the way Task 7 ends a
+  // credit month — but with no grace week and no "subscribe to continue": the
+  // course is over. Nothing is charged, ever. The tutor's held share is
+  // released by flip_owed_to_release_ready (migration 286), not here.
+  //
+  // GRACE and SUSPENDED are included only defensively: Tasks 5–6 never put a
+  // crash course there.
+  try {
+    const { data: finishedCourses } = await admin
+      .from('group_enrollments')
+      .select('id, group_id, student_id')
+      .eq('enrollment_type', 'SUBSCRIPTION')
+      .eq('billing_provider', 'one_time')
+      .in('status', ['ACTIVE', 'GRACE', 'SUSPENDED'])
+      .lt('current_period_end', nowIso);
+
+    if (dryRun) {
+      results.task9_crash_courses_completed = {
+        would_process: (finishedCourses ?? []).length,
+        rows: (finishedCourses ?? []).map((e) => ({ enrollment_id: e.id, group_id: e.group_id })),
+      };
+    } else {
+      let completed = 0;
+      const groupNames = new Map<string, string>();
+
+      for (const e of finishedCourses ?? []) {
+        const { data: updated } = await admin
+          .from('group_enrollments')
+          .update({ status: 'COMPLETED', removal_reason: 'course_ended', updated_at: nowIso })
+          .eq('id', e.id)
+          .eq('billing_provider', 'one_time')
+          .in('status', ['ACTIVE', 'GRACE', 'SUSPENDED'])
+          .select('id')
+          .maybeSingle();
+        if (!updated) continue;
+
+        await admin
+          .from('group_members')
+          .update({ status: 'removed' })
+          .eq('group_id', e.group_id)
+          .eq('user_id', e.student_id)
+          .neq('status', 'removed');
+
+        if (!groupNames.has(e.group_id)) {
+          const { data: g } = await admin.from('groups').select('name').eq('id', e.group_id).maybeSingle();
+          groupNames.set(e.group_id, (g as { name?: string } | null)?.name ?? 'your course');
+        }
+        // notifications.type 'course_ended' arrives with migration 285; without
+        // it this insert is refused and only the bell is missed.
+        const { error: notifyError } = await admin.from('notifications').insert({
+          user_id: e.student_id,
+          type: 'course_ended',
+          title: 'Your course has finished',
+          message: `"${groupNames.get(e.group_id)}" has ended. It was a one-time payment, so nothing more will be charged.`,
+          link: `/student/explore/${e.group_id}`,
+          group_id: e.group_id,
+        });
+        if (notifyError) console.warn('[cron/process-subscriptions] Task 9 notification failed:', notifyError.message);
+
+        completed++;
+      }
+
+      results.task9_crash_courses_completed = { processed: completed };
+    }
+  } catch (err) {
+    console.error('[cron/process-subscriptions] Task 9 failed:', err);
+    results.task9_crash_courses_completed = { error: String(err) };
   }
 
   // Every task above swallows its own error so one failure cannot stop the

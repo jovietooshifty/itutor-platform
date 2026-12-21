@@ -1,5 +1,7 @@
 'use client';
 
+import DateInput from '@/components/ui/DateInput';
+import NumberInput from '@/components/ui/NumberInput';
 import { useEffect, useMemo, useState } from 'react';
 import type { GroupSessionWithOccurrences, GroupOccurrence } from '@/lib/types/groups';
 
@@ -648,7 +650,7 @@ function AddOccurrenceModal({
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Date <span className="text-red-400">*</span>
             </label>
-            <input
+            <DateInput
               type="date"
               value={scheduledDate}
               min={today}
@@ -673,7 +675,7 @@ function AddOccurrenceModal({
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Duration (min)
               </label>
-              <input
+              <NumberInput
                 type="number"
                 min={15}
                 max={480}

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
+import { liveClassLink } from '@/lib/utils/meetingLink';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,9 @@ export async function GET() {
     // Get tutor's groups
     const { data: groups } = await service
       .from('groups')
-      .select('id, name, subject, meeting_link')
+      // '*' so the link's mode and generated-at come along on any schema;
+      // naming those columns would fail the read where they don't exist.
+      .select('*')
       .eq('tutor_id', user.id)
       .is('archived_at', null);
 
@@ -52,7 +55,8 @@ export async function GET() {
         date: o.scheduled_start_at,
         className: g?.name ?? 'Class',
         durationMin: s?.duration_minutes ?? 60,
-        joinUrl: g?.meeting_link ?? null,
+        // An expired generated link is not offered; the tutor generates a new one.
+        joinUrl: g ? liveClassLink({ mode: g.meeting_link_mode === 'custom' ? 'custom' : 'generated', link: g.meeting_link, generatedAt: g.meeting_link_generated_at }) : null,
         groupId: g?.id ?? null,
       };
     }).filter((s: any) => s.groupId);

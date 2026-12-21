@@ -22,6 +22,7 @@
  * numbers being different is exactly what a tutor will assume is a bug.
  */
 
+import NumberInput from '@/components/ui/NumberInput';
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react';
 
@@ -310,7 +311,7 @@ export default function VenuesTab() {
               <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-500">
                 Room capacity <span className="font-normal normal-case">(optional)</span>
               </span>
-              <input
+              <NumberInput
                 className={FIELD}
                 type="number"
                 min={1}
