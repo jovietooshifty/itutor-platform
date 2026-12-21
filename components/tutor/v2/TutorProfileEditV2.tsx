@@ -31,6 +31,7 @@ import { parentInitials } from '@/components/parent/v2/initials';
 import type { Area } from '@/lib/utils/imageCrop';
 import TutorV2Shell from './TutorV2Shell';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
+import { getVerificationV2Enabled } from '@/lib/verificationV2/clientHooks';
 
 const BIO_WORDS = 60;
 
@@ -69,8 +70,10 @@ export default function TutorProfileEditV2() {
   const [legalName, setLegalName] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/tutor/verification-v2/state', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
+    // Flag off: nothing to ask (the route would answer 404).
+    getVerificationV2Enabled()
+      .then((on) => (on ? fetch('/api/tutor/verification-v2/state', { cache: 'no-store' }) : null))
+      .then((r) => (r && r.ok ? r.json() : null))
       .then((s) => {
         if (cancelled || !s?.name) return;
         const n = [s.name.firstName, s.name.lastName].filter(Boolean).join(' ').trim();

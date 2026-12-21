@@ -1,4 +1,6 @@
 import { PublicDocShell, DocTitle } from '@/components/ui/PublicDocShell';
+import MarketingShell from '@/components/landing/MarketingShell';
+import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 
 export const metadata = { title: 'Terms of Service — iTutor' };
 
@@ -46,6 +48,35 @@ const SECTIONS = [
 ];
 
 export default function TermsPage() {
+  // Flag off: the marketing layout this page had before the new UI (same text).
+  if (!isNewUiEnabled()) {
+    return (
+      <MarketingShell>
+        <section className="mx-auto max-w-6xl px-6 py-20">
+          <h1 className="text-5xl font-bold tracking-tight sm:text-6xl">Terms of Service</h1>
+          <p className="mt-4 text-[#555555]">Operated by Astronova Technologies Ltd.</p>
+          <p className="mt-1 text-sm text-black/50">Last updated: June 2026</p>
+        </section>
+
+        <section className="mx-auto max-w-3xl px-6 pb-32">
+          <div className="space-y-12">
+            {SECTIONS.map((s, i) => (
+              <div key={i}>
+                <p className="text-xs uppercase tracking-wider text-black/40">Section {i + 1}</p>
+                <h3 className="mt-2 text-2xl font-bold text-black">{s.title}</h3>
+                <p className="mt-4 leading-relaxed text-[#555555]">{s.body}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-16 rounded-2xl bg-[#F5F5F5] p-6 text-sm text-[#555555]">
+            <p className="font-semibold text-black mb-2">Questions about these Terms?</p>
+            <p>Email us at <a href="mailto:legal@myitutor.com" className="text-[#199356] hover:underline">legal@myitutor.com</a></p>
+          </div>
+        </section>
+      </MarketingShell>
+    );
+  }
+
   return (
     <PublicDocShell>
       <DocTitle title="Terms of Service">

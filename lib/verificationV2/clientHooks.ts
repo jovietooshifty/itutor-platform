@@ -19,15 +19,25 @@ import type { PublicSummary } from './publicView';
 
 let flagPromise: Promise<boolean> | null = null;
 
+/**
+ * The server-side VERIFICATION_V2_ENABLED flag, asked for once per tab (the answer
+ * is shared with useVerificationV2Enabled). Callers use it to skip the v2 routes
+ * while the flag is off: they answer 404 then, which the browser logs as a failed
+ * request on every page that touches them. Fails closed (false) on any error.
+ */
+export function getVerificationV2Enabled(): Promise<boolean> {
+  flagPromise ??= fetch('/api/verification-v2/flag', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : { enabled: false }))
+    .then((b) => !!b.enabled)
+    .catch(() => false);
+  return flagPromise;
+}
+
 export function useVerificationV2Enabled(): boolean {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     let live = true;
-    flagPromise ??= fetch('/api/verification-v2/flag', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : { enabled: false }))
-      .then((b) => !!b.enabled)
-      .catch(() => false);
-    flagPromise.then((v) => live && setEnabled(v));
+    getVerificationV2Enabled().then((v) => live && setEnabled(v));
     return () => {
       live = false;
     };
@@ -60,6 +70,18 @@ async function flush() {
   const ids = Array.from(pending);
   pending.clear();
   ids.forEach((id) => inflight.add(id));
+  // Flag off: no summary route to ask (it would answer 404). Same outcome as that
+  // 404 used to have: remember it, and every badge reads "not verified".
+  if (!(await getVerificationV2Enabled())) {
+    disabled = true;
+    const at = Date.now();
+    ids.forEach((id) => {
+      cache.set(id, { value: null, at });
+      inflight.delete(id);
+    });
+    notify();
+    return;
+  }
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50);
     let got: Record<string, PublicSummary> | null = null;
