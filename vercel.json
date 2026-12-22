@@ -10,7 +10,7 @@
     },
     {
       "path": "/api/cron/archive-groups",
-      "schedule": "0 3 * * *"
+      "schedule": "0 17 * * *"
     },
     {
       "path": "/api/cron/flip-payouts-release-ready",

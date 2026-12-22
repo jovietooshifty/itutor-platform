@@ -252,8 +252,17 @@ export default function TutorGroupView({ group, currentUserId, onGroupUpdated }:
   const handleArchive = async () => {
     if (!confirm(`Archive "${group.name}"? Members will no longer see it.`)) return;
     setArchiving(true);
-    await fetch(`/api/groups/${group.id}/archive`, { method: 'POST' });
-    setArchiving(false);
+    try {
+      const res = await fetch(`/api/groups/${group.id}/archive`, { method: 'POST' });
+      if (!res.ok) {
+        // e.g. a paying student: say why instead of looking as if it worked.
+        const payload = await res.json().catch(() => ({}));
+        alert(payload?.error || 'Could not archive this class. Please try again.');
+        return;
+      }
+    } finally {
+      setArchiving(false);
+    }
     onGroupUpdated();
   };
 

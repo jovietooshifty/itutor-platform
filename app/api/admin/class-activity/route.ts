@@ -8,7 +8,7 @@
 //   DELETE  ?id=<exemption id>: remove an exemption.
 //
 // Exempt classes never get notices and are never auto-archived, by either
-// the 30-day or the 90-day rule (lib/server/classActivity.ts).
+// the 30-day no-students or the 30-day inactivity rule (lib/server/classActivity.ts).
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/middleware/adminAuth';

@@ -37,7 +37,7 @@ type Exemption = {
 };
 type Payload = { mode: 'live' | 'dry_run'; warnings: Warning[]; archived: Archived[]; exemptions: Exemption[] };
 
-const RULE_LABEL: Record<Rule, string> = { no_students: 'No students (30 days)', inactive: 'No activity (90 days)' };
+const RULE_LABEL: Record<Rule, string> = { no_students: 'No students (30 days)', inactive: 'No activity (30 days)' };
 
 function fmt(iso: string) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Port_of_Spain' });
@@ -158,12 +158,12 @@ export default function AdminClassActivityPage() {
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-gray-900">Class Activity</h1>
           <p className="mt-1 text-sm text-gray-600">
-            Classes with no students after 30 days, or no activity for 90 days, get a notice, a reminder 7 days later, and are archived 7 days after that.
+            Classes with no students after 30 days, or no activity for 30 days, get a notice, a reminder 3 days after it, and are archived 7 days after the notice.
             Nothing is deleted; teachers reactivate in one tap. Exempt classes are skipped by both rules.
           </p>
           {data?.mode === 'dry_run' ? (
             <p className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              <strong>Dry run.</strong> CLASS_ACTIVITY_RULE_ENABLED is not on, so the daily job sends nothing and archives nothing (including the old 90-day rule).
+              <strong>Dry run.</strong> CLASS_ACTIVITY_RULE_ENABLED is not on, so the daily job sends nothing and archives nothing (including the old automatic archive).
             </p>
           ) : null}
         </div>

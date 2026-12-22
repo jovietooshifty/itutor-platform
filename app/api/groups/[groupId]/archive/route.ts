@@ -3,6 +3,7 @@ import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
 import { refundSecuredSpotsForClass } from '@/lib/services/secureSpotService';
 import { refundCourseFeesForClass } from '@/lib/payments/courseFeeRefund';
+import { isPayingStudentsError, payingStudentBlock, payingStudentsResponseBody } from '@/lib/server/classPayingStudents';
 
 type Params = { params: Promise<{ groupId: string }> };
 
@@ -29,7 +30,15 @@ export async function POST(_req: NextRequest, { params }: Params) {
 
     const now = new Date().toISOString();
 
-    // Guard: cannot archive a group with active subscriptions
+    // Guard: a class with a paying student (subscription, payment in progress,
+    // cash or one-time money for teaching not yet delivered) cannot be archived.
+    // The database enforces this too (migration 344); asking first gives a clear message.
+    const block = await payingStudentBlock(service, groupId, { refundsCourseFees: true });
+    if (block.status === 'blocked') {
+      return NextResponse.json(payingStudentsResponseBody(block), { status: 409 });
+    }
+
+    // Legacy guard, kept for databases without migration 344: active subscriptions.
     const { count: activeSubCount } = await service
       .from('group_enrollments')
       .select('id', { count: 'exact', head: true })
@@ -56,7 +65,12 @@ export async function POST(_req: NextRequest, { params }: Params) {
       .update({ archived_at: now, status: 'ARCHIVED', archived_reason: 'manual' })
       .eq('id', groupId);
 
-    if (error) throw error;
+    if (error) {
+      if (isPayingStudentsError(error)) {
+        return NextResponse.json(payingStudentsResponseBody({ students: Number(error.details) || 1 }), { status: 409 });
+      }
+      throw error;
+    }
 
     // Refund anyone holding a secured spot: the class they paid to reserve is
     // no longer running.

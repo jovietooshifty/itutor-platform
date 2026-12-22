@@ -24,6 +24,7 @@ import { requireAdmin } from '@/lib/middleware/adminAuth';
 import { isSuperAdmin } from '@/lib/auth/adminAccess';
 import { getServiceClient } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/services/adminAudit';
+import { payingStudentBlock, payingStudentsResponseBody } from '@/lib/server/classPayingStudents';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,14 @@ export async function DELETE(
     .single();
   if (findError || !cls) {
     return NextResponse.json({ error: 'Class not found' }, { status: 404 });
+  }
+
+  // A class with a paying student is never deleted, forced or not: deleting it erases
+  // the payment records of people who are paying for teaching they have not received.
+  // `force` below only covers HISTORICAL paid payments and finished enrolments.
+  const payBlock = await payingStudentBlock(admin, id);
+  if (payBlock.status === 'blocked') {
+    return NextResponse.json(payingStudentsResponseBody(payBlock, 'admin'), { status: 409 });
   }
 
   // What would be destroyed alongside the class.

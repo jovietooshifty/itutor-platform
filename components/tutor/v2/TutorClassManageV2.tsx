@@ -171,7 +171,7 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
     load();
   }, [load]);
 
-  // Opening the class counts as teacher activity for the 90-day rule. Only the
+  // Opening the class counts as teacher activity for the inactivity rule. Only the
   // old class view sent this, so new-UI tutors looked inactive. The route
   // ignores non-owners and logs at most one visit a day.
   useEffect(() => {
@@ -435,7 +435,7 @@ export default function TutorClassManageV2({ classId, onUnavailable, renderTabs 
                   body={
                     warning.rule === 'no_students'
                       ? 'Share the link on WhatsApp, check the price and description, and add sessions so families can see when it runs. If nothing changes we will archive it; nothing is deleted and you can bring it back in one tap.'
-                      : 'Classes with no activity for 90 days are archived. Nothing is deleted and you can bring it back in one tap.'
+                      : `This class has had no visits or new sessions for 30 days. We will archive it on ${shortDate(warning.archiveOn)} unless you keep it active. Nothing is deleted and you can bring it back in one tap.`
                   }
                 >
                   <div className="flex flex-wrap items-center gap-ds-2">

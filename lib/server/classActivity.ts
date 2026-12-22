@@ -6,13 +6,14 @@
  *   NO STUDENTS  A published class that has never had an enrolled student,
  *                30 days after it was created (or after the teacher last
  *                tapped "Keep my class active" / reactivated it).
- *   INACTIVE     The older 90-day rule: no tutor visit, no session created and
- *                no session scheduled for 90 days. It used to archive with no
- *                warning at all; it now gets the same notice at day 76, so the
- *                archive still lands at day 90.
+ *   INACTIVE     The older inactivity rule (it was 90 days, now 30): no tutor visit,
+ *                no session created and no session scheduled for 30 days. It used to archive with no
+ *                warning at all; it now gets the same notice on day 30 and is
+ *                archived on day 37 if the teacher does nothing.
  *
- * Both go: notice (email + in-app, "Keep my class active") → reminder 7 days
- * later → archive 7 days after that. Nothing is deleted. Archiving sets
+ * Both go: notice on day 30 (email + in-app, "Keep my class active") → reminder
+ * 3 days after the notice (day 33) → archive 7 days after the notice (day 37).
+ * Nothing is deleted. Archiving sets
  * groups.archived_at like every other archive, and reactivation brings the
  * class back exactly as it was (its previous status, not a forced PUBLISHED)
  * with a fresh 30-day period.
@@ -23,31 +24,44 @@
  *   - a join request the teacher hasn't answered: no archive while it waits;
  *     the teacher is nudged to approve or decline instead (every 3 days);
  *   - an admin exemption, for the teacher or the class: no notices, never
- *     archived; a warning in progress is dropped quietly.
+ *     archived; a warning in progress is dropped quietly;
+ *   - a paying student (migration 344's definition: a live subscription, a
+ *     payment in progress, cash or one-time money for classes not yet taught):
+ *     no notices, never archived, a warning in progress dropped quietly. The
+ *     database refuses the archive anyway; this keeps the teacher from being
+ *     warned about something that cannot happen. Classes holding paid secure-spot
+ *     pre-orders are skipped too: this job has no refund step.
  *
  * ONE warning per class at a time (class_activity_state.warning_rule), so a
- * class in its no-students warning never also gets a 90-day one.
+ * class in its no-students warning never also gets an inactivity one.
  *
  * Kill switch: CLASS_ACTIVITY_RULE_ENABLED. Anything but 'true' is a DRY RUN —
  * the cron reports what it would do and writes and sends nothing. That also
- * means the old 90-day auto-archive is paused until it is switched on. The
+ * means the old automatic archive is paused until it is switched on. The
  * cron also falls back to a dry run when migration 280 is not applied, since
- * it would have nowhere to record that a notice went out.
+ * it would have nowhere to record that a notice went out, and when migration 344
+ * is not applied, since it could not tell which classes have paying students.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { renderEmail } from '@/lib/email/design';
-import { escapeHtml } from '@/lib/email/design/escape';
 import { appUrl, notifyInApp, sendIfAllowed } from '@/lib/server/bookingRequestNotify';
 import { AST_TIME_ZONE } from '@/lib/utils/scheduleFormat';
+import { classIdsWithPayingStudents } from '@/lib/server/classPayingStudents';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const NO_STUDENTS_DAYS = 30;
-export const INACTIVE_DAYS = 90;
-export const REMINDER_AFTER_DAYS = 7;
-export const ARCHIVE_AFTER_DAYS = 14;
-/** The 90-day rule warns 14 days early, so it still archives at day 90. */
-const INACTIVE_NOTICE_DAYS = INACTIVE_DAYS - ARCHIVE_AFTER_DAYS;
+export const INACTIVE_DAYS = 30;
+/** Days after the first notice that the reminder goes out (day 33). */
+export const REMINDER_AFTER_DAYS = 3;
+/** Days after the first notice that an ignored class is archived (day 37). */
+export const ARCHIVE_AFTER_DAYS = 7;
+/** Whatever happens (a late cron run), the teacher gets at least this long after the reminder. */
+const MIN_DAYS_AFTER_REMINDER = 3;
+/** An hour of slack so a 03:00 cron is not a day late over a few seconds. */
+const SLACK_MS = 60 * 60 * 1000;
+/** The notice goes out once the class has been idle for INACTIVE_DAYS. */
+const INACTIVE_NOTICE_DAYS = INACTIVE_DAYS;
 const NUDGE_EVERY_DAYS = 3;
 const CHUNK = 150;
 
@@ -159,7 +173,7 @@ export async function isExempt(db: SupabaseClient, groupId: string, tutorId: str
 // Messages
 // ---------------------------------------------------------------------------
 
-type Kind = 'notice' | 'reminder' | 'archived' | 'nudge';
+export type Kind = 'notice' | 'reminder' | 'archived' | 'nudge';
 
 const NOTIF_TYPE: Record<Kind, string> = {
   notice: 'class_activity_notice',
@@ -173,10 +187,10 @@ function first(name: string | null | undefined): string {
 }
 
 function compose(kind: Kind, rule: ActivityRule, p: { name: string; groupId: string; deadline: Date | null; tutorName: string | null }) {
-  const n = escapeHtml(p.name);
   const keepUrl = appUrl(`/tutor/classes/${p.groupId}?keepActive=1`);
   const when = p.deadline ? longDate(p.deadline) : null;
-  const intro = `Hi ${escapeHtml(first(p.tutorName))},`;
+  const daysLeft = p.deadline ? Math.max(1, Math.round((p.deadline.getTime() - Date.now()) / DAY)) : ARCHIVE_AFTER_DAYS - REMINDER_AFTER_DAYS;
+  const intro = `Hi ${first(p.tutorName)},`;
 
   if (kind === 'notice' && rule === 'no_students') {
     return {
@@ -193,7 +207,7 @@ function compose(kind: Kind, rule: ActivityRule, p: { name: string; groupId: str
         heading: "Let's fill your class",
         intro,
         blocks: [
-          { kind: 'paragraph', text: `It has been 30 days since you created <strong>${n}</strong> and nobody has enrolled yet. These three things help families find it and say yes:` },
+          { kind: 'paragraph', text: `It has been 30 days since you created ${p.name} and nobody has enrolled yet. These three things help families find it and say yes:` },
           {
             kind: 'steps',
             steps: [
@@ -205,7 +219,7 @@ function compose(kind: Kind, rule: ActivityRule, p: { name: string; groupId: str
           {
             kind: 'notice',
             tone: 'warning',
-            body: `If nothing changes, we will take the class off the marketplace and archive it${when ? ` on ${when}` : ' in 14 days'}. Nothing is deleted, and you can bring it back in one tap.`,
+            body: `If nothing changes, we will take the class off the marketplace and archive it${when ? ` on ${when}` : ` in ${ARCHIVE_AFTER_DAYS} days`}. Nothing is deleted, and you can bring it back in one tap.`,
           },
         ],
         cta: { label: 'Keep my class active', href: keepUrl },
@@ -217,7 +231,7 @@ function compose(kind: Kind, rule: ActivityRule, p: { name: string; groupId: str
     return {
       inApp: {
         title: `Is ${p.name} still running?`,
-        message: `No activity for about 11 weeks. Tap Keep my class active to keep it${when ? ` past ${when}` : ''}.`,
+        message: `No activity for ${INACTIVE_DAYS} days. Tap Keep my class active to keep it${when ? ` past ${when}` : ''}.`,
         link: `/tutor/classes/${p.groupId}?keepActive=1`,
       },
       email: renderEmail({
@@ -228,11 +242,11 @@ function compose(kind: Kind, rule: ActivityRule, p: { name: string; groupId: str
         heading: 'We haven’t seen activity on this class',
         intro,
         blocks: [
-          { kind: 'paragraph', text: `There has been no activity on <strong>${n}</strong> for about 11 weeks: no new sessions and no visits to the class. To keep the marketplace full of classes that are really running, we archive a class after 90 days without activity.` },
+          { kind: 'paragraph', text: `There has been no activity on ${p.name} for ${INACTIVE_DAYS} days: no new sessions and no visits to the class. To keep the marketplace full of classes that are really running, we archive a class that stays idle.` },
           {
             kind: 'notice',
             tone: 'warning',
-            body: `We will archive it${when ? ` on ${when}` : ' in 14 days'} unless you keep it active. Nothing is deleted, and you can bring it back in one tap.`,
+            body: `We will archive it${when ? ` on ${when}` : ` in ${ARCHIVE_AFTER_DAYS} days`} unless you keep it active. Nothing is deleted, and you can bring it back in one tap.`,
           },
         ],
         cta: { label: 'Keep my class active', href: keepUrl },
@@ -243,7 +257,7 @@ function compose(kind: Kind, rule: ActivityRule, p: { name: string; groupId: str
   if (kind === 'reminder') {
     return {
       inApp: {
-        title: `${p.name} will be archived in 7 days`,
+        title: `${p.name} will be archived in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`,
         message: `Tap Keep my class active to keep it on the marketplace${when ? ` past ${when}` : ''}.`,
         link: `/tutor/classes/${p.groupId}?keepActive=1`,
       },
@@ -251,16 +265,16 @@ function compose(kind: Kind, rule: ActivityRule, p: { name: string; groupId: str
         family: 'service-announcement',
         tone: 'warning',
         eyebrow: 'Reminder',
-        subject: `${p.name} will be archived in 7 days`,
-        heading: 'Your class will be archived in 7 days',
+        subject: `${p.name} will be archived in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`,
+        heading: `Your class will be archived in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`,
         intro,
         blocks: [
           {
             kind: 'paragraph',
             text:
               rule === 'no_students'
-                ? `<strong>${n}</strong> still has no students. If nothing changes, we will take it off the marketplace and archive it${when ? ` on ${when}` : ''}.`
-                : `There is still no activity on <strong>${n}</strong>. If nothing changes, we will archive it${when ? ` on ${when}` : ''}.`,
+                ? `${p.name} still has no students. If nothing changes, we will take it off the marketplace and archive it${when ? ` on ${when}` : ''}.`
+                : `There is still no activity on ${p.name}. If nothing changes, we will archive it${when ? ` on ${when}` : ''}.`,
           },
           { kind: 'paragraph', text: 'Nothing is deleted: its settings, sessions, posts and members’ history are kept, and you can reactivate it at any time.' },
         ],
@@ -278,7 +292,7 @@ function compose(kind: Kind, rule: ActivityRule, p: { name: string; groupId: str
       },
       email: renderEmail({
         family: 'service-announcement',
-        tone: 'info',
+        tone: 'success',
         eyebrow: 'Your class',
         subject: `${p.name} has been archived`,
         heading: 'Your class has been archived',
@@ -288,8 +302,8 @@ function compose(kind: Kind, rule: ActivityRule, p: { name: string; groupId: str
             kind: 'paragraph',
             text:
               rule === 'no_students'
-                ? `<strong>${n}</strong> had no students, so we have taken it off the marketplace and archived it.`
-                : `<strong>${n}</strong> had no activity for 90 days, so we have archived it.`,
+                ? `${p.name} had no students, so we have taken it off the marketplace and archived it.`
+                : `${p.name} had no activity for ${INACTIVE_DAYS} days and our notices were not answered, so we have archived it.`,
           },
           { kind: 'notice', tone: 'success', title: 'Nothing was lost', body: 'Its settings, sessions, posts and members’ history are all kept.' },
           { kind: 'paragraph', text: 'To bring it back, open Classes, go to Archived and tap Reactivate. It goes back exactly as it was, with a fresh 30 days.' },
@@ -314,12 +328,17 @@ function compose(kind: Kind, rule: ActivityRule, p: { name: string; groupId: str
       heading: 'A student is waiting on you',
       intro,
       blocks: [
-        { kind: 'paragraph', text: `Someone has asked to join <strong>${n}</strong> and is waiting for your answer. Please approve or decline the request.` },
+        { kind: 'paragraph', text: `Someone has asked to join ${p.name} and is waiting for your answer. Please approve or decline the request.` },
         { kind: 'paragraph', text: 'While a request is waiting, we will not archive the class.' },
       ],
       cta: { label: 'Open the roster', href: appUrl(`/tutor/classes/${p.groupId}?tab=roster`) },
     }),
   };
+}
+
+/** The exact in-app and email copy a teacher receives. Used by the email previews and tests. */
+export function composeClassActivityMessage(kind: Kind, rule: ActivityRule, p: { name: string; groupId: string; deadline: Date | null; tutorName: string | null }) {
+  return compose(kind, rule, p);
 }
 
 async function tell(
@@ -366,13 +385,15 @@ export type ActivityReport = {
   nudges: Action[];
   cleared: Array<{ groupId: string; why: string }>;
   exempt: number;
+  /** Classes left alone because a student is paying (or a secure spot is held). */
+  paying: number;
 };
 
 export async function runClassActivity(db: SupabaseClient, now = new Date()): Promise<ActivityReport> {
   let live = isClassActivityLive();
   let reason = live ? undefined : 'CLASS_ACTIVITY_RULE_ENABLED is not "true"';
 
-  const report: ActivityReport = { mode: live ? 'live' : 'dry_run', reason, checked: 0, notices: [], reminders: [], archived: [], nudges: [], cleared: [], exempt: 0 };
+  const report: ActivityReport = { mode: live ? 'live' : 'dry_run', reason, checked: 0, notices: [], reminders: [], archived: [], nudges: [], cleared: [], exempt: 0, paying: 0 };
   const iso = (ms: number) => new Date(ms).toISOString();
   const nowMs = now.getTime();
 
@@ -418,6 +439,26 @@ export async function runClassActivity(db: SupabaseClient, now = new Date()): Pr
     report.reason = 'migration 280 (class_activity_state / class_activity_exemptions) is not applied';
   }
 
+  // Classes with a paying student, or paid secure-spot money this job cannot
+  // refund. If that cannot be worked out, nothing is archived or warned.
+  let holdsMoney = new Set<string>();
+  const payingIds = await classIdsWithPayingStudents(db, ids);
+  if (payingIds === null) {
+    if (live) {
+      live = false;
+      report.mode = 'dry_run';
+      report.reason = 'migration 344 (class_ids_with_paying_students) is not applied, so paying students cannot be checked';
+    }
+  } else {
+    holdsMoney = payingIds;
+  }
+  for (const part of chunks(ids)) {
+    const spots = await fetchAll(() =>
+      db.from('group_enrollments').select('id, group_id').in('group_id', part).eq('status', 'SECURED').order('id')
+    );
+    for (const s of spots) holdsMoney.add((s as any).group_id);
+  }
+
   // Enrolled students and unanswered join requests, from group_members — the
   // same source as the roster's seat count (approved | active) and the
   // Manage page's request card (pending).
@@ -438,7 +479,7 @@ export async function runClassActivity(db: SupabaseClient, now = new Date()): Pr
     }
   }
 
-  // Activity, exactly as the 90-day rule always measured it: a visit, a
+  // Activity, exactly as the inactivity rule always measured it: a visit, a
   // session created, or a session scheduled (past or future) since the cutoff.
   const activeCutoff = iso(nowMs - INACTIVE_NOTICE_DAYS * DAY);
   const active = new Set<string>();
@@ -498,6 +539,15 @@ export async function runClassActivity(db: SupabaseClient, now = new Date()): Pr
       continue;
     }
 
+    if (holdsMoney.has(g.id)) {
+      report.paying++;
+      if (st?.warning_rule) {
+        report.cleared.push({ groupId: g.id, why: 'paying student' });
+        await saveState(g.id, { ...CLEAR_WARNING });
+      }
+      continue;
+    }
+
     const hasStudents = withStudents.has(g.id);
     const everHadStudent = hasStudents || Boolean(st?.had_student_at);
     if (hasStudents && !st?.had_student_at) await saveState(g.id, { had_student_at: now.toISOString() });
@@ -534,9 +584,9 @@ export async function runClassActivity(db: SupabaseClient, now = new Date()): Pr
       }
       const warnedMs = new Date(st.warned_at).getTime();
       if (!st.reminded_at) {
-        if (nowMs - warnedMs >= REMINDER_AFTER_DAYS * DAY) {
-          // A late reminder (cron missed days) still gives the full 7 days.
-          const due = new Date(Math.max(deadline.getTime(), nowMs + REMINDER_AFTER_DAYS * DAY));
+        if (nowMs + SLACK_MS - warnedMs >= REMINDER_AFTER_DAYS * DAY) {
+          // A late reminder (cron missed days) still leaves the teacher a few days to answer.
+          const due = new Date(Math.max(deadline.getTime(), nowMs + MIN_DAYS_AFTER_REMINDER * DAY));
           report.reminders.push(action(rule, due));
           if (live) {
             await tell(db, 'reminder', rule, gg, await tutorOf(g.tutor_id), due);
@@ -546,9 +596,7 @@ export async function runClassActivity(db: SupabaseClient, now = new Date()): Pr
         continue;
       }
       const remindedMs = new Date(st.reminded_at).getTime();
-      // An hour of slack so a 03:00 cron is not a day late over a few minutes.
-      const slack = 60 * 60 * 1000;
-      if (nowMs + slack >= deadline.getTime() && nowMs + slack - remindedMs >= REMINDER_AFTER_DAYS * DAY) {
+      if (nowMs + SLACK_MS >= deadline.getTime() && nowMs + SLACK_MS - remindedMs >= MIN_DAYS_AFTER_REMINDER * DAY) {
         report.archived.push(action(rule));
         if (!live) continue;
         const { data: done, error } = await db
@@ -571,7 +619,7 @@ export async function runClassActivity(db: SupabaseClient, now = new Date()): Pr
           group_id: g.id,
           tutor_id: g.tutor_id,
           action: 'auto_archived',
-          details: { reason: rule === 'inactive' ? 'inactive_90_days' : 'no_students_44_days', archived_at: now.toISOString() },
+          details: { reason: rule === 'inactive' ? `inactive_${INACTIVE_DAYS}_days` : `no_students_${NO_STUDENTS_DAYS + ARCHIVE_AFTER_DAYS}_days`, archived_at: now.toISOString() },
         });
         await tell(db, 'archived', rule, gg, await tutorOf(g.tutor_id), null);
       }
