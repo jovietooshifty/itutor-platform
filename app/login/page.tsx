@@ -1,5 +1,7 @@
 'use client';
 
+import { startNativeOAuth } from '@/lib/native/oauth';
+import { isNativeApp } from '@/lib/native/platform';
 import { FormEvent, useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -235,6 +237,15 @@ function GoogleOAuthButton({ className }: { className?: string }) {
   const handleGoogleLogin = async () => {
     setGoogleLoading(true);
     setGoogleError('');
+    if (isNativeApp()) {
+      try {
+        await startNativeOAuth('google', redirectParam ?? undefined);
+      } catch {
+        setGoogleError('Failed to connect with Google. Please try again.');
+      }
+      setGoogleLoading(false);
+      return;
+    }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {

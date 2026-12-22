@@ -18,6 +18,8 @@
  * same column is centred at 440px; there is no frame to check that against.
  */
 
+import { startNativeOAuth } from '@/lib/native/oauth';
+import { isNativeApp } from '@/lib/native/platform';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { EyeSlash, WarningCircle } from '@phosphor-icons/react';
@@ -399,6 +401,16 @@ export function GoogleButton({ redirect, label = 'Continue with Google' }: { red
   const go = async () => {
     setBusy(true);
     setErr('');
+    // The app has to finish sign-in inside itself, not in the phone's browser.
+    if (isNativeApp()) {
+      try {
+        await startNativeOAuth('google', redirect ?? undefined);
+      } catch {
+        setErr('Could not reach Google. Try again.');
+      }
+      setBusy(false);
+      return;
+    }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {

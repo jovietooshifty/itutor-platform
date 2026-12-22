@@ -1,5 +1,7 @@
 'use client';
 
+import { startNativeOAuth } from '@/lib/native/oauth';
+import { isNativeApp } from '@/lib/native/platform';
 import { useRef, useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -625,6 +627,15 @@ function GoogleButton({ redirectTo, label }: { redirectTo: string; label: string
   const handleClick = async () => {
     setOauthLoading(true);
     setOauthError('');
+    if (isNativeApp()) {
+      try {
+        await startNativeOAuth('google', new URL(redirectTo).searchParams.get('redirect') ?? undefined);
+      } catch {
+        setOauthError('Failed to connect with Google. Please try again.');
+      }
+      setOauthLoading(false);
+      return;
+    }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo, queryParams: { access_type: 'offline', prompt: 'consent' } },
