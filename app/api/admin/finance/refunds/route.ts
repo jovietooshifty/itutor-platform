@@ -10,6 +10,7 @@ import { createSupabasePayoutRepo } from '@/lib/finance/payoutRepo';
 import { createStripeRefunds, createSupabaseRefundRepo } from '@/lib/finance/refundRepo';
 import { refundInvoice } from '@/lib/finance/refundService';
 import { describeTutorEffect } from '@/lib/finance/refunds';
+import { STRIPE_REFUND_ACTION } from '@/lib/finance/stripeRefunds';
 import { assertStripeTestMode } from '@/lib/finance/stripeSync';
 import { errorResponse, serviceEnv } from '@/lib/finance/apiUtil';
 
@@ -39,9 +40,26 @@ export async function GET() {
       ...((refunds ?? []) as any[]).flatMap((r) => [r.student_id, r.tutor_id]),
       ...((holds ?? []) as any[]).flatMap((h) => [h.tutor_id, h.on_hold_by]),
     ]);
+
+    // Which refunds were made directly in Stripe: read from the activity log
+    // (one 'refund.stripe_dashboard' entry per refund, written when it was
+    // mirrored in).
+    const ids = ((refunds ?? []) as any[]).map((r) => r.id);
+    const madeInStripe = new Map<string, string>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data: acts } = await admin
+        .from('fin_activity_log')
+        .select('entity_id, after, created_at')
+        .eq('action', STRIPE_REFUND_ACTION)
+        .in('entity_id', ids.slice(i, i + 200));
+      for (const a of (acts ?? []) as any[]) madeInStripe.set(a.entity_id, a.after?.refunded_in_stripe_at ?? a.created_at);
+    }
+
     return NextResponse.json({
       refunds: ((refunds ?? []) as any[]).map((r) => ({
         ...r,
+        made_in_stripe: madeInStripe.has(r.id),
+        refunded_in_stripe_at: madeInStripe.get(r.id) ?? null,
         amount_ttd: Number(r.amount_ttd),
         student_name: r.student_id ? names.get(r.student_id)?.name ?? 'Unknown' : '—',
         tutor_name: r.tutor_id ? names.get(r.tutor_id)?.name ?? 'Unknown' : '—',

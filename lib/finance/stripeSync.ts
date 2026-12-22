@@ -20,6 +20,7 @@ import { loadCommissionContext } from './commissionStore';
 import { type CommissionContext, resolveRate, toTtDate } from './commission';
 import { roundTtd, splitByRate } from './money';
 import { loadRules } from './rulesStore';
+import { recordRefundsForCharge, recordStripeRefund } from './stripeRefunds';
 import type { PayoutRules } from './refunds';
 
 /**
@@ -603,6 +604,8 @@ export async function syncInvoiceRecord(admin: Admin, invoice: Stripe.Invoice): 
 export type FullSyncSummary = {
   subscriptions: { upserted: number; skippedIncomplete: number };
   invoices: { created: number; alreadyThere: number; skipped: number };
+  /** Refunds made directly in Stripe, newly recorded / status changed. */
+  stripeRefunds: { recorded: number; updated: number };
 };
 
 export async function runFullStripeSync(admin: Admin): Promise<FullSyncSummary> {
@@ -611,6 +614,7 @@ export async function runFullStripeSync(admin: Admin): Promise<FullSyncSummary> 
   const summary: FullSyncSummary = {
     subscriptions: { upserted: 0, skippedIncomplete: 0 },
     invoices: { created: 0, alreadyThere: 0, skipped: 0 },
+    stripeRefunds: { recorded: 0, updated: 0 },
   };
 
   for await (const sub of stripe.subscriptions.list({ status: 'all', limit: 100 })) {
@@ -631,6 +635,17 @@ export async function runFullStripeSync(admin: Admin): Promise<FullSyncSummary> 
     if (r === 'created') summary.invoices.created += 1;
     else if (r === 'exists') summary.invoices.alreadyThere += 1;
     else summary.invoices.skipped += 1;
+  }
+
+  // Refunds made directly in Stripe (ours are recognised and skipped).
+  for await (const refund of stripe.refunds.list({ limit: 100 })) {
+    try {
+      const r = await recordStripeRefund(admin, refund);
+      if (r === 'recorded') summary.stripeRefunds.recorded += 1;
+      else if (r === 'updated') summary.stripeRefunds.updated += 1;
+    } catch (err) {
+      console.error('[finance] Stripe refund mirror failed', refund.id, err);
+    }
   }
 
   return summary;
@@ -666,6 +681,13 @@ export async function mirrorStripeEventToFinance(admin: Admin, event: Stripe.Eve
       case 'invoice.marked_uncollectible':
       case 'invoice.updated':
         await syncInvoiceRecord(admin, event.data.object as Stripe.Invoice);
+        return;
+      case 'refund.created':
+      case 'refund.updated':
+        await recordStripeRefund(admin, event.data.object as Stripe.Refund);
+        return;
+      case 'charge.refunded':
+        await recordRefundsForCharge(admin, (event.data.object as Stripe.Charge).id);
         return;
       default:
         // checkout.session.expired and friends: nothing to record.

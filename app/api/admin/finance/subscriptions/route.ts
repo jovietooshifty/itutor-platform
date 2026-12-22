@@ -55,11 +55,37 @@ export async function GET(request: Request) {
       return true;
     });
 
+    // The most recent paid invoice of each subscription, and whether it was
+    // refunded (refunded_ttd counts refunds made here and in Stripe).
+    const lastPayment = new Map<string, { paidAt: string; paid: number; refunded: number }>();
+    const subIds = filtered.map((s) => s.stripe_subscription_id);
+    for (let i = 0; i < subIds.length; i += 200) {
+      const { data: ls } = await admin
+        .from('fin_payment_lines')
+        .select('stripe_subscription_id, paid_at, student_paid_ttd, refunded_ttd')
+        .in('stripe_subscription_id', subIds.slice(i, i + 200));
+      for (const l of (ls ?? []) as any[]) {
+        const cur = lastPayment.get(l.stripe_subscription_id);
+        if (!cur || l.paid_at > cur.paidAt) {
+          lastPayment.set(l.stripe_subscription_id, {
+            paidAt: l.paid_at,
+            paid: Number(l.student_paid_ttd ?? 0),
+            refunded: Number(l.refunded_ttd ?? 0),
+          });
+        }
+      }
+    }
+
     const rows = filtered.map((s) => {
       const classPrice = Number(s.class_price_ttd ?? 0);
       const { rate, source } = resolveRate(ctx, s.tutor_id, today);
+      const last = lastPayment.get(s.stripe_subscription_id);
+      const lastRefunded =
+        last && last.refunded > 0 ? (last.refunded >= last.paid - 0.005 ? ('full' as const) : ('part' as const)) : null;
       return {
         id: s.id,
+        last_payment_refunded: lastRefunded,
+        last_payment_refunded_ttd: lastRefunded ? last!.refunded : 0,
         stripe_subscription_id: s.stripe_subscription_id,
         student_name: s.student_id ? names.get(s.student_id)?.name ?? 'Unknown' : 'Unknown',
         student_email: s.student_id ? names.get(s.student_id)?.email ?? null : null,

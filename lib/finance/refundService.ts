@@ -37,7 +37,8 @@ export type RefundRecord = {
     reason: string;
     status: RefundStatus;
     failure_message: string | null;
-    source: 'invoice' | 'payout_cancel';
+    // stripe = made directly in Stripe, mirrored by the sync (migration 318)
+    source: 'invoice' | 'payout_cancel' | 'stripe';
     tutor_effect: string;
     rule_applied: string | null;
     /** Tutor-side amounts below are in tutor_currency (the line's currency). */

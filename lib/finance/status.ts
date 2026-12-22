@@ -31,9 +31,17 @@ function plusDays(date: string, days: number): string {
 
 /** A subscription: is its next charge overdue, close, or scheduled? */
 export function subscriptionTone(
-  s: { status: string; cancel_at_period_end: boolean; current_period_end: string | null },
+  s: {
+    status: string;
+    cancel_at_period_end: boolean;
+    current_period_end: string | null;
+    /** The most recent paid invoice was refunded (in full or in part). */
+    last_payment_refunded?: 'full' | 'part' | null;
+  },
   now: number = Date.now()
 ): { tone: Tone; label: string } {
+  if (s.last_payment_refunded === 'full') return { tone: 'red', label: 'Last payment refunded' };
+  if (s.last_payment_refunded === 'part') return { tone: 'red', label: 'Last payment part refunded' };
   if (s.status === 'canceled') return { tone: 'grey', label: 'Cancelled' };
   if (s.status === 'past_due' || s.status === 'unpaid') return { tone: 'red', label: 'Payment overdue' };
   if (s.cancel_at_period_end) return { tone: 'grey', label: 'Cancels at period end' };

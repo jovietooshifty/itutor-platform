@@ -76,6 +76,10 @@ export function describeActivity(e: ActivityRow): string {
       return `Downloaded the CSV of every payout (${a.payouts ?? 0})`;
     case 'refund.create':
       return `Refunded ${formatTtd(a.amount_ttd)}${who}${a.source === 'payout_cancel' ? ' (cancel by refunding)' : ''}`;
+    case 'refund.stripe_dashboard':
+      return `Refunded ${formatTtd(a.amount_ttd)} directly in Stripe${who} (tutor’s money not adjusted)`;
+    case 'refund.status':
+      return `Stripe refund status: ${b.status ?? '?'} → ${a.status}`;
     case 'refund.failed':
       return `Refund of ${formatTtd(a.amount_ttd)} failed${who}`;
     case 'hold.on':

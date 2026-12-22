@@ -27,6 +27,8 @@ type Row = {
   status: string;
   cancel_at_period_end: boolean;
   is_team_or_test: boolean;
+  last_payment_refunded: 'full' | 'part' | null;
+  last_payment_refunded_ttd: number;
 };
 
 type ListResponse = {
@@ -75,7 +77,10 @@ export default function SubscriptionsView() {
       const s = summary;
       setSyncMsg(
         `Synced. Subscriptions: ${s.subscriptions.upserted} updated, ${s.subscriptions.skippedIncomplete} incomplete/expired skipped. ` +
-          `Paid invoices: ${s.invoices.created} new, ${s.invoices.alreadyThere} already recorded, ${s.invoices.skipped} skipped.`
+          `Paid invoices: ${s.invoices.created} new, ${s.invoices.alreadyThere} already recorded, ${s.invoices.skipped} skipped.` +
+          (s.stripeRefunds?.recorded || s.stripeRefunds?.updated
+            ? ` Refunds made in Stripe: ${s.stripeRefunds.recorded} new, ${s.stripeRefunds.updated} updated.`
+            : '')
       );
       await load();
     } catch (e) {
@@ -134,7 +139,10 @@ export default function SubscriptionsView() {
             </button>
           ))}
         </div>
-        <ToneKey tones={['red', 'amber', 'blue', 'grey']} />
+        <ToneKey
+          tones={['red', 'amber', 'blue', 'grey']}
+          labels={{ red: 'Last payment refunded, or payment overdue', amber: 'Bills within 7 days', blue: 'Active', grey: 'Ending' }}
+        />
       </div>
 
       {error && <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
@@ -174,6 +182,11 @@ export default function SubscriptionsView() {
                   <td className="px-4 py-3">
                     <div className="font-medium text-gray-900">{r.student_name}</div>
                     {r.is_team_or_test && <div className="text-xs text-gray-500">Team / test</div>}
+                    {r.last_payment_refunded && (
+                      <div className="text-xs font-semibold text-red-700">
+                        Last payment {r.last_payment_refunded === 'full' ? 'refunded' : 'part refunded'} ({formatTtd(r.last_payment_refunded_ttd)})
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-gray-800">{r.tutor_name}</td>
                   <td className="px-4 py-3 text-gray-800">{r.class_name || '—'}</td>
