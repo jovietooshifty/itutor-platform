@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/middleware/adminAuth';
 import { getServiceClient } from '@/lib/supabase/server';
 import { logAdminAction } from '@/lib/services/adminAudit';
+import { isPayingStudentsError, payingStudentBlock, payingStudentsResponseBody } from '@/lib/server/classPayingStudents';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,13 @@ export async function POST(
     return NextResponse.json({ error: 'Class is already archived' }, { status: 409 });
   }
 
+  // A class with a paying student cannot be archived, by anyone (migration 344
+  // enforces it in the database as well). Not overridable from here.
+  const block = await payingStudentBlock(admin, id);
+  if (block.status === 'blocked') {
+    return NextResponse.json(payingStudentsResponseBody(block, 'admin'), { status: 409 });
+  }
+
   const { error: updateError } = await admin
     .from('groups')
     .update({
@@ -43,6 +51,9 @@ export async function POST(
     })
     .eq('id', id);
   if (updateError) {
+    if (isPayingStudentsError(updateError)) {
+      return NextResponse.json(payingStudentsResponseBody({ students: Number(updateError.details) || 1 }, 'admin'), { status: 409 });
+    }
     return NextResponse.json({ error: updateError.message }, { status: 400 });
   }
 

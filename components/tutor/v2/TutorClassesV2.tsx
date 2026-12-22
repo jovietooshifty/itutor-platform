@@ -286,15 +286,20 @@ type ArchivedClass = {
   coverImage: string | null;
   archivedAt: string;
   reason: string;
+  /** False for a class the iTutor team archived: shown, but only the team can bring it back. */
+  canReactivate: boolean;
   visibility: string;
 };
 type ClassActivity = { warnings: ActivityWarning[]; archived: ArchivedClass[] };
 
 const ARCHIVE_WHY: Record<string, string> = {
   auto_no_students: 'No students joined',
-  auto_inactive: 'No activity for 90 days',
+  // Older rows were archived by the previous 90-day rule; new ones by the 30-day rule.
+  auto_inactive: 'No recent activity',
   auto_inactive_90_days: 'No activity for 90 days',
   manual: 'You archived it',
+  admin: 'Archived by the iTutor team',
+  archived: 'Archived',
 };
 
 /**
@@ -355,7 +360,7 @@ function ArchivedSection({ items, open, onReactivated }: { items: ArchivedClass[
         <>
           <p className="m-0 text-[14px] leading-5 text-ink-muted">
             Nothing in an archived class is deleted: settings, sessions, posts and members&rsquo; history are all kept.
-            Reactivate puts it back exactly as it was{items.some((i) => i.visibility === 'public') ? ', on the marketplace if it is public' : ''}.
+            Reactivate puts it back exactly as it was{items.some((i) => i.visibility === 'public') ? ', on the marketplace if it is public' : ''}. A class the iTutor team archived can only be restored by the team.
           </p>
           <ul className="m-0 flex list-none flex-col gap-ds-2 p-0">
             {items.map((c) => (
@@ -366,9 +371,13 @@ function ArchivedSection({ items, open, onReactivated }: { items: ArchivedClass[
                     {[c.subject, `Archived ${shortDate(c.archivedAt)}`, ARCHIVE_WHY[c.reason]].filter(Boolean).join(' · ')}
                   </div>
                 </div>
-                <Button variant="dark" size="sm" disabled={busy !== null} onClick={() => reactivate(c)}>
-                  {busy === c.id ? 'Reactivating…' : 'Reactivate'}
-                </Button>
+                {c.canReactivate ? (
+                  <Button variant="dark" size="sm" disabled={busy !== null} onClick={() => reactivate(c)}>
+                    {busy === c.id ? 'Reactivating…' : 'Reactivate'}
+                  </Button>
+                ) : (
+                  <span className="max-w-[9rem] text-right text-[12px] leading-4 text-ink-muted">Contact support to bring it back</span>
+                )}
               </li>
             ))}
           </ul>

@@ -86,6 +86,7 @@ export default function TutorLessonsHome({ currentUserId }: TutorLessonsHomeProp
 
   const [deleteTarget, setDeleteTarget] = useState<GroupWithTutor | null>(null);
   const [deleteInput, setDeleteInput] = useState('');
+  const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
 
   const [uploadingBannerFor, setUploadingBannerFor] = useState<string | null>(null);
@@ -138,12 +139,17 @@ export default function TutorLessonsHome({ currentUserId }: TutorLessonsHomeProp
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
+    setDeleteError('');
     try {
       const res = await fetch(`/api/groups/${deleteTarget.id}`, { method: 'DELETE' });
       if (res.ok) {
         setDeleteTarget(null);
         setDeleteInput('');
         await fetchMyGroups();
+      } else {
+        // e.g. a paying student: say why instead of doing nothing.
+        const json = await res.json().catch(() => ({}));
+        setDeleteError(json?.error || 'Could not delete this class. Please try again.');
       }
     } finally {
       setDeleting(false);
@@ -331,10 +337,11 @@ export default function TutorLessonsHome({ currentUserId }: TutorLessonsHomeProp
                 onFocus={(e) => (e.target.style.borderColor = '#199356')}
                 onBlur={(e) => (e.target.style.borderColor = '#e5e7eb')}
               />
+              {deleteError ? <p role="alert" style={{ fontSize: 13, fontWeight: 600, color: '#dc2626', marginTop: 10 }}>{deleteError}</p> : null}
             </div>
             <div style={{ padding: '16px 28px', borderTop: '1px solid #f3f4f6', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button
-                onClick={() => { setDeleteTarget(null); setDeleteInput(''); }}
+                onClick={() => { setDeleteTarget(null); setDeleteInput(''); setDeleteError(''); }}
                 style={{ background: 'none', border: '1.5px solid #e5e7eb', borderRadius: 10, padding: '9px 18px', fontSize: 14, fontWeight: 600, color: '#374151', cursor: 'pointer' }}
               >
                 Cancel

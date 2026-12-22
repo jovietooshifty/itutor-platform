@@ -91,7 +91,16 @@ export default function ManageClassesPage() {
   }
 
   async function archiveClass(id: string) {
-    await supabase.from('groups').update({ status: 'archived', archived_at: new Date().toISOString() }).eq('id', id);
+    const { error } = await supabase.from('groups').update({ status: 'archived', archived_at: new Date().toISOString() }).eq('id', id);
+    if (error) {
+      // The database refuses to archive a class with a paying student (migration 344).
+      alert(
+        error.message?.includes('class_has_paying_students')
+          ? 'A student is paying for this class, so it can’t be archived. Contact support if you need help.'
+          : 'Could not archive this class. Please try again.'
+      );
+      return;
+    }
     setClasses(cs => cs.map(c => c.id === id ? { ...c, status: 'Archived' } : c));
   }
 
