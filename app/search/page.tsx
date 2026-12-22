@@ -5,9 +5,15 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import { Profile } from '@/lib/types/database';
 import { getDisplayName } from '@/lib/utils/displayName';
+import { PUBLIC_PROFILE_COLUMNS } from '@/lib/constants/publicProfileColumns';
 import Link from 'next/link';
 
-type ProfileWithRating = Profile & {
+// Signed-out visitors get only the public columns (see PUBLIC_PROFILE_COLUMNS), so private fields are not on this type.
+type PublicProfile = Omit<Profile, 'email' | 'phone_number' | 'dob' | 'gender' | 'billing_mode' | 'stripe_customer_id' |
+  'suspension_reason' | 'suspended_at' | 'suspended_by' | 'suspension_lifted_at' | 'suspension_lifted_by' |
+  'is_test_data' | 'is_dev_account' | 'terms_accepted' | 'terms_accepted_at' | 'is_reviewer' | 'welcome_back_version'>;
+
+type ProfileWithRating = PublicProfile & {
   average_rating?: number | null;
   total_reviews?: number;
   subject_price?: number | null;
@@ -150,7 +156,7 @@ export default function SearchResultsPage() {
       // Build tutor query
       let queryBuilder = supabase
         .from('profiles')
-        .select('*')
+        .select(PUBLIC_PROFILE_COLUMNS)
         .eq('role', 'tutor')
         .in('id', tutorIds);
 
@@ -277,7 +283,7 @@ export default function SearchResultsPage() {
   async function fetchAllTutors() {
     setLoading(true);
     try {
-      let queryBuilder = supabase.from('profiles').select('*').eq('role', 'tutor');
+      let queryBuilder = supabase.from('profiles').select(PUBLIC_PROFILE_COLUMNS).eq('role', 'tutor');
 
       if (filters.school !== 'all') {
         queryBuilder = queryBuilder.eq('school', filters.school);
