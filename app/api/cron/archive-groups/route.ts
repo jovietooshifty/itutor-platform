@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 /**
- * Daily (03:00 UTC, vercel.json). Runs both keep-active rules — 30 days with
+ * Daily (17:00 UTC, vercel.json). Runs both keep-active rules — 30 days with
  * no students and 30 days with no activity — through one notice → reminder →
  * archive flow. See lib/server/classActivity.ts.
  *
