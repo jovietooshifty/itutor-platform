@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import { Profile } from '@/lib/types/database';
 import { getDisplayName } from '@/lib/utils/displayName';
+import { PUBLIC_PROFILE_COLUMNS } from '@/lib/constants/publicProfileColumns';
 import Link from 'next/link';
 
 type ProfileWithRating = Profile & {
@@ -150,7 +151,7 @@ export default function SearchResultsPage() {
       // Build tutor query
       let queryBuilder = supabase
         .from('profiles')
-        .select('*')
+        .select(PUBLIC_PROFILE_COLUMNS)
         .eq('role', 'tutor')
         .in('id', tutorIds);
 
@@ -277,7 +278,7 @@ export default function SearchResultsPage() {
   async function fetchAllTutors() {
     setLoading(true);
     try {
-      let queryBuilder = supabase.from('profiles').select('*').eq('role', 'tutor');
+      let queryBuilder = supabase.from('profiles').select(PUBLIC_PROFILE_COLUMNS).eq('role', 'tutor');
 
       if (filters.school !== 'all') {
         queryBuilder = queryBuilder.eq('school', filters.school);
