@@ -3,6 +3,7 @@ import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
 import { refundSecuredSpotsForClass } from '@/lib/services/secureSpotService';
 import { refundCourseFeesForClass } from '@/lib/payments/courseFeeRefund';
+import { isPayingStudentsError, payingStudentBlock, payingStudentsResponseBody } from '@/lib/server/classPayingStudents';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,14 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     }
     if (!actor.authorized) {
       return NextResponse.json({ ok: false, error: 'forbidden' }, { status: 403 });
+    }
+
+    // A class with a paying student cannot be archived, and `force` does not change that:
+    // it only skips the future-sessions check. Checked before anything is cancelled.
+    const block = await payingStudentBlock(getServiceClient(), classId, { refundsCourseFees: true });
+    if (block.status === 'blocked') {
+      const body = payingStudentsResponseBody(block, actor.isAdminOverride ? 'admin' : 'tutor');
+      return NextResponse.json({ ok: false, ...body, message: body.error }, { status: 409 });
     }
 
     if (force || actor.isAdminOverride) {
@@ -71,7 +80,13 @@ export async function DELETE(req: NextRequest, { params }: Params) {
         .update({ archived_at: now, status: 'ARCHIVED' })
         .eq('id', classId);
 
-      if (archiveErr) throw archiveErr;
+      if (archiveErr) {
+        if (isPayingStudentsError(archiveErr)) {
+          const body = payingStudentsResponseBody({ students: Number(archiveErr.details) || 1 }, actor.isAdminOverride ? 'admin' : 'tutor');
+          return NextResponse.json({ ok: false, ...body, message: body.error }, { status: 409 });
+        }
+        throw archiveErr;
+      }
 
       // Students who reserved a place have paid for a class that is now not
       // happening. Refund before returning success, so the tutor is never told
@@ -92,7 +107,13 @@ export async function DELETE(req: NextRequest, { params }: Params) {
       p_reason: reason,
     });
 
-    if (error) throw error;
+    if (error) {
+      if (isPayingStudentsError(error)) {
+        const body = payingStudentsResponseBody({ students: Number((error as any).details) || 1 });
+        return NextResponse.json({ ok: false, ...body, message: body.error }, { status: 409 });
+      }
+      throw error;
+    }
 
     const raw = Array.isArray(data) ? data[0] : data;
     let result: { status?: string; count?: number; message?: string } = {};

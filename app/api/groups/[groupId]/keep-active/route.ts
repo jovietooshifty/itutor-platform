@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
  * (from the notice email, the in-app notification and the class page banner).
  *
  * Drops any warning in progress and starts a fresh 30-day period. It also
- * records a tutor visit, so it counts as activity for the 90-day rule too.
+ * records a tutor visit, so it counts as activity for the inactivity rule too.
  * POST only: an email client that prefetches the link must not press it.
  */
 export async function POST(_req: NextRequest, { params }: Params) {

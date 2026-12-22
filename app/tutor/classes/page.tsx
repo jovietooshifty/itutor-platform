@@ -108,6 +108,7 @@ function LessonsContent() {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [pendingDelete, setPendingDelete] = useState<Lesson | null>(null);
   const [deleteConfirmName, setDeleteConfirmName] = useState('');
+  const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
@@ -197,12 +198,17 @@ function LessonsContent() {
   const handleDelete = async () => {
     if (!pendingDelete) return;
     setDeleting(true);
+    setDeleteError('');
     try {
       const res = await fetch(`/api/classes/${pendingDelete.id}`, { method: 'DELETE' });
       if (res.ok) {
         setLessons((prev) => prev.filter((l) => l.id !== pendingDelete.id));
         setPendingDelete(null);
         setDeleteConfirmName('');
+      } else {
+        // e.g. a paying student: say why instead of doing nothing.
+        const json = await res.json().catch(() => ({}));
+        setDeleteError(json?.message || 'Could not delete this class. Please try again.');
       }
     } finally {
       setDeleting(false);
@@ -387,8 +393,9 @@ function LessonsContent() {
               placeholder={pendingDelete.title}
               className="w-full px-3 py-2 rounded-lg border border-border text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
             />
+            {deleteError ? <p role="alert" className="text-sm font-semibold text-rose-600">{deleteError}</p> : null}
             <div className="flex gap-3 justify-end">
-              <button onClick={() => { setPendingDelete(null); setDeleteConfirmName(''); }}
+              <button onClick={() => { setPendingDelete(null); setDeleteConfirmName(''); setDeleteError(''); }}
                 className="px-4 py-2 rounded-lg border border-border text-sm font-semibold hover:bg-muted transition">
                 Cancel
               </button>

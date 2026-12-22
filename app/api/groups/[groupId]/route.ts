@@ -11,6 +11,7 @@ import { syncScheduleSessions } from '@/lib/classes/scheduleSessions';
 import { applyClassBreakToNewOccurrences, loadClassBreak } from '@/lib/server/classBreak';
 import { track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
+import { payingStudentBlock, payingStudentsResponseBody } from '@/lib/server/classPayingStudents';
 import { isPaidGroup } from '@/lib/payments/groupPricing';
 import { guardPricingChange } from '@/lib/classes/coursePricingGuard';
 import { isParentOfEnrolledChild } from '@/lib/server/parentClassAccess';
@@ -1198,6 +1199,15 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
     }
     if (!actor.authorized) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    // Guard: a class with a paying student cannot be deleted. Covers what the
+    // subscription check below misses: payments in progress, cash holds, and cash or
+    // one-time money for classes that have not happened yet. Deleting removes the
+    // payment records, so this has no override.
+    const payBlock = await payingStudentBlock(service, groupId);
+    if (payBlock.status === 'blocked') {
+      return NextResponse.json(payingStudentsResponseBody(payBlock), { status: 409 });
     }
 
     // Guard: cannot delete a group with active subscriptions

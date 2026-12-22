@@ -46,18 +46,27 @@ export async function GET(_req: NextRequest) {
         reminded: Boolean(s.reminded_at),
       }));
 
+    // EVERY archived class is shown, so a tutor can always see what happened to
+    // theirs. Only the automatic archives and the tutor's own can be undone from
+    // here. A class an admin archived is listed too, but its free-text moderation
+    // reason is never sent to the tutor, and it has no Reactivate button.
     const archived = rows
-      .filter((g: any) => g.archived_at && TUTOR_REACTIVATABLE_REASONS.includes(g.archived_reason ?? ''))
+      .filter((g: any) => g.archived_at)
       .sort((a: any, b: any) => (b.archived_at as string).localeCompare(a.archived_at))
-      .map((g: any) => ({
-        id: g.id,
-        name: g.name ?? 'Untitled class',
-        subject: g.subject ?? null,
-        coverImage: g.cover_image ?? null,
-        archivedAt: g.archived_at,
-        reason: g.archived_reason,
-        visibility: g.visibility ?? 'public',
-      }));
+      .map((g: any) => {
+        const reason = (g.archived_reason ?? '') as string;
+        const canReactivate = TUTOR_REACTIVATABLE_REASONS.includes(reason);
+        return {
+          id: g.id,
+          name: g.name ?? 'Untitled class',
+          subject: g.subject ?? null,
+          coverImage: g.cover_image ?? null,
+          archivedAt: g.archived_at,
+          reason: canReactivate ? reason : reason ? 'admin' : 'archived',
+          canReactivate,
+          visibility: g.visibility ?? 'public',
+        };
+      });
 
     return ok({ warnings, archived });
   } catch (err: any) {
