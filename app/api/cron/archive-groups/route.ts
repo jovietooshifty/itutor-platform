@@ -3,6 +3,11 @@ import { getServiceClient } from '@/lib/supabase/server';
 import { runClassActivity } from '@/lib/server/classActivity';
 
 export const dynamic = 'force-dynamic';
+// Reads must be current. Without this, Next's data cache answered the job's
+// identical Supabase GETs (class_activity_state, groups, members, exemptions)
+// with the result of its first run, so every saved warning read as "none" and
+// the same notice went to every warned class daily from 22 Dec 2026.
+export const fetchCache = 'force-no-store';
 export const maxDuration = 300;
 
 /**
