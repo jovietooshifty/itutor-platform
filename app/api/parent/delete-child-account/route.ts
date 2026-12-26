@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
+import { hasMoneyRecords, CHECK_FAILED_MESSAGE } from '@/lib/account/moneyRecords';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,21 @@ export async function DELETE(req: NextRequest) {
 
     if ((childProfile as any)?.role !== 'student') {
       return NextResponse.json({ error: 'Can only delete student accounts' }, { status: 400 });
+    }
+
+    // Nothing is removed until we know no money record would go with it.
+    let keep: boolean;
+    try {
+      keep = await hasMoneyRecords(service, childId);
+    } catch (checkError) {
+      console.error('[DELETE /api/parent/delete-child-account] records check failed:', checkError);
+      return NextResponse.json({ error: CHECK_FAILED_MESSAGE }, { status: 500 });
+    }
+    if (keep) {
+      return NextResponse.json(
+        { error: 'This account has payment or credit records that iTutor has to keep. Email support@myitutor.com and we will close it for you.' },
+        { status: 409 }
+      );
     }
 
     // Remove parent-child link first

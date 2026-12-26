@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { removeCustomer } from '@/lib/customerio/sync';
+import { hasMoneyRecords, KEPT_RECORDS_MESSAGE, CHECK_FAILED_MESSAGE } from '@/lib/account/moneyRecords';
 import { cleanupVerificationDataForAccountDeletion } from '@/lib/verificationV2/accountDeletion';
 
 export const dynamic = 'force-dynamic';
@@ -53,57 +54,22 @@ export async function DELETE() {
       }
     );
 
+    // Nothing is deleted until we know no money record would go with it.
+    try {
+      if (await hasMoneyRecords(supabaseAdmin, user.id)) {
+        return NextResponse.json({ error: KEPT_RECORDS_MESSAGE }, { status: 409 });
+      }
+    } catch (checkError) {
+      console.error('Delete account records check failed:', checkError);
+      return NextResponse.json({ error: CHECK_FAILED_MESSAGE }, { status: 500 });
+    }
+
     // Delete related data first (to respect foreign keys)
     // Using admin client to bypass RLS
     try {
-      // ── Subscription data (must be cleared before profile cascade) ──────────
-      // 1. Fetch student's enrollment IDs so we can clean their dependencies
-      const { data: enrollments } = await supabaseAdmin
-        .from('group_enrollments')
-        .select('id')
-        .eq('student_id', user.id);
-      const enrollmentIds = (enrollments ?? []).map((e: any) => e.id);
-
-      if (enrollmentIds.length > 0) {
-        // 2. Fetch subscription_payment IDs for those enrollments
-        const { data: subPayments } = await supabaseAdmin
-          .from('subscription_payments')
-          .select('id')
-          .in('enrollment_id', enrollmentIds);
-        const subPaymentIds = (subPayments ?? []).map((p: any) => p.id);
-
-        // 3. Delete payout_ledger rows that reference those subscription payments
-        if (subPaymentIds.length > 0) {
-          await supabaseAdmin
-            .from('payout_ledger')
-            .delete()
-            .in('subscription_payment_id', subPaymentIds);
-        }
-
-        // 4. Delete credit refund liabilities for this student
-        await supabaseAdmin
-          .from('credit_refund_liabilities')
-          .delete()
-          .eq('student_id', user.id);
-
-        // 5. Delete subscription refund requests for these enrollments
-        await supabaseAdmin
-          .from('subscription_refund_requests')
-          .delete()
-          .in('enrollment_id', enrollmentIds);
-
-        // 6. Delete the subscription payments
-        await supabaseAdmin
-          .from('subscription_payments')
-          .delete()
-          .in('enrollment_id', enrollmentIds);
-
-        // 7. Now safe to delete enrollments
-        await supabaseAdmin
-          .from('group_enrollments')
-          .delete()
-          .eq('student_id', user.id);
-      }
+      // Enrolments only reach here with no paid history; unpaid checkout rows
+      // go with them by cascade.
+      await supabaseAdmin.from('group_enrollments').delete().eq('student_id', user.id);
 
       // ── Standard user data ───────────────────────────────────────────────────
       await supabaseAdmin.from('booking_messages').delete().eq('sender_id', user.id);
@@ -122,7 +88,6 @@ export async function DELETE() {
       await supabaseAdmin.from('parent_child_links').delete().eq('parent_id', user.id);
       await supabaseAdmin.from('parent_child_links').delete().eq('child_id', user.id);
       // ── Tutor-specific data ──────────────────────────────────────────────────
-      await supabaseAdmin.from('tutor_earnings').delete().eq('tutor_id', user.id);
       await supabaseAdmin.from('tutor_availability_rules').delete().eq('tutor_id', user.id);
       await supabaseAdmin.from('tutor_video_provider_connections').delete().eq('tutor_id', user.id);
       await supabaseAdmin.from('tutor_payout_accounts').delete().eq('tutor_id', user.id);
