@@ -113,7 +113,7 @@ export default function AdminRefundsPage() {
   }
 
   async function refund(paymentId: string) {
-    if (!confirm('Confirm: this will issue a full refund through LuniPay. The student will be notified. This cannot be undone.')) return;
+    if (!confirm('Confirm: this records the full amount as credit for the student. No card refund is sent. This cannot be undone.')) return;
     setError(''); setMessage(''); setWorking(paymentId);
     try {
       const res = await fetch(`/api/admin/payments/${paymentId}/refund`, {

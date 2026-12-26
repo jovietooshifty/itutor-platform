@@ -135,11 +135,8 @@ export async function applyCreditsToRenewal(params: {
       ok: false,
       status: 422,
       body: {
-        error:
-          enrollment.billing_provider === 'lunipay'
-            ? 'Credits cannot be applied to this subscription: it is billed through our previous payment provider.'
-            : 'Credits can only be applied to a monthly card subscription.',
-        reason: enrollment.billing_provider === 'lunipay' ? 'lunipay' : 'not_stripe',
+        error: 'Credits can only be applied to a monthly card subscription.',
+        reason: 'not_stripe',
       },
     };
   }

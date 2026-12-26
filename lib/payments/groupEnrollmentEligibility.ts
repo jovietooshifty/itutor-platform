@@ -40,6 +40,11 @@ export interface CheckoutContext {
    * the first paid period starts when the credit month ends.
    */
   continuingFromCreditMonth: boolean;
+  /**
+   * Re-subscribing from the old manual billing (billing_provider 'lunipay')
+   * after the paid period ended. The row is reused and billed from today.
+   */
+  continuingFromLegacy: boolean;
   /** The enrolment row this checkout will reuse, if any. */
   enrollmentId: string | null;
   isReusingEnrollment: boolean;
@@ -148,9 +153,7 @@ export async function loadCheckoutContext(params: {
       return { ok: false as const, status: 503, body: { error: 'Payments are not configured' } };
     }
 
-    // Gate on the provider this route actually uses. This checked
-    // LUNIPAY_SECRET_KEY, which would have refused Stripe subscriptions on
-    // any environment where the (now unused) LuniPay key was absent.
+    // Gate on the provider this route actually uses.
     if (!process.env.STRIPE_SECRET_KEY) {
       return { ok: false as const, status: 503, body: { error: 'Payment processing is not available on this environment' } };
     }
@@ -201,7 +204,7 @@ export async function loadCheckoutContext(params: {
   // Step 6: Reject duplicate non-cancelled active subscription
   const { data: activeEnrollment } = await admin
     .from('group_enrollments')
-    .select('id, status, payment_status, billing_provider')
+    .select('id, status, payment_status, billing_provider, current_period_end')
     .eq('group_id', groupId)
     .eq('student_id', studentId)
     .eq('enrollment_type', 'SUBSCRIPTION')
@@ -220,7 +223,15 @@ export async function loadCheckoutContext(params: {
   const continuingFromCreditMonth =
     activeEnrollment?.status === 'ACTIVE' && activeEnrollment?.billing_provider === 'credits';
 
-  if (activeEnrollment && !continuingFromSecured && !continuingFromCreditMonth) {
+  // Nothing renews the old manual billing, so once its paid period is over,
+  // subscribing again is the only way to keep the seat.
+  const continuingFromLegacy =
+    activeEnrollment?.billing_provider === 'lunipay' &&
+    ['ACTIVE', 'GRACE', 'SUSPENDED'].includes(activeEnrollment.status) &&
+    (!activeEnrollment.current_period_end ||
+      new Date(activeEnrollment.current_period_end) <= new Date());
+
+  if (activeEnrollment && !continuingFromSecured && !continuingFromCreditMonth && !continuingFromLegacy) {
     return { ok: false as const, status: 409, body: {
       error: 'You already have an active subscription for this group',
       enrollment_id: activeEnrollment.id,
@@ -252,7 +263,7 @@ export async function loadCheckoutContext(params: {
   if (pendingEnrollment) {
     enrollmentId = pendingEnrollment.id;
     isReusingEnrollment = true;
-  } else if ((continuingFromSecured || continuingFromCreditMonth) && activeEnrollment) {
+  } else if ((continuingFromSecured || continuingFromCreditMonth || continuingFromLegacy) && activeEnrollment) {
     // Converting a held spot into a subscription. Reused, and treated as an
     // existing enrolment for the capacity check below — the student is
     // already occupying this seat, so counting them against capacity would
@@ -328,6 +339,7 @@ export async function loadCheckoutContext(params: {
       pendingEnrollment: (pendingEnrollment as CheckoutContext['pendingEnrollment']) ?? null,
       continuingFromSecured,
       continuingFromCreditMonth,
+      continuingFromLegacy,
       enrollmentId,
       isReusingEnrollment,
       requestedSeat,

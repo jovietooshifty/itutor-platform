@@ -84,7 +84,7 @@ export async function pauseSubscription(
       return { ok: false, reason: e instanceof Error ? e.message : 'stripe_pause_failed' };
     }
   }
-  // A subscription with no Stripe id is either LuniPay-era or was never
+  // A subscription with no Stripe id is either pre-Stripe or was never
   // materialised. paused_at still stops OUR charging paths, which is the only
   // lever available for those, so the pause is recorded rather than refused.
 

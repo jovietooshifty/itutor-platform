@@ -234,19 +234,6 @@ function fmtDate(iso: string | null | undefined) {
   return new Date(iso).toLocaleDateString('en-TT', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-// Display-only estimate of the LuniPay processing fee. Mirrors the real
-// gross-up in lib/payments/grossUp.ts (10% + US$0.60 ≈ TT$4.08).
-const LUNIPAY_PCT = 0.10;
-const LUNIPAY_FIXED_TTD = 4.08;
-function lunipayFee(baseTtd: number): number {
-  const gross = (baseTtd + LUNIPAY_FIXED_TTD) / (1 - LUNIPAY_PCT);
-  return Math.round((gross - baseTtd) * 100) / 100;
-}
-
-function grossCharged(baseTtd: number): number {
-  return Math.round(((baseTtd + LUNIPAY_FIXED_TTD) / (1 - LUNIPAY_PCT)) * 100) / 100;
-}
-
 function fmtDateTime(iso: string | null | undefined) {
   if (!iso) return '—';
   return new Date(iso).toLocaleString('en-TT', {
@@ -1050,9 +1037,7 @@ function PaymentDetailModal({
 
           {/* Money */}
           <div className="rounded-xl border border-gray-200 p-4" style={{ background: '#f9fafb' }}>
-            <DetailRow label="Total paid (gross)" value={fmtTTD(grossCharged(row.amount_ttd))} />
-            <DetailRow label="Base amount" value={fmtTTD(row.amount_ttd)} />
-            <DetailRow label="LuniPay fee" value={fmtTTD(lunipayFee(row.amount_ttd))} accent="text-rose-700" />
+            <DetailRow label="Amount" value={fmtTTD(row.amount_ttd)} />
             <DetailRow label="Platform fee" value={fmtTTD(row.platform_fee_ttd)} />
             <DetailRow label="Tutor payout" value={fmtTTD(row.tutor_payout_ttd)} accent="text-emerald-700" />
             {row.total_refunded_ttd > 0 && (
@@ -1088,7 +1073,7 @@ function PaymentDetailModal({
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">References</p>
             <DetailRow label="Payment ID" value={<span className="text-xs font-mono">{row.payment_id ?? '—'}</span>} />
             {row.lunipay_transaction_id && (
-              <DetailRow label="LuniPay txn" value={<span className="text-xs font-mono">{row.lunipay_transaction_id}</span>} />
+              <DetailRow label="Legacy gateway txn" value={<span className="text-xs font-mono">{row.lunipay_transaction_id}</span>} />
             )}
             {row.session_id && (
               <DetailRow label="Session ID" value={<span className="text-xs font-mono">{row.session_id}</span>} />
@@ -1473,11 +1458,9 @@ export default function OneOnOnePaymentsPage() {
                       <th className="px-4 py-3 text-left">Student</th>
                       <th className="px-4 py-3 text-left">Tutor</th>
                       <th className="px-4 py-3 text-left">Session Date</th>
-                      <th className="px-4 py-3 text-right">Total Paid</th>
                       <th className="px-4 py-3 text-right">Amount</th>
                       <th className="px-4 py-3 text-right">Platform Fee</th>
                       <th className="px-4 py-3 text-right">Payout</th>
-                      <th className="px-4 py-3 text-right">LuniPay Fee</th>
                       <th className="px-4 py-3 text-center">Payout Status</th>
                       <th className="px-4 py-3 text-center w-32">Actions</th>
                     </tr>
@@ -1491,11 +1474,9 @@ export default function OneOnOnePaymentsPage() {
                         </td>
                         <td className="px-4 py-3 text-sm text-gray-700">{row.tutor_name ?? '—'}</td>
                         <td className="px-4 py-3 text-xs text-gray-500">{fmtDate(row.scheduled_at)}</td>
-                        <td className="px-4 py-3 text-right text-sm font-semibold text-gray-900 tabular-nums">{fmtTTD(grossCharged(row.amount_ttd))}</td>
                         <td className="px-4 py-3 text-right text-sm text-gray-700 tabular-nums">{fmtTTD(row.amount_ttd)}</td>
                         <td className="px-4 py-3 text-right text-xs text-gray-500 tabular-nums">{fmtTTD(row.platform_fee_ttd)}</td>
                         <td className="px-4 py-3 text-right text-sm text-emerald-700 tabular-nums">{fmtTTD(row.tutor_payout_ttd)}</td>
-                        <td className="px-4 py-3 text-right text-xs text-rose-700/70 tabular-nums">{fmtTTD(lunipayFee(row.amount_ttd))}</td>
                         <td className="px-4 py-3 text-center"><PayoutChip status={row.payout_status} /></td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-center gap-1.5">

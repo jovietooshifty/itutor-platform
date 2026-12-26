@@ -554,7 +554,7 @@ function ResolveForm({
 
   const actionDesc = {
     release_to_tutor: "The held payout is restored to the tutor's pending balance. No refund to student.",
-    refund_student:   `The full held amount (${fmtTTD(heldAmount)}) will be refunded via LuniPay. Payout reversed.`,
+    refund_student:   `The full held amount (${fmtTTD(heldAmount)}) will be recorded as credit for the student (no card refund). Payout reversed.`,
     partial_refund:   'Specify how much goes to the student (refund) and how much to the tutor (release). Validated independently.',
   };
 

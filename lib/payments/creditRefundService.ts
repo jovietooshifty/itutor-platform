@@ -2,8 +2,7 @@
 // CREDIT REFUND SERVICE
 // =====================================================
 // Records a refund liability in credit_refund_liabilities
-// instead of calling LuniPay. Active while LuniPay's
-// refund API is unavailable.
+// instead of sending money back to a card.
 //
 // For late student cancellations:
 //   - student gets credit_amount (50%)
@@ -109,6 +108,48 @@ export async function recordCreditRefund(
     tutorCashPayoutTtd,
     message: 'Credit liability recorded.',
   };
+}
+
+/**
+ * recordCreditRefund, at most once per `dedupeKey`. For admin routes that can
+ * be retried after a later step failed, so a retry never owes the money twice.
+ */
+export async function recordCreditRefundOnce(
+  opts: RecordCreditRefundOpts & { dedupeKey: string }
+): Promise<CreditRefundResult> {
+  const { dedupeKey, ...rest } = opts;
+
+  const { data: existing, error } = await rest.admin
+    .from('credit_refund_liabilities')
+    .select('id, credit_amount, tutor_cash_payout_amount')
+    .contains('metadata', { dedupe_key: dedupeKey })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    return {
+      ok: false,
+      liabilityId: null,
+      creditAmountTtd: rest.creditAmountTtd,
+      tutorCashPayoutTtd: rest.tutorCashPayoutTtd ?? 0,
+      message: `Failed to check for an existing credit liability: ${error.message}`,
+    };
+  }
+
+  if (existing) {
+    return {
+      ok: true,
+      liabilityId: existing.id,
+      creditAmountTtd: Number(existing.credit_amount),
+      tutorCashPayoutTtd: Number(existing.tutor_cash_payout_amount ?? 0),
+      message: 'Credit liability already recorded.',
+    };
+  }
+
+  return recordCreditRefund({
+    ...rest,
+    metadata: { ...(rest.metadata ?? {}), dedupe_key: dedupeKey },
+  });
 }
 
 // ── Disclaimer copy ────────────────────────────────────────────────────────

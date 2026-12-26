@@ -517,7 +517,7 @@ async function handleIntentSucceeded(
   // Group subscription cycle. The enrollment and subscription_payment
   // rows already exist (created by /subscribe as PENDING_PAYMENT);
   // this activates them. Reuses handleSubscriptionPayment, the same
-  // function the LuniPay webhook calls, so activation logic exists once.
+  // function every payment path calls, so activation logic exists once.
   //
   // 'credit_month' PaymentIntents are the card half of a SUBSIDISED month:
   // credits pay part of it, this intent pays the rest. They are created only
@@ -841,7 +841,7 @@ async function handleIntentSucceeded(
  * window, we record the payment as needing a refund and notify the
  * student instead of creating an overlapping session.
  *
- * Ported from materialiseBookingFromCheckout in the LuniPay webhook.
+ * Ported from materialiseBookingFromCheckout in the previous gateway's webhook.
  */
 async function materialiseBookingFromIntent(
   admin: AdminClient,
@@ -898,7 +898,7 @@ async function materialiseBookingFromIntent(
       : intent.latest_charge?.id ?? null;
 
   // amount_ttd records what the student was actually charged (grossed up),
-  // matching the LuniPay behaviour of storing the full captured amount.
+  // matching the earlier behaviour of storing the full captured amount.
   const amountTtd = centsToTtd(intent.amount_received || intent.amount);
 
   const refundCasePayload = (extra: Record<string, unknown> = {}) => ({
@@ -1348,7 +1348,7 @@ function extractInvoiceSubscription(invoice: Stripe.Invoice): {
  * enrollment and extends an existing one.
  *
  * Activation goes through handleSubscriptionPayment — the same function
- * the LuniPay webhook uses — so period maths, seat limits and enrollment
+ * every payment path uses — so period maths, seat limits and enrollment
  * state transitions exist in exactly one place.
  */
 async function handleInvoicePaid(

@@ -55,7 +55,7 @@ type Subscription = {
 
 // Subscriptions bill through Stripe (lib/payments/groupSubscriptionCheckout.ts),
 // so the fee shown here has to be Stripe's schedule — this used to be
-// LuniPay's (3% + $1), left over from before subscriptions moved providers,
+// an old provider's (3% + $1), left over from before subscriptions moved providers,
 // which understated the fee and the "per month" total actually charged.
 function calcGross(base: number): { gross: number; fee: number } {
   const { grossAmount, processingFee } = calculateGrossAmountForProvider(base, 'stripe');
@@ -165,7 +165,13 @@ function SubscriptionCard({ sub, onCancel, onUndo, onSeatChanged, actionLoading 
   const isCancelled = sub.status === 'CANCELLED';
   // Due today: active, not cancelling, and next_payment_due_at has passed
   // (covers the window between due date and when the cron moves it to GRACE)
-  const isDueNow    = isActive && !!sub.next_payment_due_at && new Date(sub.next_payment_due_at) <= new Date() && !sub.next_cycle_paid;
+  // Old manual billing whose paid period is over: it cannot be renewed, only
+  // replaced by a new subscription.
+  const isLegacy    = sub.billing_provider === 'lunipay';
+  const needsResubscribe =
+    isLegacy && ['ACTIVE', 'GRACE', 'SUSPENDED'].includes(sub.status) &&
+    (!sub.current_period_end || new Date(sub.current_period_end) <= new Date());
+  const isDueNow    = !isLegacy && isActive && !!sub.next_payment_due_at && new Date(sub.next_payment_due_at) <= new Date() && !sub.next_cycle_paid;
 
   // ── Secure your spot ───────────────────────────────────────────────────
   //
@@ -273,13 +279,19 @@ function SubscriptionCard({ sub, onCancel, onUndo, onSeatChanged, actionLoading 
           </a>
         </div>
       )}
-      {isGrace && (
+      {needsResubscribe && (
+        <div className="bg-amber-50 border-b border-amber-200 px-5 py-3 text-sm text-amber-800 flex items-center gap-2">
+          <AlertCircle className="size-4 shrink-0" />
+          We have changed how payments work. Subscribe again to keep your place.
+        </div>
+      )}
+      {isGrace && !needsResubscribe && (
         <div className="bg-amber-50 border-b border-amber-200 px-5 py-3 text-sm text-amber-800 flex items-center gap-2">
           <AlertCircle className="size-4 shrink-0" />
           Payment overdue — grace period ends {fmtDate(sub.grace_period_ends_at)}.
         </div>
       )}
-      {isSuspended && (
+      {isSuspended && !needsResubscribe && (
         <div className="bg-red-50 border-b border-red-200 px-5 py-3 text-sm text-red-800 flex items-center gap-2">
           <Ban className="size-4 shrink-0" />
           Access suspended due to non-payment.
@@ -548,14 +560,24 @@ function SubscriptionCard({ sub, onCancel, onUndo, onSeatChanged, actionLoading 
             billing by cancelling, not by pre-paying.
           */}
 
-          {(isGrace || isSuspended) && (
+          {(needsResubscribe || (isPending && isLegacy)) && (
+            <button
+              onClick={continueSubscription}
+              disabled={continuing}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand-deep transition disabled:opacity-60">
+              {continuing ? <Loader2 className="size-3.5 animate-spin" /> : <CreditCard className="size-3.5" />}
+              {continuing ? 'Starting…' : 'Subscribe to continue'}
+            </button>
+          )}
+
+          {(isGrace || isSuspended) && !needsResubscribe && (
             <a href={`/student/subscriptions/${sub.id}/pay`}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand-deep transition">
               <RefreshCw className="size-3.5" /> {isSuspended ? 'Reactivate' : 'Renew now'}
             </a>
           )}
 
-          {isPending && sub.pending_payment_expires_at && new Date(sub.pending_payment_expires_at) > new Date() && (
+          {isPending && !isLegacy && sub.pending_payment_expires_at && new Date(sub.pending_payment_expires_at) > new Date() && (
             <a href={`/student/subscriptions/${sub.id}/pay`}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand-deep transition">
               <CreditCard className="size-3.5" /> Complete payment

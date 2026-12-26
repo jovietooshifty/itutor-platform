@@ -112,9 +112,8 @@ export default function PaymentSuccess() {
     }
 
     // -----------------------------------------------------------------
-    // LuniPay flow (subscriptions / groups) — unchanged.
-    // Lands with ?session_id=...; falls back to finalize if the webhook
-    // is slow or not registered.
+    // Everything else: ?bookingId=..., or ?session_id=... on the receipt
+    // link of an older payment.
     // -----------------------------------------------------------------
     const start = Date.now();
     const POLL_MS = 8_000;
@@ -140,34 +139,6 @@ export default function PaymentSuccess() {
         await new Promise((r) => setTimeout(r, RETRY_MS));
       }
 
-      // Webhook hasn't fired (or hasn't fired yet). Hit finalize as a
-      // synchronous fallback so the user isn't stuck.
-      if (sessionId) {
-        const res = await fetch(`/api/payments/lunipay/finalize?session_id=${encodeURIComponent(sessionId)}`);
-        const result = await res.json();
-        if (!res.ok) {
-          throw new Error(result?.error || 'Failed to confirm payment');
-        }
-        if (result.status === 'slot_conflict_needs_refund') {
-          throw new Error(
-            'Your payment went through, but the time slot was no longer available. We will refund you shortly.'
-          );
-        }
-        if (result.status === 'not_paid') {
-          throw new Error('Payment was not completed.');
-        }
-
-        // Trust the finalize response. We have the bookingId regardless
-        // of whether the client-side RLS query can see the freshly-
-        // inserted row yet.
-        const payment = result.payment ?? (await loadPaymentByBookingId(result.bookingId));
-        if (payment?.booking_id) {
-          await loadBookingAndSet(payment);
-          return;
-        }
-        throw new Error('Booking was not created.');
-      }
-
       throw new Error('Payment confirmation is taking longer than expected. Please check your bookings in a minute.');
     } catch (err: any) {
       console.error('Error fetching receipt:', err);
@@ -186,7 +157,7 @@ export default function PaymentSuccess() {
       .limit(1);
 
     if (sessionId) {
-      // LuniPay redirects with the bare UUID but may store with "cs_" prefix — check both.
+      // Older receipts carry the bare UUID but may be stored with a "cs_" prefix — check both.
       const sidWithPrefix = sessionId.startsWith('cs_') ? sessionId : `cs_${sessionId}`;
       const sidBare = sessionId.startsWith('cs_') ? sessionId.slice(3) : sessionId;
       q = q.or(`lunipay_checkout_session_id.eq.${sidBare},lunipay_checkout_session_id.eq.${sidWithPrefix}`);

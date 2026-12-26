@@ -43,7 +43,7 @@ type ReusablePayment = {
 
 /**
  * Returns the newest open PaymentIntent-backed payment row for this
- * booking. Unlike LuniPay checkout sessions, PaymentIntents don't
+ * booking. Unlike hosted checkout sessions, PaymentIntents don't
  * expire on a short clock — they stay confirmable until cancelled —
  * so any open row with a PI id is reusable.
  *

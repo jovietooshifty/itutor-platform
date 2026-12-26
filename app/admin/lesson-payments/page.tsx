@@ -253,9 +253,7 @@ function RefundModal({
               <span className="text-rose-700 tabular-nums">{fmtTTD(amount)}</span>
             </div>
             <div className="text-xs text-amber-700/80 mt-2">
-              {sp?.lunipay_transaction_id
-                ? 'Refund will be processed via LuniPay. If the payout was already released to the tutor, the amount will be recovered from future earnings.'
-                : 'No LuniPay transaction found. Platform credits will be issued to the student\'s account.'}
+              The amount will be recorded as credit for the student; no card refund is sent. If the payout was already released to the tutor, the amount will be recovered from future earnings.
             </div>
           </div>
         </div>

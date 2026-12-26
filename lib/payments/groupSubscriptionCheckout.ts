@@ -685,7 +685,9 @@ export async function createGroupSubscriptionCheckout(params: {
     .from('group_enrollments')
     .update({
       stripe_subscription_id: subscription.id,
-      ...(ctx.continuingFromCreditMonth ? {} : { billing_provider: 'stripe' }),
+      ...(ctx.continuingFromCreditMonth || ctx.continuingFromLegacy
+        ? {}
+        : { billing_provider: 'stripe' }),
     })
     .eq('id', enrollmentId!);
 

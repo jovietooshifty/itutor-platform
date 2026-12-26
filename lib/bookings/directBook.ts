@@ -189,7 +189,7 @@ export async function runDirectBook(body: DirectBookBody, ctx: DirectBookContext
     // This guarantees a tutor never sees a "ghost" CONFIRMED row for a
     // checkout the student abandoned.
     if (paidClassesEnabled && priceTtd > 0) {
-      // NEXT_PUBLIC_APP_URL is no longer required here. The LuniPay flow
+      // NEXT_PUBLIC_APP_URL is no longer required here. The old hosted flow
       // needed it to build success_url / cancel_url for the hosted page;
       // the Payment Element confirms inline, so there is nothing to
       // redirect to and no reason to fail the booking if it is unset.

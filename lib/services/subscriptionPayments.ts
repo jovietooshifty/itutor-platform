@@ -135,13 +135,9 @@ export interface HandleSubscriptionPaymentParams {
   admin: SupabaseClient;
   subscriptionPaymentId: string;
   /**
-   * Provider reference. Exactly one of these is set depending on which
-   * gateway took the money — Stripe for new subscriptions, LuniPay for
-   * ones started before the migration. They're written to separate
-   * columns so the provider stays legible from the row.
+   * Provider reference for a Stripe payment. Older rows already carry their
+   * own gateway's ids in separate columns, which are left as they are.
    */
-  lunipaySessionId?: string | null;
-  lunipayTransactionId?: string | null;
   stripePaymentIntentId?: string | null;
   stripeChargeId?: string | null;
   receiptUrl?: string | null;
@@ -173,8 +169,6 @@ export async function handleSubscriptionPayment(
   const {
     admin,
     subscriptionPaymentId,
-    lunipaySessionId,
-    lunipayTransactionId,
     stripePaymentIntentId,
     stripeChargeId,
     receiptUrl,
@@ -241,13 +235,7 @@ export async function handleSubscriptionPayment(
   }
 
   // Store the provider reference on the payment row (non-blocking metadata).
-  // Only the keys for the gateway that actually took the money are written,
-  // so a Stripe payment never leaves ids in lunipay_* columns.
   const providerRefs: Record<string, unknown> = { receipt_url: receiptUrl ?? null };
-  if (lunipaySessionId) {
-    providerRefs.lunipay_checkout_session_id = lunipaySessionId;
-    providerRefs.lunipay_transaction_id = lunipayTransactionId ?? null;
-  }
   if (stripePaymentIntentId) {
     providerRefs.stripe_payment_intent_id = stripePaymentIntentId;
     providerRefs.stripe_charge_id = stripeChargeId ?? null;
@@ -391,12 +379,16 @@ export async function handleSubscriptionPayment(
   // A credit month just converted to a paid subscription: from now on Stripe
   // bills it. Left as 'credits' until this moment so an abandoned checkout
   // could not strand the month as a Stripe enrolment Stripe never bills.
-  if (sp.type === 'subscription_initial' && enrollment.billing_provider === 'credits') {
+  // The same applies to a re-subscription from the old manual billing.
+  if (
+    sp.type === 'subscription_initial' &&
+    ['credits', 'lunipay'].includes(enrollment.billing_provider)
+  ) {
     await admin
       .from('group_enrollments')
       .update({ billing_provider: 'stripe' })
       .eq('id', sp.enrollment_id)
-      .eq('billing_provider', 'credits');
+      .eq('billing_provider', enrollment.billing_provider);
   }
 
   const group = (enrollment as any).group as any;
@@ -434,7 +426,7 @@ export async function handleSubscriptionPayment(
   });
 
   // Notify the TUTOR that a student joined. Placed here rather than in the
-  // Stripe webhook so LuniPay-billed classes get it too — activation is the
+  // Stripe webhook so older-billed classes get it too — activation is the
   // one point both providers pass through.
   //
   // Only on the FIRST cycle: a renewal isn't someone joining, and a tutor
@@ -522,7 +514,7 @@ export async function handleSubscriptionPayment(
       { userId: sp.student_id, dedupeKey: `join:${sp.group_id}:${sp.student_id}` }
     );
 
-    // No syncProfileNow here. This runs inside a Stripe/LuniPay webhook with a
+    // No syncProfileNow here. This runs inside a payment webhook with a
     // provider deadline and redelivery semantics, and the enrolment's
     // updated_at already moves the activation watermark — so the reconciler
     // picks the new counters up within five minutes. The campaign that matters

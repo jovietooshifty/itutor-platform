@@ -267,7 +267,7 @@ All database types are defined in `lib/types/database.ts`:
 
 1. Implement tutor discovery/search
 2. Add session booking functionality
-3. Integrate WiPay/FAC payment gateway
+3. Integrate the Stripe payment gateway
 4. Build admin dashboard
 5. Add real-time notifications
 6. Implement messaging system
