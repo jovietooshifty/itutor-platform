@@ -1,6 +1,5 @@
-import { LuniPayError } from 'lunipay';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { getLunipayClient, ttdToCents } from '@/lib/payments/lunipayClient';
+import { recordCreditRefundOnce } from '@/lib/payments/creditRefundService';
 
 type AnyClient = SupabaseClient<any, 'public', 'public', any, any>;
 
@@ -12,7 +11,7 @@ export type SubscriptionRemovalRefundResult =
       refundAmountTtd: number;
       deductionAmountTtd: number;
       pendingDeductionTtd: number;
-      lunipayRefundId: string | null;
+      creditLiabilityId: string | null;
     }
   | {
       ok: false;
@@ -44,7 +43,7 @@ export async function refundRemovedSubscription(
 
   const { data: sp, error: spError } = await admin
     .from('subscription_payments')
-    .select('id, enrollment_id, amount_ttd, lunipay_transaction_id, status')
+    .select('id, enrollment_id, student_id, amount_ttd, lunipay_transaction_id, status')
     .eq('id', opts.subscriptionPaymentId)
     .maybeSingle();
 
@@ -58,14 +57,15 @@ export async function refundRemovedSubscription(
       refundAmountTtd: Number(sp.amount_ttd ?? 0),
       deductionAmountTtd: 0,
       pendingDeductionTtd: 0,
-      lunipayRefundId: null,
+      creditLiabilityId: null,
     };
   }
   if (sp.status !== 'PAID') {
     return fail(422, `Subscription payment is in '${sp.status}' state and cannot be refunded`);
   }
   if (!sp.lunipay_transaction_id) {
-    return fail(422, 'No LuniPay transaction ID found for subscription payment');
+    // Card payments taken by Stripe are refunded from the Stripe dashboard.
+    return fail(422, 'This payment cannot be refunded here. Refund it from the Stripe dashboard.');
   }
 
   const refundAmountTtd = Number(sp.amount_ttd ?? 0);
@@ -93,48 +93,33 @@ export async function refundRemovedSubscription(
     ledger?.status === 'released' ||
     batchStatus === 'paid';
 
-  let refund: any;
-  try {
-    const lunipay = getLunipayClient();
-    refund = await lunipay.payments.refund(
-      sp.lunipay_transaction_id,
-      {
-        amount: ttdToCents(refundAmountTtd),
-        reason: 'requested_by_customer',
-        metadata: {
-          refund_reason: 'student_removal_refund',
-          subscription_payment_id: sp.id,
-          enrollment_id: opts.enrollmentId,
-          group_id: opts.groupId,
-          removal_id: opts.removalId,
-          actor_id: opts.actorId,
-          payout_released: payoutReleased,
-        },
-      } as any,
-      { idempotencyKey: `student-removal-refund-${opts.removalId ?? sp.id}` }
-    );
-  } catch (err) {
-    const msg = err instanceof LuniPayError ? err.message : (err as Error).message;
-    await recordSubscriptionRefund(admin, {
-      subscriptionPaymentId: sp.id,
-      enrollmentId: opts.enrollmentId,
-      removalId: opts.removalId,
-      amountTtd: refundAmountTtd,
-      status: 'failed',
-      errorMessage: msg,
-    });
-    return fail(502, 'LuniPay refund failed', msg);
-  }
+  // No card refund is sent: the amount is recorded as credit owed.
+  const credit = await recordCreditRefundOnce({
+    admin,
+    userId: sp.student_id,
+    userRole: 'student',
+    scenario: 'class_removed',
+    reason: 'student_removal_refund',
+    creditAmountTtd: refundAmountTtd,
+    originalAmountTtd: refundAmountTtd,
+    classId: opts.groupId,
+    originalPaymentId: sp.id,
+    originalLunipayTransactionId: sp.lunipay_transaction_id,
+    metadata: { actor_id: opts.actorId, removal_id: opts.removalId, payout_released: payoutReleased },
+    dedupeKey: `sub-refund:${sp.id}`,
+  });
 
   const now = new Date().toISOString();
+  // 'pending' because the money is owed, not yet returned.
   await recordSubscriptionRefund(admin, {
     subscriptionPaymentId: sp.id,
     enrollmentId: opts.enrollmentId,
     removalId: opts.removalId,
     amountTtd: refundAmountTtd,
-    status: 'succeeded',
-    lunipayRefundId: refund?.id ?? null,
+    status: credit.ok ? 'pending' : 'failed',
+    errorMessage: credit.ok ? null : credit.message,
   });
+  if (!credit.ok) return fail(500, credit.message);
 
   const [spUpdate, enrollmentUpdate, removalUpdate] = await Promise.all([
     admin
@@ -161,7 +146,7 @@ export async function refundRemovedSubscription(
   if (dbErrors.length > 0) {
     return fail(
       500,
-      `Refund succeeded on LuniPay but DB sync failed: ${dbErrors.map((e: any) => e.message).join('; ')}`
+      `Credit recorded but DB sync failed: ${dbErrors.map((e: any) => e.message).join('; ')}`
     );
   }
 
@@ -176,7 +161,7 @@ export async function refundRemovedSubscription(
       if (reverseError) {
         return fail(
           500,
-          `Refund succeeded but payout ledger reversal failed: ${reverseError.message}`,
+          `Credit recorded but payout ledger reversal failed: ${reverseError.message}`,
           reverseError
         );
       }
@@ -189,7 +174,7 @@ export async function refundRemovedSubscription(
       refundAmountTtd,
       deductionAmountTtd: 0,
       pendingDeductionTtd: 0,
-      lunipayRefundId: refund?.id ?? null,
+      creditLiabilityId: credit.liabilityId,
     };
   }
 
@@ -211,7 +196,7 @@ export async function refundRemovedSubscription(
     refundAmountTtd,
     deductionAmountTtd: deduction.deductedNowTtd,
     pendingDeductionTtd: deduction.pendingTtd,
-    lunipayRefundId: refund?.id ?? null,
+    creditLiabilityId: credit.liabilityId,
   };
 }
 
@@ -223,7 +208,6 @@ async function recordSubscriptionRefund(
     removalId: string | null;
     amountTtd: number;
     status: 'pending' | 'succeeded' | 'failed';
-    lunipayRefundId?: string | null;
     errorMessage?: string | null;
   }
 ) {
@@ -233,7 +217,6 @@ async function recordSubscriptionRefund(
     group_removal_id: args.removalId,
     amount_ttd: args.amountTtd,
     status: args.status,
-    lunipay_refund_id: args.lunipayRefundId ?? null,
     error_message: args.errorMessage ?? null,
     updated_at: new Date().toISOString(),
   });

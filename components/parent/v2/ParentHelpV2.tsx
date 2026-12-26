@@ -15,8 +15,7 @@
  *   below the four rows as "More questions" — PROVISIONAL, no frame — because
  *   it is the only place several rules (credits, self-pay, request window)
  *   are written down for a parent. Its answers are only things the app
- *   enforces; the public /help centre still mentions WiPay, so none of its
- *   copy is used.
+ *   enforces, so none of the public /help centre's copy is used.
  * - Contact support: the frame's button says "Open Payments", a copy-paste
  *   slip on a screen about email. It is "Email support" here and opens a
  *   prefilled mailto (there is no support-ticket backend). The optional

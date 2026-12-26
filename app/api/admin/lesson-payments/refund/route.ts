@@ -1,14 +1,15 @@
 // POST /api/admin/lesson-payments/refund
 // Admin approves a refund for a removed student.
 //
-// Path A (payout not released): reverses the payout_ledger row, refunds via LuniPay.
-// Path B (payout already released): refunds from platform balance, deducts from tutor's
-//   future earnings via tutor_deductions table.
+// The student is owed the amount as credit; no card refund is sent from here.
+// Path A (payout not released): reverses the payout_ledger row.
+// Path B (payout already released): deducts from tutor's future earnings via
+//   the tutor_deductions table.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/middleware/adminAuth';
 import { getServiceClient } from '@/lib/supabase/server';
-import { recordCreditRefund } from '@/lib/payments/creditRefundService';
+import { recordCreditRefundOnce } from '@/lib/payments/creditRefundService';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -99,7 +100,24 @@ export async function POST(req: NextRequest) {
   const payoutReleased = ledger &&
     (ledger.status === 'released' || (ledger.batch_id !== null));
 
-  // ── Path A: Payout NOT released — reverse ledger, refund via LuniPay ────
+  const creditStudent = () => recordCreditRefundOnce({
+    admin,
+    userId: removal.student_id,
+    userRole: 'student',
+    scenario: 'class_removed',
+    reason: 'Credit issued by admin',
+    creditAmountTtd: refundAmount,
+    originalAmountTtd: Number(subPayment.amount_ttd),
+    classId: removal.group_id,
+    originalPaymentId: spId,
+    originalLunipayTransactionId: subPayment.lunipay_transaction_id,
+    dedupeKey: `sub-refund:${spId}`,
+  });
+  // An older gateway charged this card and nothing has gone back to it, so the
+  // refund row stays 'pending'.
+  const refundRowStatus = subPayment.lunipay_transaction_id ? 'pending' : 'succeeded';
+
+  // ── Path A: Payout NOT released — reverse ledger ────
   if (!payoutReleased) {
     // Reverse the ledger row if it exists
     if (ledger && ledger.status !== 'reversed') {
@@ -116,32 +134,9 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Refund via LuniPay if we have a transaction ID, otherwise issue platform credits
-    if (subPayment.lunipay_transaction_id) {
-      try {
-        const { getLunipayClient, ttdToCents } = await import('@/lib/payments/lunipayClient');
-        const lunipay = getLunipayClient();
-        await lunipay.payments.refund(subPayment.lunipay_transaction_id, {
-          amount: ttdToCents(refundAmount),
-          reason: 'requested_by_customer', metadata: { removal_reason: 'student_removed_admin_approved' },
-        });
-      } catch (e: any) {
-        console.error('[refund] LuniPay refund failed:', e);
-        return NextResponse.json({ error: `LuniPay refund failed: ${e.message}` }, { status: 500 });
-      }
-    } else {
-      // No LuniPay transaction — issue platform credits to the student
-      await recordCreditRefund({
-        admin,
-        userId: removal.student_id,
-        userRole: 'student',
-        scenario: 'class_removed',
-        reason: 'No LuniPay transaction available — credit issued by admin',
-        creditAmountTtd: refundAmount,
-        originalAmountTtd: Number(subPayment.amount_ttd),
-        classId: removal.group_id,
-        originalPaymentId: spId,
-      });
+    const credit = await creditStudent();
+    if (!credit.ok) {
+      return NextResponse.json({ error: credit.message }, { status: 500 });
     }
 
     // Record the refund
@@ -150,48 +145,26 @@ export async function POST(req: NextRequest) {
       enrollment_id,
       group_removal_id: removal_id,
       amount_ttd: refundAmount,
-      status: 'succeeded',
+      status: refundRowStatus,
     });
 
     // Mark everything as done
     await admin.from('group_removals').update({
       refund_issued: true,
       resolved_at: new Date().toISOString(),
-      admin_notes: `Refund approved via Path A (ledger reversed). Amount: TT${refundAmount.toFixed(2)}`,
+      admin_notes: `Credit approved via Path A (ledger reversed). Amount: TT${refundAmount.toFixed(2)}`,
     }).eq('id', removal_id);
 
     await admin.from('subscription_payments').update({ status: 'REFUNDED' }).eq('id', spId);
     await admin.from('group_enrollments').update({ payment_status: 'REFUNDED' }).eq('id', enrollment_id);
 
-    return NextResponse.json({ success: true, path: 'A', note: 'Ledger reversed, LuniPay refund processed.' });
+    return NextResponse.json({ success: true, path: 'A', note: 'Ledger reversed, credit recorded for the student. No card refund was sent.' });
   }
 
   // ── Path B: Payout already released — refund from platform, deduct tutor ──
-  if (subPayment.lunipay_transaction_id) {
-    try {
-      const { getLunipayClient, ttdToCents } = await import('@/lib/payments/lunipayClient');
-      const lunipay = getLunipayClient();
-      await lunipay.payments.refund(subPayment.lunipay_transaction_id, {
-        amount: ttdToCents(refundAmount),
-        reason: 'requested_by_customer', metadata: { removal_reason: 'student_removed_tutor_paid_path_b' },
-      });
-    } catch (e: any) {
-      console.error('[refund] LuniPay refund failed:', e);
-      return NextResponse.json({ error: `LuniPay refund failed: ${e.message}` }, { status: 500 });
-    }
-  } else {
-    // No LuniPay transaction — issue platform credits to the student
-    await recordCreditRefund({
-      admin,
-      userId: removal.student_id,
-      userRole: 'student',
-      scenario: 'class_removed',
-      reason: 'No LuniPay transaction available — credit issued by admin',
-      creditAmountTtd: refundAmount,
-      originalAmountTtd: Number(subPayment.amount_ttd),
-      classId: removal.group_id,
-      originalPaymentId: spId,
-    });
+  const credit = await creditStudent();
+  if (!credit.ok) {
+    return NextResponse.json({ error: credit.message }, { status: 500 });
   }
 
   // Create tutor deduction
@@ -231,14 +204,14 @@ export async function POST(req: NextRequest) {
     enrollment_id,
     group_removal_id: removal_id,
     amount_ttd: refundAmount,
-    status: 'succeeded',
+    status: refundRowStatus,
   });
 
   // Mark everything as done
   await admin.from('group_removals').update({
     refund_issued: true,
     resolved_at: new Date().toISOString(),
-    admin_notes: `Refund approved via Path B (tutor already paid). TT$${refundAmount.toFixed(2)} deducted from tutor.`,
+    admin_notes: `Credit approved via Path B (tutor already paid). TT$${refundAmount.toFixed(2)} deducted from tutor.`,
   }).eq('id', removal_id);
 
   await admin.from('subscription_payments').update({ status: 'REFUNDED' }).eq('id', spId);
@@ -247,7 +220,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     success: true,
     path: 'B',
-    note: 'LuniPay refund processed from platform balance. Amount deducted from tutor future earnings.',
+    note: 'Credit recorded for the student. No card refund was sent. Amount deducted from tutor future earnings.',
     deduction_amount: refundAmount,
   });
 }

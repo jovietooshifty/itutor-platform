@@ -7,7 +7,7 @@
 // Calls /api/payments/stripe/initiate to create a PaymentIntent for a
 // booking that already exists, then hands off to <StripePaymentForm />.
 //
-// Replaces the LuniPay hosted-checkout redirect — the card form is now
+// Replaces the old hosted-checkout redirect — the card form is now
 // inline, so the student never leaves the site.
 //
 // The pay-first flow (tutor profile "Book a session" modal) uses

@@ -5,17 +5,11 @@
 // their base amount, and the student pays the grossed-up total so
 // the processor's cut cancels out exactly.
 //
-// LuniPay's published rate is 10% + US$0.60 per successful transaction
-// (see Platform Fees & Billing terms). Our charge math works in TTD, so
-// the fixed US$0.60 is converted to TTD here (≈ TT$4.08 at 6.8 TT$/US$).
-//
-// NOTE: these constants are intentionally HARD-CODED, not read from
-// environment variables. An earlier version read process.env.LUNIPAY_*,
-// which let a stale value left in the Vercel dashboard (e.g. an old
-// LUNIPAY_PERCENTAGE_FEE=0.03) silently override the correct rate and
-// undercharge the processing fee in deployed environments. Change the
-// rate here (one redeploy) rather than via env so the value can never
-// drift between environments.
+// NOTE: the rates are intentionally HARD-CODED, not read from
+// environment variables: a stale value left in the Vercel dashboard
+// once silently overrode the correct rate and undercharged the fee.
+// Change the rate here (one redeploy) so it can never drift between
+// environments.
 // =====================================================
 
 const USD_TO_TTD_RATE = 6.8; // TT$ per US$1 — update if the rate moves
@@ -24,16 +18,12 @@ function usdToTtd(usd: number): number {
   return Math.round(usd * USD_TO_TTD_RATE * 100) / 100;
 }
 
-export type PaymentProvider = 'lunipay' | 'stripe';
+export type PaymentProvider = 'stripe';
 
 type FeeSchedule = {
   percentageFee: number;
   fixedFeeTtd: number;
 };
-
-const LUNIPAY_PERCENTAGE_FEE = 0.10;          // LuniPay: 10%
-const LUNIPAY_FIXED_FEE_USD  = 0.60;          // LuniPay: US$0.60 fixed
-const LUNIPAY_FIXED_FEE_TTD  = usdToTtd(LUNIPAY_FIXED_FEE_USD); // ≈ TT$4.08
 
 // -----------------------------------------------------------------
 // Stripe: US account, settles USD, presents TTD.
@@ -70,10 +60,6 @@ const STRIPE_FIXED_FEE_USD   = 0.30;
 const STRIPE_FIXED_FEE_TTD  = usdToTtd(STRIPE_FIXED_FEE_USD); // ≈ TT$2.04
 
 const FEE_SCHEDULES: Record<PaymentProvider, FeeSchedule> = {
-  lunipay: {
-    percentageFee: LUNIPAY_PERCENTAGE_FEE,
-    fixedFeeTtd: LUNIPAY_FIXED_FEE_TTD,
-  },
   stripe: {
     percentageFee: STRIPE_PERCENTAGE_FEE,
     fixedFeeTtd: STRIPE_FIXED_FEE_TTD,
@@ -109,37 +95,23 @@ export function calculateGrossAmountForProvider(
   // gross-up formula divides by (1 - pct): gross*pct + fixed === gross - base.
   // So these sub-amounts sum to processingFee rather than approximating it.
   const round2 = (n: number) => Math.round(n * 100) / 100;
-  const breakdown: FeeComponent[] =
-    provider === 'stripe'
-      ? [
-          {
-            label: 'Card processing',
-            rate: STRIPE_CARD_RATE,
-            amountTtd: round2(grossAmount * STRIPE_CARD_RATE),
-          },
-          {
-            label: 'Currency conversion',
-            rate: STRIPE_CONVERSION_RATE,
-            amountTtd: round2(grossAmount * STRIPE_CONVERSION_RATE),
-          },
-          {
-            label: `Fixed fee (US$${STRIPE_FIXED_FEE_USD.toFixed(2)})`,
-            rate: null,
-            amountTtd: fixedFeeTtd,
-          },
-        ]
-      : [
-          {
-            label: 'Payment processing',
-            rate: percentageFee,
-            amountTtd: round2(grossAmount * percentageFee),
-          },
-          {
-            label: `Fixed fee (US$${LUNIPAY_FIXED_FEE_USD.toFixed(2)})`,
-            rate: null,
-            amountTtd: fixedFeeTtd,
-          },
-        ];
+  const breakdown: FeeComponent[] = [
+    {
+      label: 'Card processing',
+      rate: STRIPE_CARD_RATE,
+      amountTtd: round2(grossAmount * STRIPE_CARD_RATE),
+    },
+    {
+      label: 'Currency conversion',
+      rate: STRIPE_CONVERSION_RATE,
+      amountTtd: round2(grossAmount * STRIPE_CONVERSION_RATE),
+    },
+    {
+      label: `Fixed fee (US$${STRIPE_FIXED_FEE_USD.toFixed(2)})`,
+      rate: null,
+      amountTtd: fixedFeeTtd,
+    },
+  ];
 
   // Rounding each component can leave a cent unaccounted for. Absorb it into
   // the largest line so the parts always sum to the total the student pays —
@@ -168,14 +140,6 @@ export function calculateGrossAmountForProvider(
 export function baseFromGrossForProvider(grossTtd: number, provider: PaymentProvider): number {
   const { percentageFee, fixedFeeTtd } = FEE_SCHEDULES[provider];
   return Math.max(0, Math.round((grossTtd * (1 - percentageFee) - fixedFeeTtd) * 100) / 100);
-}
-
-/**
- * LuniPay gross-up. Kept as the default export-shaped helper so the
- * existing LuniPay routes are untouched by the Stripe work.
- */
-export function calculateGrossAmount(baseAmountTtd: number) {
-  return calculateGrossAmountForProvider(baseAmountTtd, 'lunipay');
 }
 
 // Refund always returns base amount only —

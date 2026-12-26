@@ -2,8 +2,8 @@
 //
 // Admin fallback for a removed student's full monthly subscription refund.
 // Uses the same ledger-aware helper as tutor removal:
-//   - unreleased payout: refund student, reverse payout_ledger
-//   - released payout: refund student, create tutor_deductions recovery
+//   - unreleased payout: record credit owed, reverse payout_ledger
+//   - released payout: record credit owed, create tutor_deductions recovery
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/middleware/adminAuth';
@@ -91,7 +91,8 @@ export async function POST(
     refund_path: result.path,
     deduction_amount_ttd: result.deductionAmountTtd,
     pending_deduction_ttd: result.pendingDeductionTtd,
-    lunipay_refund_id: result.lunipayRefundId,
+    credit_liability_id: result.creditLiabilityId,
+    credits_only: true,
   });
 }
 

@@ -197,7 +197,7 @@ To complete the platform, you'll need to add:
 
 1. **Tutor Discovery** - Search/filter tutors by subject
 2. **Session Booking** - Create session + redirect to payment
-3. **Payment Integration** - WiPay/FAC integration
+3. **Payment Integration** - Stripe integration
 4. **Admin Dashboard** - Manage verifications, users, payouts
 5. **Messaging** - Student-tutor communication
 6. **Notifications** - Session reminders, payment confirmations

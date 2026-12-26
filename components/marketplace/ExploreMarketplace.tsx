@@ -1029,7 +1029,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     setJoiningLesson(true);
     try {
       if (joinLesson.monthlyPrice > 0) {
-        // Paid group — go through subscribe → LuniPay checkout
+        // Paid group — go through subscribe → Stripe checkout
         const res = await fetch(`/api/groups/${joinLesson.id}/subscribe`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

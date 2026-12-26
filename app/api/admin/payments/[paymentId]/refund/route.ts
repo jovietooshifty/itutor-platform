@@ -12,7 +12,7 @@
 // All ledger / balance / notification logic lives in the service.
 //
 // Backward compatibility: a request with no body (or with the legacy
-// LuniPay reason values 'duplicate' / 'fraudulent' /
+// old reason values 'duplicate' / 'fraudulent' /
 // 'requested_by_customer') is treated as a full refund with reason
 // 'admin_manual', matching the prior endpoint's behaviour.
 // =====================================================

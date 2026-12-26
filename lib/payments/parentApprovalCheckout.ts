@@ -4,7 +4,7 @@
 // Stripe integration in this repo is PaymentIntent + Payment Element
 // (/api/payments/stripe/initiate), which is a different product and is left
 // exactly as it is; this module adds the hosted-Checkout path the parent flow
-// needs rather than converting anything. LuniPay is the only place hosted
+// needs rather than converting anything. The old gateway is the only place hosted
 // checkout sessions existed before, and it is being retired (§11).
 //
 // Two shapes, per §4.4:

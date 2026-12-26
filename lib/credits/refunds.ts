@@ -7,7 +7,7 @@
 //      never driven negative: the gap is recorded for an admin.
 //
 // Called from charge.refunded (Stripe), the admin reverse route, and the
-// LuniPay removal-refund path. Every step is idempotent, so the same refund
+// older removal-refund path. Every step is idempotent, so the same refund
 // reaching two of them is harmless.
 //
 // A PARTIAL refund changes nothing automatically — which part of the payment

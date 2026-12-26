@@ -4,7 +4,7 @@
 // CHECKOUT
 // =====================================================
 // Full-page checkout, two-column: summary on the left, payment on the
-// right. Replaces both the LuniPay hosted redirect and the in-modal
+// right. Replaces both the old hosted redirect and the in-modal
 // payment step — the tutor-profile modal now collects subject/slot/notes
 // and hands off here.
 //

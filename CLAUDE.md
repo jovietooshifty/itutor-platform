@@ -22,7 +22,7 @@ Migration scripts are in `scripts/` and can be run with `npx ts-node scripts/<na
 - **Email**: Resend + `@react-email/components`
 - **Push notifications**: Firebase Cloud Messaging (FCM)
 - **Video**: Google Meet / Zoom OAuth integration
-- **Payments**: WiPay
+- **Payments**: Stripe
 
 ## Architecture
 

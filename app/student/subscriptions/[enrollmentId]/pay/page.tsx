@@ -10,15 +10,14 @@ export default function PayPage() {
 
   useEffect(() => {
     if (!enrollmentId) return;
-    // Navigate to the renew API route which generates a fresh LuniPay checkout
-    // and returns a 302 redirect to the checkout URL.
+    // The renew API route decides where this link leads.
     window.location.href = `/api/subscriptions/${enrollmentId}/renew`;
   }, [enrollmentId]);
 
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
       <Loader2 className="size-8 animate-spin text-brand" />
-      <p className="text-sm text-muted-foreground">Generating checkout…</p>
+      <p className="text-sm text-muted-foreground">Loading…</p>
     </div>
   );
 }

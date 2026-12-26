@@ -4,9 +4,8 @@
 // All actions are audited with admin_id, admin_action, before/after status.
 
 import { NextRequest, NextResponse } from 'next/server';
-import { LuniPayError } from 'lunipay';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
-import { getLunipayClient, ttdToCents } from '@/lib/payments/lunipayClient';
+import { recordCreditRefundOnce } from '@/lib/payments/creditRefundService';
 import { handleSubscriptionPayment } from '@/lib/services/subscriptionPayments';
 import { calculateCommissionForTutor } from '@/lib/utils/commissionCalculator';
 
@@ -79,8 +78,6 @@ export async function POST(req: NextRequest, { params }: Params) {
       const result = await handleSubscriptionPayment({
         admin: admin as any,
         subscriptionPaymentId: sp.id,
-        lunipaySessionId: sp.lunipay_checkout_session_id ?? '',
-        lunipayTransactionId: sp.lunipay_transaction_id ?? null,
         source: 'finalize',
       });
 
@@ -168,22 +165,31 @@ export async function POST(req: NextRequest, { params }: Params) {
     // ─── REFUND ──────────────────────────────────────────────────────
     if (action === 'refund') {
       if (!sp?.lunipay_transaction_id) {
-        return NextResponse.json({ error: 'No LuniPay transaction id on this payment' }, { status: 400 });
+        // Card payments taken by Stripe are refunded from the Stripe dashboard.
+        return NextResponse.json({ error: 'This payment cannot be refunded here. Refund it from the Stripe dashboard.' }, { status: 400 });
       }
 
       const amountTtd = Number(sp.amount_ttd ?? 0);
 
       try {
-        const lunipay = getLunipayClient();
-        await lunipay.payments.refund(
-          sp.lunipay_transaction_id,
-          {
-            amount: ttdToCents(amountTtd),
-            reason: 'requested_by_customer',
-            metadata: { exception_id: id, admin_id: user.id },
-          } as any,
-          { idempotencyKey: `exc-refund-${id}` }
-        );
+        // No card refund is sent: the amount is recorded as credit owed.
+        const credit = await recordCreditRefundOnce({
+          admin,
+          userId: exception.student_id,
+          userRole: 'student',
+          scenario: 'admin_manual',
+          reason: 'subscription_payment_exception',
+          creditAmountTtd: amountTtd,
+          originalAmountTtd: amountTtd,
+          classId: exception.group_id,
+          originalPaymentId: sp.id,
+          originalLunipayTransactionId: sp.lunipay_transaction_id,
+          metadata: { exception_id: id, actor_id: user.id },
+          dedupeKey: `sub-refund:${sp.id}`,
+        });
+        if (!credit.ok) {
+          return NextResponse.json({ error: credit.message }, { status: 500 });
+        }
 
         await admin.from('subscription_payments').update({ status: 'REFUNDED' }).eq('id', sp.id);
 
@@ -205,7 +211,7 @@ export async function POST(req: NextRequest, { params }: Params) {
               .eq('id', ledgerRow.id);
           } else if (ledgerRow.status === 'released') {
             ledgerWarning = `Payout ledger row ${ledgerRow.id} is already 'released' — tutor balance may need manual adjustment.`;
-            console.warn(`[admin/exceptions/resolve] Refund issued but ledger already released for payment ${sp.id}`);
+            console.warn(`[admin/exceptions/resolve] Credit recorded but ledger already released for payment ${sp.id}`);
           }
         }
 
@@ -224,16 +230,16 @@ export async function POST(req: NextRequest, { params }: Params) {
         await admin.from('notifications').insert({
           user_id: exception.student_id,
           type: 'subscription_refund_issued',
-          title: 'Refund issued',
-          message: `A refund of $${amountTtd.toFixed(2)} TTD has been issued to you.`,
+          title: 'Credit recorded',
+          message: `$${amountTtd.toFixed(2)} TTD has been recorded as credit for you.`,
           link: `/student/subscriptions`,
           group_id: exception.group_id,
         });
 
-        return NextResponse.json({ ok: true, action, refund_amount: amountTtd, warning: ledgerWarning ?? undefined });
+        return NextResponse.json({ ok: true, action, refund_amount: amountTtd, credits_only: true, warning: ledgerWarning ?? undefined });
       } catch (err) {
-        const msg = err instanceof LuniPayError ? err.message : (err as Error).message;
-        console.error('[admin/exceptions/resolve] LuniPay refund failed:', err);
+        const msg = (err as Error).message;
+        console.error('[admin/exceptions/resolve] refund failed:', err);
         return NextResponse.json({ error: `Refund failed: ${msg}` }, { status: 502 });
       }
     }

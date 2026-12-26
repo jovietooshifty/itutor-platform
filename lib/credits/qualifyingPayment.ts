@@ -103,7 +103,7 @@ export async function recordQualifyingPayment(
 
     if (sp.status !== 'PAID') return 'not_paid';
     if (sp.payment_method === 'cash' || sp.payment_method === 'credits') return 'not_card';
-    // Stripe-confirmed only: a legacy LuniPay payment has no card to check.
+    // Stripe-confirmed only: a legacy pre-Stripe payment has no card to check.
     if (!sp.stripe_payment_intent_id && !sp.stripe_charge_id && !sp.stripe_invoice_id) return 'not_card';
     if (settings.referrals_enabled_at && sp.paid_at && sp.paid_at < settings.referrals_enabled_at) {
       return 'before_enabled';

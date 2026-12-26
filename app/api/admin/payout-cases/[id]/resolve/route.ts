@@ -9,20 +9,19 @@
 //
 // Flow for refund paths:
 //   1. Find the refundable payment linked to the case.
-//   2. Call LuniPay refund with idempotency key `case-refund-{caseId}`.
+//   2. Record the amount as credit owed, once per case. No card refund is sent.
 //   3. Update payments.total_refunded_ttd + status.
 //   4. Call resolve_payout_case RPC (ledger transition + case close, atomic).
 //   5. Notify tutor.
 //
-// Reconciliation: if LuniPay succeeds but the RPC fails the route returns
-// { ok: true, warning: 'refund_issued_db_sync_pending' } — the idempotency
-// key prevents double-refund on admin retry.
+// Reconciliation: if the credit is recorded but the RPC fails the route returns
+// { ok: true, warning: 'refund_issued_db_sync_pending' } — the dedupe key
+// prevents a second credit on admin retry.
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/middleware/adminAuth';
 import { getServiceClient } from '@/lib/supabase/server';
-import { getLunipayClient, ttdToCents } from '@/lib/payments/lunipayClient';
-import { LuniPayError } from 'lunipay';
+import { recordCreditRefundOnce } from '@/lib/payments/creditRefundService';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -110,7 +109,7 @@ export async function POST(
     );
   }
 
-  // ── Release to tutor — no LuniPay call needed ──────────────────────────────
+  // ── Release to tutor — no refund needed ──────────────────────────────
   if (action === 'release_to_tutor') {
     const { data: rpcResult, error: rpcError } = await (admin as any).rpc('resolve_payout_case', {
       p_case_id:     caseId,
@@ -137,6 +136,7 @@ export async function POST(
     total_refunded_ttd: number;
     status: string;
     is_subscription: boolean;
+    payer_id: string;
   };
 
   let payment: PaymentInfo | null = null;
@@ -144,7 +144,7 @@ export async function POST(
   if (payoutCase.payment_id) {
     const { data } = await admin
       .from('payments')
-      .select('id, lunipay_payment_id, amount_ttd, total_refunded_ttd, status')
+      .select('id, payer_id, lunipay_payment_id, amount_ttd, total_refunded_ttd, status')
       .eq('id', payoutCase.payment_id)
       .maybeSingle();
     if (data?.lunipay_payment_id) {
@@ -162,7 +162,7 @@ export async function POST(
     if (session?.booking_id) {
       const { data } = await admin
         .from('payments')
-        .select('id, lunipay_payment_id, amount_ttd, total_refunded_ttd, status')
+        .select('id, payer_id, lunipay_payment_id, amount_ttd, total_refunded_ttd, status')
         .eq('booking_id', session.booking_id)
         .in('status', ['succeeded', 'partially_refunded'])
         .order('created_at', { ascending: false })
@@ -177,7 +177,7 @@ export async function POST(
   if (!payment && payoutCase.subscription_payment_id) {
     const { data: sp } = await admin
       .from('subscription_payments')
-      .select('id, lunipay_transaction_id, amount_ttd')
+      .select('id, student_id, lunipay_transaction_id, amount_ttd')
       .eq('id', payoutCase.subscription_payment_id)
       .maybeSingle();
     if (sp?.lunipay_transaction_id) {
@@ -188,6 +188,7 @@ export async function POST(
         total_refunded_ttd: 0,
         status: 'succeeded',
         is_subscription: true,
+        payer_id: sp.student_id,
       };
     }
   }
@@ -218,37 +219,22 @@ export async function POST(
     );
   }
 
-  // ── LuniPay refund ─────────────────────────────────────────────────────────
-  const isFullRefund      = Math.abs(refundAmountTtd - remaining) < 0.005;
-  const refundAmountCents = isFullRefund ? undefined : ttdToCents(refundAmountTtd);
-
-  let refund: any;
-  try {
-    const lunipay = getLunipayClient();
-    refund = await lunipay.payments.refund(
-      payment.lunipay_payment_id,
-      {
-        amount: refundAmountCents,
-        reason: 'requested_by_customer',
-        metadata: {
-          internal_payment_id: payment.id,
-          refund_reason:       'admin_manual',
-          refunded_by:         auth.user!.id,
-          case_id:             caseId,
-        },
-      } as any,
-      { idempotencyKey: `case-refund-${caseId}` }
-    );
-  } catch (err) {
-    const isApiError = err instanceof LuniPayError;
-    console.error('[POST /api/admin/payout-cases/:id/resolve] LuniPay refund failed:', err);
-    return NextResponse.json(
-      {
-        error:  isApiError ? (err as LuniPayError).message : (err as Error).message,
-        code:   'lunipay_refund_failed',
-      },
-      { status: 502 }
-    );
+  // ── Record the credit owed ─────────────────────────────────────────────────
+  const credit = await recordCreditRefundOnce({
+    admin,
+    userId: payment.payer_id,
+    userRole: 'student',
+    scenario: 'admin_manual',
+    reason: 'payout_case',
+    creditAmountTtd: refundAmountTtd,
+    originalAmountTtd: paymentAmountTtd,
+    originalPaymentId: payment.id,
+    originalLunipayTransactionId: payment.lunipay_payment_id,
+    metadata: { actor_id: auth.user!.id, case_id: caseId },
+    dedupeKey: `case-refund:${caseId}`,
+  });
+  if (!credit.ok) {
+    return NextResponse.json({ error: credit.message }, { status: 500 });
   }
 
   // ── Update payments table ──────────────────────────────────────────────────
@@ -282,7 +268,7 @@ export async function POST(
 
   if (rpcError) {
     console.error(
-      '[POST /api/admin/payout-cases/:id/resolve] resolve_payout_case failed after LuniPay refund:',
+      '[POST /api/admin/payout-cases/:id/resolve] resolve_payout_case failed after recording the credit:',
       rpcError
     );
     return NextResponse.json({
@@ -291,6 +277,7 @@ export async function POST(
       action,
       refund_amount_ttd: refundAmountTtd,
       new_payment_status: newPaymentStatus,
+      credits_only: true,
       warning:           `refund_issued_db_sync_pending: ${rpcError.message}`,
     });
   }
@@ -310,6 +297,7 @@ export async function POST(
     action,
     refund_amount_ttd:  refundAmountTtd,
     new_payment_status: newPaymentStatus,
+    credits_only: true,
     rpc:                rpcResult,
   });
 }
@@ -333,10 +321,10 @@ async function notifyTutor(
     message = `Your held payout of TT$${held.toFixed(2)} has been released and is now pending.`;
   } else if (action === 'refund_student') {
     title   = 'Held payout reversed';
-    message = `Your held payout of TT$${held.toFixed(2)} was reversed — the student has been refunded.`;
+    message = `Your held payout of TT$${held.toFixed(2)} was reversed — the student is being credited.`;
   } else {
     title   = 'Partial payout released';
-    message = `TT$${Number(releaseAmountTtd ?? 0).toFixed(2)} of your held payout was released to your balance; TT$${Number(refundAmountTtd ?? 0).toFixed(2)} was refunded to the student.`;
+    message = `TT$${Number(releaseAmountTtd ?? 0).toFixed(2)} of your held payout was released to your balance; TT$${Number(refundAmountTtd ?? 0).toFixed(2)} was credited to the student.`;
   }
 
   try {

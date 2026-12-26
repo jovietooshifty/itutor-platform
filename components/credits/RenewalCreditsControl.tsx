@@ -5,7 +5,7 @@
 // more is needed, when the balance falls short. Shows nothing for someone with
 // no credits. States:
 //   * credits already set to pay it → the amount, the date, and Remove
-//   * a LuniPay-billed subscription → why credits cannot be used on it
+//   * an older manually-billed subscription → why credits cannot be used on it
 //   * a live Stripe subscription → the button
 //   * anything else → the legacy variant explains in a line; the 'ds' variant
 //     draws NOTHING (13 Dec: the same sentence repeated on every unfinished
