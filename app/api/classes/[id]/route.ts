@@ -4,6 +4,7 @@ import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
 import { refundSecuredSpotsForClass } from '@/lib/services/secureSpotService';
 import { refundCourseFeesForClass } from '@/lib/payments/courseFeeRefund';
 import { isPayingStudentsError, payingStudentBlock, payingStudentsResponseBody } from '@/lib/server/classPayingStudents';
+import { tutorArchiveReason } from '@/lib/server/classActivity';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +29,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     // Resolve ownership (or superadmin acting as tutor). The archive_class RPC
     // below enforces owner-only internally and can't see an admin override, so a
     // superadmin override takes the manual archive path (like force=true).
-    const actor = await resolveGroupActor({ groupId: classId, userId: user.id, email: user.email });
+    const actor = await resolveGroupActor({ groupId: classId, userId: user.id, email: user.email, columns: 'status' });
     if (actor.notFound) {
       return NextResponse.json({ ok: false, error: 'not_found' }, { status: 404 });
     }
@@ -74,10 +75,14 @@ export async function DELETE(req: NextRequest, { params }: Params) {
         .eq('group_id', classId)
         .neq('status', 'cancelled');
 
-      // Archive the group
+      // Archive the group. A tutor's own archive is marked as theirs so they can
+      // undo it, and a draft is remembered so it does not come back published.
+      // An admin acting on their behalf is left unmarked: only the team undoes that.
+      const ownArchive = !actor.isAdminOverride;
+      const previousStatus = (actor.group as { status?: string | null } | undefined)?.status;
       const { error: archiveErr } = await admin
         .from('groups')
-        .update({ archived_at: now, status: 'ARCHIVED' })
+        .update({ archived_at: now, status: 'ARCHIVED', ...(ownArchive ? { archived_reason: tutorArchiveReason(reason) } : {}) })
         .eq('id', classId);
 
       if (archiveErr) {
@@ -86,6 +91,12 @@ export async function DELETE(req: NextRequest, { params }: Params) {
           return NextResponse.json({ ok: false, ...body, message: body.error }, { status: 409 });
         }
         throw archiveErr;
+      }
+
+      if (ownArchive && previousStatus === 'DRAFT') {
+        await admin
+          .from('class_activity_state')
+          .upsert({ group_id: classId, previous_status: previousStatus, updated_at: now }, { onConflict: 'group_id' });
       }
 
       // Students who reserved a place have paid for a class that is now not
@@ -104,7 +115,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     const { data, error } = await supabase.rpc('archive_class', {
       p_group_id: classId,
       p_actor_id: user.id,
-      p_reason: reason,
+      p_reason: tutorArchiveReason(reason),
     });
 
     if (error) {
@@ -116,7 +127,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     }
 
     const raw = Array.isArray(data) ? data[0] : data;
-    let result: { status?: string; count?: number; message?: string } = {};
+    let result: { ok?: boolean; error?: string; status?: string; count?: number; message?: string } = {};
     if (raw === null || raw === undefined) {
       result = { status: 'ok' };
     } else if (typeof raw === 'string') {
@@ -127,7 +138,9 @@ export async function DELETE(req: NextRequest, { params }: Params) {
 
     console.log('[DELETE /api/classes/[id]] archive_class raw:', JSON.stringify(data), 'normalised:', result);
 
-    const status = result.status ?? 'ok';
+    // The function refuses with { ok: false, error }. Reading only `status` took
+    // every refusal for success, and refunded a course that was still running.
+    const status = result.ok === false ? result.error ?? 'archive_refused' : result.status ?? 'ok';
 
     if (status === 'ok') {
       // The RPC archives; a crash course's paid places are refunded here, as
@@ -146,7 +159,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     }
     if (status === 'has_future_sessions') {
       return NextResponse.json(
-        { ok: false, error: 'has_future_sessions', count: result.count ?? 0 },
+        { ok: false, error: 'has_future_sessions', count: result.count ?? 0, message: 'This class has upcoming sessions. Cancel them first, or use Archive anyway in the class settings.' },
         { status: 409 },
       );
     }

@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { authenticateUser } from '@/lib/api/groupAuth';
 import { fail, ok } from '@/lib/api/http';
 import { getServiceClient } from '@/lib/supabase/server';
-import { TUTOR_REACTIVATABLE_REASONS, isMissingTable, warningDeadline } from '@/lib/server/classActivity';
+import { isTutorReactivatable, isMissingTable, warningDeadline } from '@/lib/server/classActivity';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,14 +55,15 @@ export async function GET(_req: NextRequest) {
       .sort((a: any, b: any) => (b.archived_at as string).localeCompare(a.archived_at))
       .map((g: any) => {
         const reason = (g.archived_reason ?? '') as string;
-        const canReactivate = TUTOR_REACTIVATABLE_REASONS.includes(reason);
+        const canReactivate = isTutorReactivatable(reason);
         return {
           id: g.id,
           name: g.name ?? 'Untitled class',
           subject: g.subject ?? null,
           coverImage: g.cover_image ?? null,
           archivedAt: g.archived_at,
-          reason: canReactivate ? reason : reason ? 'admin' : 'archived',
+          // A tutor's note rides on 'manual: …'; the list only needs who archived it.
+          reason: canReactivate ? reason.split(':')[0] : reason ? 'admin' : 'archived',
           canReactivate,
           visibility: g.visibility ?? 'public',
         };
