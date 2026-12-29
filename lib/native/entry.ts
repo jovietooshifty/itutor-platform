@@ -12,8 +12,10 @@
  *   2. middleware.ts sends `/` to NATIVE_HOME for any request carrying it, so
  *      there is no flash, and the logo / "back" / sign-out links that point at
  *      `/` all land in the app too.
- *   3. components/native/NativeHomeRedirect.tsx does the same on the client for
- *      builds shipped before the marker existed (the Play internal-test build).
+ *   3. For builds shipped before the marker existed (the Play internal-test
+ *      build), APP_LEAVES_LANDING does the same on a full page load and
+ *      components/native/NativeHomeRedirect.tsx when the app navigates to `/`
+ *      without reloading.
  */
 
 /** Appended to the WebView user agent by capacitor.config.ts. */
@@ -21,6 +23,15 @@ export const NATIVE_UA_MARKER = 'iTutorApp';
 
 /** The app's front door. */
 export const NATIVE_HOME = '/app';
+
+/**
+ * Run from the root layout's HTML. The Capacitor bridge objects exist before any
+ * page script, so an app build without the user-agent marker leaves `/` while the
+ * HTML is still being read, without loading the landing page at all. It cannot
+ * sit in the page itself: AuthProvider shows a spinner until the session is
+ * checked, so page content is not in the server's HTML.
+ */
+export const APP_LEAVES_LANDING = `if(location.pathname==='/'&&(window.androidBridge||(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.bridge))){document.documentElement.style.visibility='hidden';location.replace('${NATIVE_HOME}')}`;
 
 /** The intro slides on request, where Back from log in and sign up goes. */
 export const NATIVE_INTRO = `${NATIVE_HOME}?intro=1`;
