@@ -18,6 +18,8 @@ import { FormEvent, useState, useEffect, useCallback, useMemo, useRef } from 're
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import { Institution } from '@/lib/hooks/useInstitutionsSearch';
+import { intakeToProfile, readTeachIntake } from '@/lib/native/teachIntake';
+import { isNativeApp } from '@/lib/native/platform';
 import { setUserSubjects } from '@/lib/supabase/userSubjects';
 import { ensureSchoolCommunityAndMembership } from '@/lib/actions/community';
 import { safeRedirectOr } from '@/lib/utils/safeRedirect';
@@ -272,6 +274,19 @@ export function useSignupFlow({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // A teacher who answered the app's TO02/TO03 questions before creating the
+  // account starts this step with those answers ticked (lib/native/teachIntake).
+  // Once, on arrival, so it never overwrites what they then change.
+  const teachIntakeApplied = useRef(false);
+  useEffect(() => {
+    if (presetRole !== 'tutor' || teachIntakeApplied.current) return;
+    teachIntakeApplied.current = true;
+    const { subjects, levels } = intakeToProfile(readTeachIntake());
+    if (subjects.length > 0) setTSubjects(subjects);
+    const all = Array.from(new Set([...levels, ...subjects.flatMap(levelsForTutorSubject)]));
+    if (all.length > 0) setTLevels(all);
+  }, [presetRole]);
+
   // Hash-based step navigation
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -477,7 +492,10 @@ export function useSignupFlow({
         // Parent: no extra profile step (children are added later), so they go
         // straight to the Finder. A `?redirect=` still wins. No flag check here:
         // /find's layout bounces to the dashboard when the Finder is off.
-        router.push(safeRedirectOr(redirectParam, learnerHome('parent')));
+        // In the app a parent is offered to add their child next (Figma PO07),
+        // then carried on to where they were headed.
+        const dest = safeRedirectOr(redirectParam, learnerHome('parent'));
+        router.push(isNativeApp() ? `/app/parent/add-child?next=${encodeURIComponent(dest)}` : dest);
       }
     }, 1400);
   };
@@ -548,7 +566,9 @@ export function useSignupFlow({
           throw new Error(`${missing.join(', ')} can’t be saved right now. Remove ${missing.length > 1 ? 'them' : 'it'} to continue, then add ${missing.length > 1 ? 'them' : 'it'} from your profile later.`);
         }
       }
-      router.push(safeRedirectOr(redirectParam, '/tutor/dashboard'));
+      // In the app a new teacher goes on to get verified (Figma TO05) unless a link
+      // sent them elsewhere; that screen falls back to the dashboard.
+      router.push(safeRedirectOr(redirectParam, isNativeApp() ? '/app/teach/verify' : '/tutor/dashboard'));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An unexpected error occurred.');
     } finally { setLoading(false); }

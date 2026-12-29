@@ -1,4 +1,5 @@
 import type { CapacitorConfig } from '@capacitor/cli';
+import { NATIVE_UA_MARKER } from './lib/native/entry';
 
 /**
  * iTutor ships as a thin native shell around the deployed web app.
@@ -45,6 +46,11 @@ const config: CapacitorConfig = {
       'wipayfinancial.com',
     ],
   },
+
+  // Tags the WebView's user agent so the server can tell the app from a browser
+  // tab: middleware.ts sends the app's `/` to /app instead of the marketing
+  // landing page (lib/native/entry.ts). Takes effect in the next store build.
+  appendUserAgent: NATIVE_UA_MARKER,
 
   ios: {
     // The web app paints its own background; stop the white flash on rotate.

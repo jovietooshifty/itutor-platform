@@ -7,6 +7,8 @@ import { AuthProvider } from '@/components/AuthProvider';
 import SuppressHydrationWarnings from '@/components/SuppressHydrationWarnings';
 import ImpersonationBanner from '@/components/admin/ImpersonationBanner';
 import NativeAppBridge from '@/components/native/NativeAppBridge';
+import NativeNotificationPrompt from '@/components/native/NativeNotificationPrompt';
+import { APP_LEAVES_LANDING } from '@/lib/native/entry';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-display', display: 'swap' });
@@ -106,9 +108,11 @@ export default function RootLayout({
       className={`${inter.variable} ${spaceGrotesk.variable} ${archivo.variable} ${atkinson.variable} scroll-smooth`}
     >
       <body>
+        <script dangerouslySetInnerHTML={{ __html: APP_LEAVES_LANDING }} />
         <SuppressHydrationWarnings />
         <MobileViewportGuard />
         <NativeAppBridge />
+        <NativeNotificationPrompt />
         <AuthProvider>
           {children}
           <ImpersonationBanner />
