@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { isNativeApp } from '@/lib/native/platform';
 import { startNativeOAuth } from '@/lib/native/oauth';
+import { useIsIOSApp } from '@/lib/native/useIsIOSApp';
 
 type Provider = 'google' | 'apple' | 'facebook';
 
@@ -72,6 +73,7 @@ export default function SocialLoginButton({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const isIOS = useIsIOSApp();
   const config = providerConfig[provider];
   const actionText = 'Continue';
 
@@ -116,6 +118,9 @@ export default function SocialLoginButton({
       setLoading(false);
     }
   };
+
+  // The iPhone app signs in with email and password only (App Store 4.8).
+  if (isIOS) return null;
 
   return (
     <div className="w-full">

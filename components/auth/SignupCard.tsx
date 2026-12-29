@@ -14,6 +14,7 @@ import { supabase } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { SIGNUP_COUNTRIES } from '@/lib/auth/signupCountries';
 import { STEPS, TUTOR_LEVELS, YEAR_LEVELS, useSignupFlow, type Step, type UserRole } from './useSignupFlow';
+import { useIsIOSApp } from '@/lib/native/useIsIOSApp';
 
 /**
  * The account-creation card — the whole of it: state, steps, validation, the
@@ -59,6 +60,7 @@ export default function SignupCard({
   role: roleOverride,
   prefillFormLevel,
 }: SignupCardProps) {
+  const isIOS = useIsIOSApp();
   // All state and handlers live in useSignupFlow, shared with the new-UI
   // screens (components/auth/v2/SignupV2). This card is presentation only.
   const {
@@ -137,12 +139,14 @@ export default function SignupCard({
                       />
                     </div>
 
-                    <div className="relative py-4">
+                    {!isIOS && (
+<div className="relative py-4">
                       <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-gray-200" /></div>
                       <div className="relative flex justify-center text-xs uppercase">
                         <span className="bg-white px-2 text-gray-400">or</span>
                       </div>
                     </div>
+)}
 
                     <form onSubmit={handleStep1} className="space-y-4">
                       <Field label="Username" hint={username && usernameError ? usernameError : undefined}
@@ -623,6 +627,7 @@ function CountryPicker({ value, onChange }: { value: string; onChange: (v: strin
 function GoogleButton({ redirectTo, label }: { redirectTo: string; label: string }) {
   const [oauthLoading, setOauthLoading] = useState(false);
   const [oauthError, setOauthError] = useState('');
+  const isIOS = useIsIOSApp();
 
   const handleClick = async () => {
     setOauthLoading(true);
@@ -642,6 +647,8 @@ function GoogleButton({ redirectTo, label }: { redirectTo: string; label: string
     });
     if (error) { setOauthError('Failed to connect with Google. Please try again.'); setOauthLoading(false); }
   };
+
+  if (isIOS) return null;
 
   return (
     <div>
