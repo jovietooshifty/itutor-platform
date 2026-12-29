@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { isVerificationV2Enabled } from '@/lib/featureFlags/verificationV2';
+import { NATIVE_HOME, NATIVE_UA_MARKER } from '@/lib/native/entry';
 import {
   ATTR_COOKIE,
   LAST_COOKIE,
@@ -184,6 +185,12 @@ export async function middleware(request: NextRequest) {
 
   if (isPublicAssetPath(pathname) || isFeedbackExemptPath(pathname) || isApiPath(pathname)) {
     return NextResponse.next();
+  }
+
+  // The native app never shows the marketing landing page: its front door is /app
+  // (see lib/native/entry.ts). The WebView user agent carries the marker.
+  if (pathname === '/' && request.headers.get('user-agent')?.includes(NATIVE_UA_MARKER)) {
+    return NextResponse.redirect(new URL(NATIVE_HOME, request.url));
   }
 
   // The teacher verification page: a signed-out visitor is redirected to the login page here,
