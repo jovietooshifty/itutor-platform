@@ -11,5 +11,10 @@
 	<array>
 		<string>applinks:myitutor.com</string>
 	</array>
+	<!-- Sign in with Apple, for the native sheet (guideline 4.8). -->
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
 </dict>
 </plist>

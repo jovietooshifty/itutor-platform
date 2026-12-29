@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { removeCustomer } from '@/lib/customerio/sync';
+import { revokeAppleTokens } from '@/lib/auth/appleTokens';
 import { hasMoneyRecords, KEPT_RECORDS_MESSAGE, CHECK_FAILED_MESSAGE } from '@/lib/account/moneyRecords';
 import { cleanupVerificationDataForAccountDeletion } from '@/lib/verificationV2/accountDeletion';
 
@@ -130,6 +131,9 @@ export async function DELETE() {
         { status: 500 }
       );
     }
+
+    // Withdraw Sign in with Apple while the stored token still exists. Never throws.
+    await revokeAppleTokens(user.id);
 
     // Delete auth user
     const { error: authDeleteError } = await supabaseAdmin.auth.admin.deleteUser(user.id);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { hasMoneyRecords, CHECK_FAILED_MESSAGE } from '@/lib/account/moneyRecords';
+import { revokeAppleTokens } from '@/lib/auth/appleTokens';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,6 +58,9 @@ export async function DELETE(req: NextRequest) {
 
     // Remove from any group memberships
     await service.from('group_members').delete().eq('user_id', childId);
+
+    // Withdraw Sign in with Apple while the stored token still exists. Never throws.
+    await revokeAppleTokens(childId);
 
     // Delete the auth user (this cascades to the profile via the database trigger)
     const { error: deleteError } = await service.auth.admin.deleteUser(childId);

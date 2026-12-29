@@ -4,13 +4,15 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { isAndroidApp, isNativeApp } from '@/lib/native/platform';
 import { startNativeOAuth } from '@/lib/native/oauth';
+import { hasNativeAppleSignIn, signInWithAppleSheet } from '@/lib/native/appleSignIn';
 
 /** Off until the Apple provider is configured in Supabase. */
 const ENABLED = process.env.NEXT_PUBLIC_APPLE_SIGN_IN_ENABLED === 'true';
 
 /**
  * Sign in with Apple, shown under every Google button on the website and in the
- * iPhone app (App Store guideline 4.8). Not shown in the Android app.
+ * iPhone app (App Store guideline 4.8). Not shown in the Android app. The iPhone
+ * app uses Apple's own sheet; older builds without it use the browser.
  */
 export default function AppleButton({ redirect }: { redirect?: string | null }) {
   const [show, setShow] = useState(false);
@@ -26,14 +28,23 @@ export default function AppleButton({ redirect }: { redirect?: string | null }) 
     setError('');
     try {
       const path = redirect || undefined;
+      const callback = path?.startsWith('/auth/callback')
+        ? path
+        : `/auth/callback${path ? `?redirect=${encodeURIComponent(path)}` : ''}`;
+      if (hasNativeAppleSignIn()) {
+        if (!(await signInWithAppleSheet())) {
+          setBusy(false);
+          return;
+        }
+        // Same route as every other sign-in: profile setup and role redirect.
+        window.location.assign(`${callback}${callback.includes('?') ? '&' : '?'}native=apple`);
+        return;
+      }
       if (isNativeApp()) {
         await startNativeOAuth('apple', path);
         setBusy(false);
         return;
       }
-      const callback = path?.startsWith('/auth/callback')
-        ? path
-        : `/auth/callback${path ? `?redirect=${encodeURIComponent(path)}` : ''}`;
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: 'apple',
         options: { redirectTo: `${window.location.origin}${callback}` },

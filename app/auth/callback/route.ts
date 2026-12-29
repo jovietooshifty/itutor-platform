@@ -10,6 +10,9 @@ import {
 import { isSameOriginPath } from '@/lib/utils/safeRedirect';
 import { adoptFinderRunFromCookie } from '@/lib/finder/adoptFromCookie';
 import { welcomeFlowPathIfPending } from '@/lib/welcome/server';
+import { APPLE_WEB_CLIENT_ID } from '@/lib/auth/appleClientIds';
+import { storeAppleToken } from '@/lib/auth/appleTokens';
+import type { User } from '@supabase/supabase-js';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,7 +58,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL(`/login?error=${error_code}&message=${encodeURIComponent(error_description || 'Authentication failed')}`, request.url));
   }
 
-  if (!code) {
+  // The iPhone app's Apple sheet signs in on the device, so it arrives here with
+  // a session cookie and no code.
+  const isNativeApple = !code && requestUrl.searchParams.get('native') === 'apple';
+
+  if (!code && !isNativeApple) {
     console.error('❌ No code parameter in callback');
     return NextResponse.redirect(new URL('/login?error=missing_code', request.url));
   }
@@ -79,20 +86,39 @@ export async function GET(request: NextRequest) {
     }
   );
 
-  // Exchange code for session
-  const { data: { session }, error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
+  let user: User;
+  if (code) {
+    // Exchange code for session
+    const { data: { session }, error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
 
-  if (sessionError) {
-    console.error('❌ Error exchanging code for session:', sessionError);
-    return NextResponse.redirect(new URL('/login?error=oauth_failed&message=' + encodeURIComponent(sessionError.message), request.url));
+    if (sessionError) {
+      console.error('❌ Error exchanging code for session:', sessionError);
+      return NextResponse.redirect(new URL('/login?error=oauth_failed&message=' + encodeURIComponent(sessionError.message), request.url));
+    }
+
+    if (!session) {
+      console.error('❌ No session returned after code exchange');
+      return NextResponse.redirect(new URL('/login?error=no_session', request.url));
+    }
+    user = session.user;
+
+    // Apple's token is only handed over now; keep it for revocation on account
+    // deletion. The most recently used identity says which provider this was.
+    const lastIdentity = [...(user.identities ?? [])].sort(
+      (x, y) => Date.parse(y.last_sign_in_at ?? '') - Date.parse(x.last_sign_in_at ?? '')
+    )[0];
+    if (lastIdentity?.provider === 'apple' && session.provider_refresh_token) {
+      await storeAppleToken(user.id, APPLE_WEB_CLIENT_ID, session.provider_refresh_token);
+    }
+  } else {
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) {
+      return NextResponse.redirect(new URL('/login?error=no_session', request.url));
+    }
+    user = data.user;
   }
 
-  if (!session) {
-    console.error('❌ No session returned after code exchange');
-    return NextResponse.redirect(new URL('/login?error=no_session', request.url));
-  }
-
-  const userId = session.user.id;
+  const userId = user.id;
 
   // ── Adopt an anonymous Finder run, BEFORE any role dispatch below ─────────
   //
@@ -106,8 +132,8 @@ export async function GET(request: NextRequest) {
   // Idempotent and silent: a missing cookie is the normal case, and a failed
   // claim leaves an unclaimed row rather than breaking sign-in.
   await adoptFinderRunFromCookie(userId);
-  const userEmail = session.user.email;
-  const oauthProvider = session.user.app_metadata?.provider as string | undefined;
+  const userEmail = user.email;
+  const oauthProvider = user.app_metadata?.provider as string | undefined;
   console.log('✅ Session established for user:', userId, 'email:', userEmail);
 
   // Only treat explicit email verification callbacks as email-confirmation flows.
@@ -143,7 +169,7 @@ export async function GET(request: NextRequest) {
       if (existingProfileByEmail?.role) {
         console.log('✅ Found existing profile by email with role:', existingProfileByEmail.role, '— copying role to current session user');
         // Copy the role (and key fields) onto the NEW OAuth user's profile so their session works
-        await bootstrapProfileIfMissing(session.user);
+        await bootstrapProfileIfMissing(user);
         await serviceClient
           .from('profiles')
           .update({
@@ -164,8 +190,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const metadataRole = session.user.user_metadata?.role ?? null;
-    const { error: bootstrapErr } = await bootstrapProfileIfMissing(session.user);
+    const metadataRole = user.user_metadata?.role ?? null;
+    const { error: bootstrapErr } = await bootstrapProfileIfMissing(user);
     if (bootstrapErr) {
       console.error('❌ Error creating profile:', bootstrapErr.message);
       return NextResponse.redirect(new URL('/login?error=profile_creation_failed', request.url));
@@ -225,7 +251,7 @@ export async function GET(request: NextRequest) {
       }
       console.log('⚠️ No role set, checking user metadata');
       // Try to determine role from user metadata
-      const metadataRole = session.user.user_metadata?.role;
+      const metadataRole = user.user_metadata?.role;
       console.log('📋 User metadata role:', metadataRole);
       
       if (metadataRole === 'tutor') {

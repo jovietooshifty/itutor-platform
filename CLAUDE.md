@@ -111,6 +111,10 @@ CRON_SECRET
 NEXT_PUBLIC_VAPID_PUBLIC_KEY   # Web push notifications
 TOKEN_ENCRYPTION_KEY           # For encrypting OAuth tokens
 PAID_CLASSES_ENABLED           # Feature flag (true/false)
+NEXT_PUBLIC_APPLE_SIGN_IN_ENABLED # Shows "Continue with Apple" (default off)
+APPLE_TEAM_ID                  # With the two below: revokes Apple tokens on account deletion
+APPLE_KEY_ID
+APPLE_PRIVATE_KEY              # Contents of the Sign in with Apple .p8 key
 CLASS_MATCH_WEEK_ENABLED       # Class Match Week on/off (default true)
 USD_PAYOUTS_ENABLED            # Lets tutors elect USD payouts (default false)
 CBTT_RATE_URL                  # Optional override for the CBTT TTD/USD rate source
