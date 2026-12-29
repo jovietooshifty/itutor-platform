@@ -4,7 +4,6 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import SocialLoginButton from '@/components/SocialLoginButton';
-import { useIsIOSApp } from '@/lib/native/useIsIOSApp';
 
 interface SignupFormProps {
   onSwitchMode: () => void;
@@ -25,7 +24,6 @@ function isNetworkError(error: unknown): boolean {
 }
 
 export default function SignupForm({ onSwitchMode, onSuccess, redirectTo }: SignupFormProps) {
-  const isIOS = useIsIOSApp();
   const router = useRouter();
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
@@ -169,8 +167,7 @@ export default function SignupForm({ onSwitchMode, onSuccess, redirectTo }: Sign
         redirectTo="/auth/callback?next=/signup/complete-role"
       />
 
-      {!isIOS && (
-<div className="relative">
+      <div className="relative">
         <div className="absolute inset-0 flex items-center">
           <div className="w-full border-t border-gray-300" />
         </div>
@@ -178,7 +175,6 @@ export default function SignupForm({ onSwitchMode, onSuccess, redirectTo }: Sign
           <span className="bg-white px-2 text-gray-500">or continue with email</span>
         </div>
       </div>
-)}
 
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm">

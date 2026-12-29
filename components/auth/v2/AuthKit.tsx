@@ -28,7 +28,7 @@ import '@/components/ui/ds-tokens.css';
 import { DS_ROOT_CLASS } from '@/components/ui';
 import { supabase } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
-import { useIsIOSApp } from '@/lib/native/useIsIOSApp';
+import AppleButton from '@/components/auth/AppleButton';
 
 export type AuthRole = 'student' | 'parent' | 'tutor';
 
@@ -202,8 +202,6 @@ export function Spinner() {
 }
 
 export function OrDivider() {
-  // Nothing to divide when the iPhone app hides Google sign-in.
-  if (useIsIOSApp()) return null;
   return (
     <div className="flex items-center gap-3" role="separator">
       <span className="h-[1.5px] flex-1 bg-border" />
@@ -408,7 +406,6 @@ export function LegalLine({ role }: { role: AuthRole }) {
 export function GoogleButton({ redirect, label = 'Continue with Google' }: { redirect: string | null; label?: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const isIOS = useIsIOSApp();
   const go = async () => {
     setBusy(true);
     setErr('');
@@ -434,7 +431,6 @@ export function GoogleButton({ redirect, label = 'Continue with Google' }: { red
       setBusy(false);
     }
   };
-  if (isIOS) return null;
   return (
     <div>
       <AuthButton tone="outline" onClick={go} busy={busy}>
@@ -443,6 +439,7 @@ export function GoogleButton({ redirect, label = 'Continue with Google' }: { red
         {label}
       </AuthButton>
       {err && <p className="mt-1 text-center text-[14px] font-bold text-danger">{err}</p>}
+      <AppleButton redirect={redirect} />
     </div>
   );
 }

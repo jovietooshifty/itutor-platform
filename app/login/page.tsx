@@ -11,7 +11,7 @@ import { supabase } from '@/lib/supabase/client';
 import { passwordLogin } from '@/lib/auth/passwordLogin';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import LoginV2 from '@/components/auth/v2/LoginV2';
-import { useIsIOSApp } from '@/lib/native/useIsIOSApp';
+import AppleButton from '@/components/auth/AppleButton';
 
 /** The new UI's log-in (Figma LG01/LG02) when the flag is on; the old page otherwise. */
 export default function LoginPage() {
@@ -19,7 +19,6 @@ export default function LoginPage() {
 }
 
 function LegacyLoginPage() {
-  const isIOS = useIsIOSApp();
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectParam = searchParams.get('redirect');
@@ -157,14 +156,12 @@ function LegacyLoginPage() {
               {/* Google */}
               <GoogleOAuthButton className="mt-6" />
 
-              {!isIOS && (
-<div className="relative my-5">
+              <div className="relative my-5">
                 <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-gray-200" /></div>
                 <div className="relative flex justify-center text-xs uppercase">
                   <span className="bg-white px-2 text-gray-400">or</span>
                 </div>
               </div>
-)}
 
               <form onSubmit={handleLogin} className="space-y-4">
                 <div className="space-y-1.5">
@@ -237,7 +234,6 @@ function GoogleOAuthButton({ className }: { className?: string }) {
   // Read here rather than taking a prop — this is its own component, so the
   // page's redirectParam is not in scope.
   const redirectParam = useSearchParams().get('redirect');
-  const isIOS = useIsIOSApp();
 
   const handleGoogleLogin = async () => {
     setGoogleLoading(true);
@@ -266,8 +262,6 @@ function GoogleOAuthButton({ className }: { className?: string }) {
     if (error) { setGoogleError('Failed to connect with Google. Please try again.'); setGoogleLoading(false); }
   };
 
-  if (isIOS) return null;
-
   return (
     <div className={className}>
       <button type="button" onClick={handleGoogleLogin} disabled={googleLoading}
@@ -283,6 +277,7 @@ function GoogleOAuthButton({ className }: { className?: string }) {
         {googleLoading ? 'Connecting…' : 'Continue with Google'}
       </button>
       {googleError && <p className="mt-1.5 text-center text-xs text-red-500">{googleError}</p>}
+      <AppleButton redirect={redirectParam} />
     </div>
   );
 }

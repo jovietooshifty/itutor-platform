@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import CompleteRoleV2 from '@/components/auth/v2/CompleteRoleV2';
 import { parsePhone } from '@/lib/welcome/answers';
+import AppleNameGate from '@/components/auth/AppleNameGate';
 
 type UserRole = 'student' | 'tutor' | 'parent';
 
@@ -54,7 +55,7 @@ const TUTOR_SUBJECT_LIST = [
   'SEA Mathematics', 'SEA English', 'SEA Creative Writing', 'SEA Science',
 ];
 
-export default function CompleteRolePage() {
+function CompleteRole() {
   const router = useRouter();
 
   const [userId, setUserId] = useState<string | null>(null);
@@ -527,5 +528,13 @@ export default function CompleteRolePage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function CompleteRolePage() {
+  return (
+    <AppleNameGate>
+      <CompleteRole />
+    </AppleNameGate>
   );
 }

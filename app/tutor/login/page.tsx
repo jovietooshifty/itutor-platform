@@ -4,7 +4,6 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import SocialLoginButton from '@/components/SocialLoginButton';
-import { useIsIOSApp } from '@/lib/native/useIsIOSApp';
 
 // Helper function to detect network errors
 function isNetworkError(error: unknown): boolean {
@@ -22,7 +21,6 @@ function isNetworkError(error: unknown): boolean {
 }
 
 export default function TutorLoginPage() {
-  const isIOS = useIsIOSApp();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
@@ -108,8 +106,7 @@ export default function TutorLoginPage() {
 
         <div className="mb-6 space-y-3">
           <SocialLoginButton provider="google" mode="login" />
-          {!isIOS && (
-<div className="relative">
+          <div className="relative">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-gray-300" />
             </div>
@@ -117,7 +114,6 @@ export default function TutorLoginPage() {
               <span className="bg-white px-2 text-gray-500">or continue with email</span>
             </div>
           </div>
-)}
         </div>
 
         <form onSubmit={handleLogin} className="space-y-6">

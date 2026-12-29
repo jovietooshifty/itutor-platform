@@ -194,7 +194,7 @@ export async function GET(request: NextRequest) {
     if (!role) {
       // For Google users, check if there's another profile with the same email that has a role
       // (handles case where the same person has both email/password and Google accounts)
-      if (oauthProvider === 'google' && userEmail) {
+      if ((oauthProvider === 'google' || oauthProvider === 'apple') && userEmail) {
         const serviceClient = getServiceClient();
         const { data: emailProfile } = await serviceClient
           .from('profiles')
