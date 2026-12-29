@@ -7,6 +7,7 @@ import { AuthProvider } from '@/components/AuthProvider';
 import SuppressHydrationWarnings from '@/components/SuppressHydrationWarnings';
 import ImpersonationBanner from '@/components/admin/ImpersonationBanner';
 import NativeAppBridge from '@/components/native/NativeAppBridge';
+import NativeNotificationPrompt from '@/components/native/NativeNotificationPrompt';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-display', display: 'swap' });
@@ -109,6 +110,7 @@ export default function RootLayout({
         <SuppressHydrationWarnings />
         <MobileViewportGuard />
         <NativeAppBridge />
+        <NativeNotificationPrompt />
         <AuthProvider>
           {children}
           <ImpersonationBanner />

@@ -15,8 +15,10 @@
  * The parent card is only offered while parent accounts are switched on.
  */
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import { isNativeApp } from '@/lib/native/platform';
 import { AuthFrame, AuthMain, AuthTitle, AuthTopBar, ROLE_TAG, ULink, type AuthRole } from './AuthKit';
 
 const CARDS: { role: AuthRole; tag: string; title: string; detail: string }[] = [
@@ -48,6 +50,10 @@ export default function RolePickerV2({
   redirect: string | null;
 }) {
   const carry = redirect ? `&redirect=${encodeURIComponent(redirect)}` : '';
+  // Inside the app a teacher starts on the teacher welcome (Figma TO01), not
+  // the account form. Read after mount so the server and first client render agree.
+  const [native, setNative] = useState(false);
+  useEffect(() => setNative(isNativeApp()), []);
   return (
     <AuthFrame tone="brand">
       <AuthTopBar backHref="/" />
@@ -61,7 +67,7 @@ export default function RolePickerV2({
         {CARDS.filter((c) => c.role !== 'parent' || parentAccounts).map((c) => (
           <Link
             key={c.role}
-            href={`/signup?role=${c.role}${carry}`}
+            href={native && c.role === 'tutor' ? `/app/teach${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ''}` : `/signup?role=${c.role}${carry}`}
             className={cn(
               'group flex min-h-[112px] overflow-hidden rounded-[10px] bw-bold border-ink bg-surface-card text-left',
               'shadow-[0_4px_0_rgb(var(--ds-ink))] transition-[transform,box-shadow] duration-[90ms] ease-[cubic-bezier(.23,1,.32,1)]',

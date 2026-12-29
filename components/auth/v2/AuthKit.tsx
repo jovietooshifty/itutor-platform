@@ -20,8 +20,9 @@
 
 import { startNativeOAuth } from '@/lib/native/oauth';
 import { isNativeApp } from '@/lib/native/platform';
+import { NATIVE_INTRO } from '@/lib/native/entry';
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { EyeSlash, WarningCircle } from '@phosphor-icons/react';
 import '@/components/ui/ds-tokens.css';
 import { DS_ROOT_CLASS } from '@/components/ui';
@@ -92,6 +93,12 @@ export function AuthTopBar({
   );
   const cls =
     'grid h-11 w-11 shrink-0 place-items-center rounded-full focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-ink';
+  // `/` is the website's landing page. In the app, Back to it means back to the
+  // intro slides. Read after mount so the server and first client render agree.
+  const [native, setNative] = useState(false);
+  useEffect(() => setNative(isNativeApp()), []);
+  const target = backHref ?? '/';
+  const toIntro = native && target === '/';
   return (
     <div className="flex h-[60px] shrink-0 items-center gap-ds-2 pl-1 pr-4">
       {noBack ? (
@@ -101,7 +108,7 @@ export function AuthTopBar({
           {icon}
         </button>
       ) : (
-        <Link href={backHref ?? '/'} aria-label="Back" className={cls}>
+        <Link href={toIntro ? NATIVE_INTRO : target} replace={toIntro} aria-label="Back" className={cls}>
           {icon}
         </Link>
       )}

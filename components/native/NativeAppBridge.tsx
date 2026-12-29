@@ -4,8 +4,13 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { isNativeApp, getNativePlatform } from '@/lib/native/platform';
 import { resolveNativeAuthCallback } from '@/lib/native/oauth';
+import { getPushPermission, registerNativePushToken } from '@/lib/native/push';
+import { NATIVE_HOME, NATIVE_INTRO } from '@/lib/native/entry';
 
 const TOKEN_STORAGE_KEY = 'itutor_push_token_native_v1';
+
+/** Screens with nothing behind them: Back leaves the app. */
+const ROOT_SCREENS = [NATIVE_HOME, '/student/dashboard', '/parent/dashboard', '/tutor/dashboard'];
 
 /**
  * Everything the Capacitor shell needs that the web app does not: splash,
@@ -60,7 +65,12 @@ export default function NativeAppBridge() {
       // leave the app at the first page, matching every other Android app.
       await register(
         App.addListener('backButton', ({ canGoBack }) => {
-          if (canGoBack && window.history.length > 1) window.history.back();
+          const { pathname } = window.location;
+          // The intro slides and the signed-in home are where the app starts.
+          if (ROOT_SCREENS.includes(pathname)) App.exitApp();
+          // Behind log in is the intro, never the account that just signed out.
+          else if (pathname === '/login') window.location.replace(NATIVE_INTRO);
+          else if (canGoBack && window.history.length > 1) window.history.back();
           else App.exitApp();
         })
       );
@@ -121,25 +131,9 @@ async function setUpPush(
     })
   );
 
-  const { receive } = await FirebaseMessaging.requestPermissions();
-  if (receive !== 'granted') return;
-
-  const { token } = await FirebaseMessaging.getToken();
-  if (!token) return;
-
-  // Re-post an unchanged token too: the route touches last_used_at, which is
-  // how stale devices get pruned.
-  const res = await fetch('/api/push-tokens/register', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token, platform }),
-  });
-
-  if (res.ok) {
-    try {
-      window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
-    } catch {
-      /* private mode */
-    }
-  }
+  // Do NOT ask for permission here. The system dialog is raised from the
+  // "Never miss a class" screen (OB11, /app/notifications), once the person has
+  // seen why; see components/native/NativeNotificationPrompt. A device that has
+  // already said yes just registers its token.
+  if ((await getPushPermission()) === 'granted') await registerNativePushToken();
 }
