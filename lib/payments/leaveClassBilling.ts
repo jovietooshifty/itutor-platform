@@ -74,6 +74,27 @@ export async function stopSubscriptionBilling(
     return { ok: true, subscriptionId, status: updated.status, cancelAt: updated.cancel_at ?? null, alreadyStopped: false };
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Stripe request failed';
+    // Stripe has no such subscription: there is nothing that can charge.
+    if (isMissing(e)) {
+      return { ok: true, subscriptionId, status: 'missing', cancelAt: null, alreadyStopped: true };
+    }
+    // A second request (double click, two tabs) may have stopped it first:
+    // look again before reporting failure.
+    try {
+      const again = await stripe.subscriptions.retrieve(subscriptionId);
+      if (ENDED.has(again.status) || (mode === 'period_end' && billingStopped(again))) {
+        return { ok: true, subscriptionId, status: again.status, cancelAt: again.cancel_at ?? null, alreadyStopped: true };
+      }
+    } catch (e2) {
+      if (isMissing(e2)) {
+        return { ok: true, subscriptionId, status: 'missing', cancelAt: null, alreadyStopped: true };
+      }
+    }
     return { ok: false, subscriptionId, error: message };
   }
+}
+
+function isMissing(e: unknown): boolean {
+  const err = e as { code?: string; message?: string } | null;
+  return err?.code === 'resource_missing' || /no such subscription/i.test(err?.message ?? '');
 }

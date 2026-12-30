@@ -289,6 +289,17 @@ async function handleSelfLeave(
       });
     }
 
+    // Already scheduled (a repeated request): Stripe is confirmed above, so
+    // just say so again without sending the notices twice.
+    if (subEnrollment.cancel_at_period_end) {
+      return NextResponse.json({
+        success: true,
+        immediate: false,
+        access_until: subEnrollment.current_period_end,
+        note: 'Subscription cancellation already scheduled.',
+      });
+    }
+
     // Cancel subscription only — keep access until period end
     if (!subEnrollment.cancel_at_period_end) {
       const { error: schedErr } = await admin
@@ -333,13 +344,20 @@ async function handleSelfLeave(
   }
 
   // No active subscription — just remove from class immediately
-  const { error } = await admin
+  const { data: removed, error } = await admin
     .from('group_members')
     .delete()
     .eq('group_id', groupId)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .select('user_id');
 
   if (error) throw error;
+
+  // Not a member any more (a repeated request, or already removed): done,
+  // without sending the "left" notices a second time.
+  if (!removed || removed.length === 0) {
+    return NextResponse.json({ success: true, immediate: true, already_left: true });
+  }
 
   await admin.from('notifications').insert({
     user_id: userId,
