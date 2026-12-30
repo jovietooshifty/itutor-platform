@@ -99,10 +99,8 @@ export default function SocialLoginButton({
         provider: provider,
         options: {
           redirectTo: redirectUrl,
-          queryParams: {
-            access_type: 'offline',
-            prompt: 'consent',
-          },
+          // Google-only settings.
+          queryParams: provider === 'google' ? { access_type: 'offline', prompt: 'consent' } : undefined,
         },
       });
 
