@@ -21,6 +21,8 @@ function builder(table: string) {
     update: (v: any) => ((op = 'update'), (values = v), b),
     delete: () => ((op = 'delete'), b),
     insert: (v: any) => ((op = 'insert'), (values = v), b),
+    order: () => b,
+    limit: () => b,
     maybeSingle: () => ((single = 'maybe'), b),
     single: () => ((single = 'one'), b),
     then: (res: any, rej: any) => Promise.resolve(run()).then(res, rej),
@@ -77,12 +79,12 @@ const fakeStripe = {
 };
 
 vi.mock('@/lib/supabase/server', () => ({
-  getServerClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: STUDENT, email: 's@example.com' } }, error: null }) } }),
+  getServerClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: actingUser, email: 'x@example.com' } }, error: null }) } }),
   getServiceClient: () => admin,
 }));
 vi.mock('@/lib/payments/stripeClient', () => ({ getStripeClient: () => fakeStripe }));
 vi.mock('@/lib/auth/groupAccess', () => ({
-  resolveGroupActor: async () => ({ actingAsTutor: false }),
+  resolveGroupActor: async () => ({ actingAsTutor: actingUser === TUTOR }),
   auditAdminOverride: async () => {},
 }));
 vi.mock('@/lib/server/classRequestNotify', () => ({
@@ -95,6 +97,8 @@ vi.mock('@/lib/analytics/track', () => ({ trackForUser: async () => {} }));
 vi.mock('@/lib/customerio/sync', () => ({ syncProfileNow: async () => {} }));
 
 const STUDENT = 'student-1';
+const TUTOR = 'tutor-1';
+let actingUser = STUDENT;
 const GROUP = 'group-1';
 const SUB = 'sub_live_1';
 const PERIOD_END = 1_798_000_000;
@@ -105,8 +109,11 @@ beforeEach(() => {
   for (const k of Object.keys(stripeState)) delete stripeState[k];
   stripeCalls.length = 0;
   stripeFails = false;
+  actingUser = STUDENT;
+  db.group_removals = [];
+  db.subscription_payments = [];
   db.groups = [{ id: GROUP, tutor_id: 'tutor-1', name: 'CSEC Maths' }];
-  db.group_members = [{ group_id: GROUP, user_id: STUDENT }];
+  db.group_members = [{ group_id: GROUP, user_id: STUDENT, status: 'approved' }];
   db.group_enrollments = [
     {
       id: 'enr-1',
@@ -250,6 +257,52 @@ describe('edge cases', () => {
     const r = await leave(true);
     expect(r.status).toBe(200);
     expect(db.group_enrollments[0].status).toBe('CANCELLED');
+  });
+});
+
+async function removeByTutor() {
+  actingUser = TUTOR;
+  const { DELETE } = await import('@/app/api/groups/[groupId]/members/[userId]/route');
+  const req = new Request(`http://x/api/groups/${GROUP}/members/${STUDENT}`, { method: 'DELETE' });
+  const res = await DELETE(req as any, { params: Promise.resolve({ groupId: GROUP, userId: STUDENT }) } as any);
+  return { status: res.status, body: await res.json() };
+}
+
+describe('a tutor removing a student stops Stripe billing', () => {
+  it('cancels the Stripe subscription now, then cancels the enrolment and removes the member', async () => {
+    const r = await removeByTutor();
+    expect(r.status).toBe(200);
+    expect(stripeCalls).toContain(`cancel ${SUB}`);
+    expect(stripeState[SUB].status).toBe('canceled');
+    expect(db.group_enrollments[0]).toMatchObject({ status: 'CANCELLED' });
+    expect(db.group_members[0]).toMatchObject({ status: 'removed' });
+  });
+
+  it('when Stripe fails: error for the tutor, and nothing changes, so they can retry', async () => {
+    stripeFails = true;
+    const r = await removeByTutor();
+    expect(r.status).toBe(502);
+    expect(r.body.error).toMatch(/could not cancel this student's payments/i);
+    expect(db.group_enrollments[0]).toMatchObject({ status: 'ACTIVE' });
+    expect(db.group_members[0]).toMatchObject({ status: 'approved' });
+    expect(db.group_removals).toHaveLength(0);
+    expect(db.notifications).toHaveLength(0);
+
+    stripeFails = false;
+    expect((await removeByTutor()).status).toBe(200);
+    expect(stripeState[SUB].status).toBe('canceled');
+  });
+
+  it('removing twice is safe', async () => {
+    expect((await removeByTutor()).status).toBe(200);
+    expect((await removeByTutor()).status).toBe(200);
+    expect(stripeState[SUB].status).toBe('canceled');
+  });
+
+  it('also cancels for a suspended student', async () => {
+    db.group_enrollments[0].status = 'SUSPENDED';
+    expect((await removeByTutor()).status).toBe(200);
+    expect(stripeState[SUB].status).toBe('canceled');
   });
 });
 

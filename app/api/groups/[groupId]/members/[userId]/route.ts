@@ -375,7 +375,7 @@ async function handleSelfLeave(
 
 /**
  * Stops Stripe billing for every subscription this student has for this
- * class. Rows already cancelled in our database are included on purpose:
+ * class. Used when the student leaves and when a tutor removes them. Rows already cancelled in our database are included on purpose:
  * before this fix, leaving cancelled the row but not Stripe. Subscriptions
  * Stripe has already ended count as success, so this is safe to repeat.
  */
@@ -420,6 +420,22 @@ async function handleTutorRemoval(
     tutorId: string;
   }
 ) {
+  // 0. Stop Stripe billing FIRST. Removal used to cancel only our records, so
+  // Stripe kept charging the removed student. Removal is immediate, so the
+  // subscription is cancelled now. If Stripe does not confirm, nothing here
+  // changes and the tutor can simply try again. A repeat is safe: a
+  // subscription Stripe already ended counts as stopped.
+  const stopped = await stopStripeBillingForLeave(admin, args.groupId, args.studentId, 'now');
+  if (!stopped.ok) {
+    return NextResponse.json(
+      {
+        error: "We could not cancel this student's payments with Stripe, so they have not been removed. Nothing was changed. Please try again.",
+        detail: stopped.error,
+      },
+      { status: 502 }
+    );
+  }
+
   // 1. Find the subscription enrollment for this student
   const { data: subEnrollment } = await admin
     .from('group_enrollments')
