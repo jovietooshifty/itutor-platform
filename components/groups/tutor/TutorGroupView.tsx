@@ -169,7 +169,13 @@ export default function TutorGroupView({ group, currentUserId, onGroupUpdated }:
   const handleRosterRemove = async () => {
     if (!removeTarget) return;
     try {
-      await fetch(`/api/groups/${group.id}/members/${removeTarget.userId}`, { method: 'DELETE' });
+      const res = await fetch(`/api/groups/${group.id}/members/${removeTarget.userId}`, { method: 'DELETE' });
+      if (!res.ok) {
+        // e.g. Stripe could not cancel their payments: nothing was changed.
+        const payload = await res.json().catch(() => ({}));
+        alert(payload?.error || 'Could not remove this student. Nothing was changed. Please try again.');
+        return;
+      }
       fetchMembers();
     } finally {
       setRemoveTarget(null);
