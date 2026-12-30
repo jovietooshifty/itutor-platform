@@ -5,6 +5,8 @@ import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
 import { notifyParentsChildLeftClass, notifyStudentTutorApprovedJoin } from '@/lib/server/classRequestNotify';
 import { isPaidGroup } from '@/lib/payments/groupPricing';
 import { refundCourseFee } from '@/lib/payments/courseFeeRefund';
+import { getStripeClient } from '@/lib/payments/stripeClient';
+import { type StopBillingMode, stopSubscriptionBilling } from '@/lib/payments/leaveClassBilling';
 import { trackForUser } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { syncProfileNow } from '@/lib/customerio/sync';
@@ -222,10 +224,30 @@ async function handleSelfLeave(
     .in('status', ['ACTIVE', 'GRACE'])
     .maybeSingle();
 
+  // Stop Stripe billing FIRST, for every subscription this student has for
+  // this class (including one left on an older enrolment row). Leaving used
+  // to change only our database, so Stripe kept charging. If Stripe does not
+  // confirm, nothing here changes and the student can simply try again.
+  const stopped = await stopStripeBillingForLeave(
+    admin,
+    groupId,
+    userId,
+    subEnrollment && !immediate ? 'period_end' : 'now'
+  );
+  if (!stopped.ok) {
+    return NextResponse.json(
+      {
+        error: 'We could not cancel your payments with Stripe, so you have not left the class. Nothing was changed. Please try again.',
+        detail: stopped.error,
+      },
+      { status: 502 }
+    );
+  }
+
   if (subEnrollment) {
     if (immediate) {
       // Cancel subscription AND remove access immediately
-      await admin
+      const { error: cancelErr } = await admin
         .from('group_enrollments')
         .update({
           status: 'CANCELLED',
@@ -233,6 +255,14 @@ async function handleSelfLeave(
           cancelled_at: new Date().toISOString(),
         })
         .eq('id', subEnrollment.id);
+      if (cancelErr) {
+        // Stripe is already cancelled (a retry is safe: it sees that and
+        // carries on), so only our record needs another try.
+        return NextResponse.json(
+          { error: 'Your payments are cancelled, but we could not finish removing you from the class. Please try again.' },
+          { status: 500 }
+        );
+      }
 
       await admin
         .from('group_members')
@@ -261,10 +291,16 @@ async function handleSelfLeave(
 
     // Cancel subscription only — keep access until period end
     if (!subEnrollment.cancel_at_period_end) {
-      await admin
+      const { error: schedErr } = await admin
         .from('group_enrollments')
         .update({ cancel_at_period_end: true, cancelled_at: new Date().toISOString() })
         .eq('id', subEnrollment.id);
+      if (schedErr) {
+        return NextResponse.json(
+          { error: 'Your payments are stopped, but we could not save the change to your class. Please try again.' },
+          { status: 500 }
+        );
+      }
     }
 
     const accessUntil = subEnrollment.current_period_end
@@ -317,6 +353,42 @@ async function handleSelfLeave(
   await tellParents(null);
 
   return NextResponse.json({ success: true, immediate: true });
+}
+
+/**
+ * Stops Stripe billing for every subscription this student has for this
+ * class. Rows already cancelled in our database are included on purpose:
+ * before this fix, leaving cancelled the row but not Stripe. Subscriptions
+ * Stripe has already ended count as success, so this is safe to repeat.
+ */
+async function stopStripeBillingForLeave(
+  admin: any,
+  groupId: string,
+  userId: string,
+  mode: StopBillingMode
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { data: rows, error } = await admin
+    .from('group_enrollments')
+    .select('id, stripe_subscription_id')
+    .eq('group_id', groupId)
+    .eq('student_id', userId)
+    .not('stripe_subscription_id', 'is', null);
+  if (error) return { ok: false, error: `Could not read the enrolment: ${error.message}` };
+
+  const subIds = Array.from(
+    new Set(((rows ?? []) as { stripe_subscription_id: string | null }[]).map((r) => r.stripe_subscription_id).filter(Boolean))
+  ) as string[];
+  if (subIds.length === 0) return { ok: true };
+
+  const stripe = getStripeClient();
+  for (const id of subIds) {
+    const r = await stopSubscriptionBilling(stripe, id, mode);
+    if (!r.ok) {
+      console.error('[members DELETE] Stripe did not stop billing', { groupId, userId, subscription: id, error: r.error });
+      return { ok: false, error: r.error };
+    }
+  }
+  return { ok: true };
 }
 
 // ─── Tutor removal ─────────────────────────────────────────────────────────────
