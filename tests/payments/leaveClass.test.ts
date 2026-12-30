@@ -38,7 +38,7 @@ function builder(table: string) {
     }
     if (op === 'delete') {
       db[table] = rows.filter((r) => !hit.includes(r));
-      return { data: null, error: null };
+      return { data: hit, error: null };
     }
     if (single) return { data: hit[0] ?? null, error: null };
     return { data: hit, error: null };
@@ -56,11 +56,13 @@ const fakeStripe = {
     retrieve: async (id: string) => {
       stripeCalls.push(`retrieve ${id}`);
       if (stripeFails) throw new Error('Stripe is unavailable');
+      if (!stripeState[id]) throw Object.assign(new Error(`No such subscription: '${id}'`), { code: 'resource_missing' });
       return { ...stripeState[id] };
     },
     cancel: async (id: string) => {
       stripeCalls.push(`cancel ${id}`);
       if (stripeFails) throw new Error('Stripe is unavailable');
+      if (stripeState[id].status === 'canceled') throw new Error('This subscription is already canceled.');
       stripeState[id] = { ...stripeState[id], status: 'canceled' };
       return { ...stripeState[id] };
     },
@@ -190,6 +192,63 @@ describe('leaving a class stops Stripe billing', () => {
     const r = await leave(true);
     expect(r.status).toBe(200);
     expect(stripeCalls).toEqual([`retrieve ${SUB}`]);
+  });
+});
+
+describe('edge cases', () => {
+  it('a class with no subscription: leaves without calling Stripe', async () => {
+    db.group_enrollments = [];
+    const r = await leave(true);
+    expect(r.status).toBe(200);
+    expect(stripeCalls).toEqual([]);
+    expect(db.group_members).toHaveLength(0);
+    expect(db.notifications).toHaveLength(1);
+  });
+
+  it('the request sent twice (Leave class now): both succeed, notices sent once', async () => {
+    expect((await leave(true)).status).toBe(200);
+    const second = await leave(true);
+    expect(second.status).toBe(200);
+    expect(second.body.already_left).toBe(true);
+    expect(db.notifications).toHaveLength(1);
+  });
+
+  it('the request sent twice (Stop payments): both succeed, notices sent once', async () => {
+    expect((await leave(false)).status).toBe(200);
+    expect((await leave(false)).status).toBe(200);
+    expect(stripeState[SUB].cancel_at).toBe(PERIOD_END);
+    expect(db.notifications).toHaveLength(1);
+  });
+
+  it('two requests at once: the second finds Stripe already cancelled and still succeeds', async () => {
+    const { stopSubscriptionBilling } = await import('@/lib/payments/leaveClassBilling');
+    let n = 0;
+    const racing = {
+      subscriptions: {
+        // The second request read "active", then the first one cancelled it.
+        retrieve: async () => (n++ === 0 ? { ...stripeState[SUB] } : { ...stripeState[SUB], status: 'canceled' }),
+        cancel: async () => {
+          throw new Error('This subscription is already canceled.');
+        },
+        update: async () => ({}),
+      },
+    } as any;
+    const r = await stopSubscriptionBilling(racing, SUB, 'now');
+    expect(r).toMatchObject({ ok: true, alreadyStopped: true });
+  });
+
+  it('an incomplete subscription (first payment never made) is cancelled outright', async () => {
+    stripeState[SUB].status = 'incomplete';
+    const r = await leave(false);
+    expect(r.status).toBe(200);
+    expect(stripeState[SUB].status).toBe('canceled');
+  });
+
+  it('a subscription id Stripe does not know cannot charge: the student can still leave', async () => {
+    delete stripeState[SUB];
+    const r = await leave(true);
+    expect(r.status).toBe(200);
+    expect(db.group_enrollments[0].status).toBe('CANCELLED');
   });
 });
 
