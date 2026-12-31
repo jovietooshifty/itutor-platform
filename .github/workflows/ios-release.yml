@@ -32,32 +32,60 @@ jobs:
           printf '%s' "$KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
       - run: npm ci --no-audit --no-fund
       - run: npx cap sync ios
+      # The team has no registered devices, so Xcode cannot make the development
+      # profile a signed archive needs. Archive unsigned; the export below signs
+      # for the App Store, which needs no devices.
       - name: Archive
         run: |
           xcodebuild archive \
             -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
-            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" \
+            CODE_SIGNING_ALLOWED=NO \
             DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="${{ github.run_number }}"
-      - name: Upload to TestFlight
+      # An unsigned archive carries no entitlements, and the export keeps only
+      # what it finds. A placeholder signature records them.
+      - name: Record the entitlements
         run: |
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          cp ios/App/App/App.entitlements "$RUNNER_TEMP/App.entitlements"
+          /usr/libexec/PlistBuddy -c "Set :aps-environment production" "$RUNNER_TEMP/App.entitlements"
+          codesign --force --sign - --entitlements "$RUNNER_TEMP/App.entitlements" \
+            "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+      - name: Sign for the App Store
+        run: |
+          for destination in export upload; do
+            cat > "$RUNNER_TEMP/$destination.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>$destination</string>
             <key>teamID</key><string>$TEAM_ID</string>
             <key>signingStyle</key><string>automatic</string>
           </dict></plist>
           PLIST
+          done
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
             -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+      - name: Check the signed app kept its entitlements
+        run: |
+          unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
+          codesign -d --entitlements - --xml "$RUNNER_TEMP/ipa/Payload/App.app" > "$RUNNER_TEMP/signed.plist"
+          plutil -p "$RUNNER_TEMP/signed.plist"
+          for key in com.apple.developer.applesignin com.apple.developer.associated-domains aps-environment; do
+            grep -q "$key" "$RUNNER_TEMP/signed.plist" || { echo "Missing entitlement: $key"; exit 1; }
+          done
+      - name: Upload to TestFlight
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/upload.plist" \
+            -exportPath "$RUNNER_TEMP/upload" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
             -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
