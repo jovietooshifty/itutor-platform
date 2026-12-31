@@ -46,10 +46,6 @@ const SECTIONS = [
     body: 'You keep ownership of what you post, send or upload. You give iTutor permission to store and show it so that the platform can work, for example showing your class materials to your students. You are responsible for having the right to share it, including any student work.',
   },
   {
-    title: 'AI Marking Tool',
-    body: 'Where the AI marking tool is available, it sends the papers you choose to Google Gemini, only after you give permission. You must have the right to share those papers. AI marks can be wrong, and you must check them before relying on them.',
-  },
-  {
     title: 'Deleting Your Account',
     body: 'You can delete your account at any time from your account settings. If a paid class or lesson is still running, or money is still owed to or from your account, you will be asked to settle that first. We keep the payment records that the law and our accounts require.',
   },

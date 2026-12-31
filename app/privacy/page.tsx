@@ -23,11 +23,7 @@ const SECTIONS = [
   },
   {
     title: 'Service Providers We Share With',
-    body: 'We share only what each needs: Supabase (database, sign-in and file storage), Vercel (hosting), Stripe (payments), Didit (identity checks), Resend and Customer.io (email), Google Firebase (notifications), Google and Apple (sign-in), Google Meet and Zoom (video lessons), and Google Gemini (AI marking, only with permission). We require providers to protect your data to at least the standard in this policy. We may also disclose information where the law requires it.',
-  },
-  {
-    title: 'AI Marking',
-    body: 'If a tutor uses the AI marking tool, the marking scheme, the student\'s answer papers and any name on them are sent to Google Gemini to produce marks. This happens only after the tutor gives permission. Parents and students who do not want their work marked this way can tell the tutor or email privacy@myitutor.com.',
+    body: 'We share only what each needs: Supabase (database, sign-in and file storage), Vercel (hosting), Stripe (payments), Didit (identity checks), Resend and Customer.io (email), Google Firebase (notifications), Google and Apple (sign-in), and Google Meet and Zoom (video lessons). We require providers to protect your data to at least the standard in this policy. We may also disclose information where the law requires it.',
   },
   {
     title: 'What Others Can See',
