@@ -103,6 +103,9 @@ function saveSessions(sessions: GradingSession[]) {
 
 const AI_USE_LIMIT = 2;
 
+const AI_CONSENT_QUESTION =
+  'iTutor sends the marking scheme and the student papers to Google Gemini, an AI service run by Google, to mark them.\n\nOnly continue if you have permission to share these papers. Remove names you do not want sent.\n\nSend them to Google Gemini?';
+
 export default function ToolsAiPage() {
   if (isAiFeatureInMaintenance()) {
     return (
@@ -239,6 +242,8 @@ function ToolsAiPageContent() {
   };
 
   const startGrading = async () => {
+    // Explicit permission before any paper goes to an outside AI service (App Store 5.1.2(i)).
+    if (!window.confirm(AI_CONSENT_QUESTION)) return;
     if (!canGrade || !answerKey) return;
     const capturedContext = lessonContext;
     const capturedTotalMarks = totalMarks;
@@ -286,6 +291,7 @@ function ToolsAiPageContent() {
         console.log(`[iTutor AI] Marking ${stu.name} (${i + 1}/${targets.length}), file: ${studentPaper.name}`);
         const fd = new FormData();
         fd.append('answer_key', answerKey);
+        fd.append('ai_consent', 'yes');
         fd.append('student_paper', studentPaper);
         fd.append('student_name', stu.name);
         fd.append('total_marks', String(capturedTotalMarks));
