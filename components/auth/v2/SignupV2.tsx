@@ -62,6 +62,7 @@ import {
 import RolePickerV2 from './RolePickerV2';
 import SchoolPickerV2 from './SchoolPickerV2';
 import { useParentAccountsFlag } from './useParentAccountsFlag';
+import AgeGate, { useStudentAge } from './AgeGate';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
 const ROLE_WORD: Record<AuthRole, string> = { student: 'student', parent: 'parent', tutor: 'teacher' };
@@ -97,6 +98,8 @@ function AccountFlow({ role }: { role: AuthRole }) {
    * a class link) means another flow sent them, and wins. A Finder that is
    * switched off (enabled: false) never redirects.
    */
+  const studentAge = useStudentAge();
+  const parentAccounts = useParentAccountsFlag();
   const learner = role === 'student' || role === 'parent';
   const sendToFinder =
     learner && f.step === 'details' && !f.redirectParam && f.finder?.enabled === true && !f.finder.hasRun;
@@ -122,6 +125,10 @@ function AccountFlow({ role }: { role: AuthRole }) {
         </AuthMain>
       </AuthFrame>
     );
+  }
+
+  if (role === 'student' && f.step === 'details' && !studentAge.oldEnough) {
+    return <AgeGate age={studentAge.age} onAge={studentAge.save} parentAccounts={parentAccounts} backHref="/signup" />;
   }
 
   if (f.step === 'verify') return <VerifyStep f={f} role={role} />;
