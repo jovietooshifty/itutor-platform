@@ -103,7 +103,7 @@ export function PublicDocShell({ children, width = 'reading', className }: Publi
             </Link>
           ))}
           <span className="inline-flex min-h-11 items-center text-[13px] text-ink-muted">
-            © {new Date().getFullYear()} Astronova Technologies Ltd.
+            © {new Date().getFullYear()} Nimbyl LLC.
           </span>
         </footer>
       </main>

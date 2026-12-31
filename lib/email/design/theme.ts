@@ -124,12 +124,12 @@ export const socialLinks = [
   { label: 'LinkedIn',  href: 'https://www.linkedin.com/company/myitutor/', icon: 'https://img.icons8.com/ios-filled/50/ffffff/linkedin.png' },
 ] as const;
 
-/** The legal footer. Astronova Technologies Ltd is the operating company. */
+/** The legal footer. Nimbyl LLC is the operating company. */
 export const companyDetails = {
-  name: 'Astronova Technologies Ltd',
+  name: 'Nimbyl LLC',
   address: 'Satnarine Tr, Cunupia, Trinidad & Tobago',
   /** Kept as a function so a January send does not claim last year. */
-  copyright: () => `© ${new Date().getFullYear()} Astronova Technologies Ltd. All rights reserved.`,
+  copyright: () => `© ${new Date().getFullYear()} Nimbyl LLC. All rights reserved.`,
 } as const;
 
 // ── The fourteen families ────────────────────────────────────────────────────

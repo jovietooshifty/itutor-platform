@@ -7,19 +7,19 @@ export const metadata = { title: 'Terms of Service — iTutor' };
 const SECTIONS = [
   {
     title: 'Acceptance of Terms',
-    body: 'By creating an account or using iTutor in any way, you agree to be bound by these Terms of Service and our Privacy Policy. If you do not agree, you may not use the platform. iTutor is operated by Astronova Technologies Ltd., a company incorporated in Trinidad and Tobago.',
+    body: 'By creating an account or using iTutor in any way, you agree to be bound by these Terms of Service and our Privacy Policy. If you do not agree, you may not use the platform. iTutor is operated by Nimbyl LLC ("iTutor", "we").',
   },
   {
-    title: 'Eligibility',
-    body: 'You must be at least 13 years old to use iTutor. Students under 18 require parental or guardian consent. By registering, you confirm that you meet these requirements. Tutors must be at least 18 years old and pass our verification process before going live on the platform.',
+    title: 'Who Can Use iTutor',
+    body: 'You may create your own account if you are 13 or older. If you are under 18, you need the permission of a parent or guardian. Children under 13 may use iTutor only through an account that a parent or guardian creates and supervises, and may not sign themselves up. Tutors must be at least 18 years old and pass our verification process before going live on the platform.',
   },
   {
     title: 'Accounts & Registration',
-    body: 'You are responsible for maintaining the confidentiality of your account credentials and for all activity that occurs under your account. You must provide accurate, current, and complete information during registration and keep your profile up to date. iTutor reserves the right to suspend or terminate accounts that contain false information or that violate these Terms.',
+    body: 'You are responsible for maintaining the confidentiality of your account credentials and for all activity that occurs under your account. A parent or guardian is responsible for the accounts they create for their children. You must provide accurate, current, and complete information during registration and keep your profile up to date. iTutor reserves the right to suspend or terminate accounts that contain false information or that violate these Terms.',
   },
   {
     title: 'Tutor Verification & Standards',
-    body: 'All tutors on iTutor must complete our verification process, including a subject-specific assessment and identity check. Once verified, tutors are expected to maintain punctuality, preparation, and professional conduct in every session. iTutor may remove or suspend tutors who receive repeated poor reviews, fail to complete sessions, or breach these Terms.',
+    body: 'All tutors on iTutor must complete our verification process. Once verified, tutors are expected to maintain punctuality, preparation, and professional conduct in every session. iTutor may remove or suspend tutors who receive repeated poor reviews, fail to complete sessions, or breach these Terms.',
   },
   {
     title: 'Booking & Cancellation',
@@ -34,12 +34,32 @@ const SECTIONS = [
     body: 'You may not use iTutor for any unlawful purpose, to harass or harm other users, to distribute spam or malware, to attempt to bypass our verification systems, or to share another user\'s personal information without their consent. Academic dishonesty — including using iTutor to complete assessments on behalf of a student — is strictly prohibited and will result in immediate account termination.',
   },
   {
+    title: 'Objectionable Content and Abusive Behaviour',
+    body: 'iTutor has no tolerance for objectionable content or abusive users. You may not post, send or upload anything that is abusive, bullying, threatening, hateful, sexually explicit, violent, or that exploits or endangers a child. We filter some language automatically. Any conduct that puts a child at risk leads to permanent removal and may be reported to the authorities.',
+  },
+  {
+    title: 'Reporting and Blocking',
+    body: 'You can report a message, a class post or a reply using the Report option beside it, and you can block the person who sent it. You can also email support@myitutor.com. We review reports within 24 hours, remove content that breaks these Terms and suspend or remove the account responsible.',
+  },
+  {
+    title: 'Your Content',
+    body: 'You keep ownership of what you post, send or upload. You give iTutor permission to store and show it so that the platform can work, for example showing your class materials to your students. You are responsible for having the right to share it, including any student work.',
+  },
+  {
+    title: 'AI Marking Tool',
+    body: 'Where the AI marking tool is available, it sends the papers you choose to Google Gemini, only after you give permission. You must have the right to share those papers. AI marks can be wrong, and you must check them before relying on them.',
+  },
+  {
+    title: 'Deleting Your Account',
+    body: 'You can delete your account at any time from your account settings. If a paid class or lesson is still running, or money is still owed to or from your account, you will be asked to settle that first. We keep the payment records that the law and our accounts require.',
+  },
+  {
     title: 'Intellectual Property',
-    body: 'All content on the iTutor platform — including the logo, design, software, and original text — is the property of Astronova Technologies Ltd. and is protected by copyright law. Tutors retain ownership of their own session materials but grant iTutor a licence to display and deliver them within the platform.',
+    body: 'The iTutor platform — including the logo, design, software, and original text — is the property of Nimbyl LLC and is protected by copyright law. Tutors retain ownership of their own session materials but grant iTutor a licence to display and deliver them within the platform.',
   },
   {
     title: 'Limitation of Liability',
-    body: 'iTutor provides the platform as a marketplace connecting students and tutors. We are not liable for the quality, safety, or legality of sessions delivered by tutors. To the maximum extent permitted by law, Astronova Technologies Ltd. shall not be liable for any indirect, incidental, or consequential damages arising from your use of the platform.',
+    body: 'iTutor provides the platform as a marketplace connecting students and tutors. We are not liable for the quality, safety, or legality of sessions delivered by tutors. To the maximum extent permitted by law, Nimbyl LLC shall not be liable for any indirect, incidental, or consequential damages arising from your use of the platform.',
   },
   {
     title: 'Changes to These Terms',
@@ -54,8 +74,8 @@ export default function TermsPage() {
       <MarketingShell>
         <section className="mx-auto max-w-6xl px-6 py-20">
           <h1 className="text-5xl font-bold tracking-tight sm:text-6xl">Terms of Service</h1>
-          <p className="mt-4 text-[#555555]">Operated by Astronova Technologies Ltd.</p>
-          <p className="mt-1 text-sm text-black/50">Last updated: June 2026</p>
+          <p className="mt-4 text-[#555555]">Operated by Nimbyl LLC</p>
+          <p className="mt-1 text-sm text-black/50">Last updated: December 2026</p>
         </section>
 
         <section className="mx-auto max-w-3xl px-6 pb-32">
@@ -80,8 +100,8 @@ export default function TermsPage() {
   return (
     <PublicDocShell>
       <DocTitle title="Terms of Service">
-        <p className="m-0">Operated by Astronova Technologies Ltd.</p>
-        <p className="m-0 text-[13px]">Last updated: June 2026</p>
+        <p className="m-0">Operated by Nimbyl LLC</p>
+        <p className="m-0 text-[13px]">Last updated: December 2026</p>
       </DocTitle>
 
       <div className="flex flex-col gap-ds-3">
