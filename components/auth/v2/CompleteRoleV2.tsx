@@ -16,7 +16,8 @@
  *   the new frame: PROVISIONAL.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import AgeGate, { useStudentAge } from './AgeGate';
 import ProfilePhotoStep from '@/components/onboarding/ProfilePhotoStep';
 import type { Institution } from '@/lib/hooks/useInstitutionsSearch';
 import { cn } from '@/lib/utils';
@@ -92,6 +93,10 @@ export default function CompleteRoleV2(p: CompleteRoleV2Props) {
     if (step === 'profile' && role === 'student') markSchoolOptional();
   }, [step, role, markSchoolOptional]);
 
+  // Google and Apple sign-ups pick their role here, so under-13s are stopped here too.
+  const studentAge = useStudentAge();
+  const [askAge, setAskAge] = useState(false);
+
   if (p.checking) {
     return (
       <AuthFrame>
@@ -102,6 +107,10 @@ export default function CompleteRoleV2(p: CompleteRoleV2Props) {
         </AuthMain>
       </AuthFrame>
     );
+  }
+
+  if (askAge && !studentAge.oldEnough) {
+    return <AgeGate age={studentAge.age} onAge={studentAge.save} parentAccounts={p.parentAccountsEnabled} />;
   }
 
   if (p.step === 'photo' && p.userId) {
@@ -261,7 +270,12 @@ export default function CompleteRoleV2(p: CompleteRoleV2Props) {
         </div>
         <div className="flex-1" />
         <p className="m-0 text-center text-[14px] font-extrabold text-ink">You can&apos;t change account type later, so pick the one that fits.</p>
-        <AuthButton tone="ink" onClick={p.onRoleContinue} busy={p.loading} disabled={!p.role}>
+        <AuthButton
+          tone="ink"
+          onClick={() => (p.role === 'student' && !studentAge.oldEnough ? setAskAge(true) : p.onRoleContinue())}
+          busy={p.loading}
+          disabled={!p.role}
+        >
           Continue
         </AuthButton>
       </AuthMain>
