@@ -37,6 +37,7 @@
  * same wording as the old page).
  */
 
+import ReportPost from '@/components/safety/ReportPost';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -1193,6 +1194,7 @@ function StreamPanel({ groupId, group, now }: { groupId: string; group: Group; n
               </header>
               {p.title ? <h3 className="m-0 text-[17px] font-extrabold text-ink">{p.title}</h3> : null}
               {p.body ? <p className="m-0 whitespace-pre-line text-[16px] leading-[23px] text-ink">{p.body}</p> : null}
+              <ReportPost postId={p.id} />
               {p.attachment ? (
                 <a
                   href={p.attachment.url}
