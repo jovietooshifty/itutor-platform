@@ -4,7 +4,8 @@ import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { removeCustomer } from '@/lib/customerio/sync';
 import { revokeAppleTokens } from '@/lib/auth/appleTokens';
-import { hasMoneyRecords, KEPT_RECORDS_MESSAGE, CHECK_FAILED_MESSAGE } from '@/lib/account/moneyRecords';
+import { hasMoneyRecords, CHECK_FAILED_MESSAGE } from '@/lib/account/moneyRecords';
+import { closeAccountKeepingRecords, outstandingObligation } from '@/lib/account/closeAccount';
 import { cleanupVerificationDataForAccountDeletion } from '@/lib/verificationV2/accountDeletion';
 
 export const dynamic = 'force-dynamic';
@@ -55,14 +56,32 @@ export async function DELETE() {
       }
     );
 
-    // Nothing is deleted until we know no money record would go with it.
+    // Accounts with money records are emptied rather than removed, so the
+    // records survive. Nothing is touched until we know which case this is.
+    let keepRecords = false;
     try {
-      if (await hasMoneyRecords(supabaseAdmin, user.id)) {
-        return NextResponse.json({ error: KEPT_RECORDS_MESSAGE }, { status: 409 });
+      keepRecords = await hasMoneyRecords(supabaseAdmin, user.id);
+      if (keepRecords) {
+        const reason = await outstandingObligation(supabaseAdmin, user.id);
+        if (reason) return NextResponse.json({ error: reason }, { status: 409 });
       }
     } catch (checkError) {
       console.error('Delete account records check failed:', checkError);
       return NextResponse.json({ error: CHECK_FAILED_MESSAGE }, { status: 500 });
+    }
+
+    if (keepRecords) {
+      try {
+        await closeAccountKeepingRecords(supabaseAdmin, user.id);
+      } catch (closeError) {
+        console.error('Closing account with records failed:', closeError);
+        return NextResponse.json(
+          { error: 'We could not finish deleting your account. Try again, or email support@myitutor.com.' },
+          { status: 500 }
+        );
+      }
+      await supabase.auth.signOut();
+      return NextResponse.json({ success: true });
     }
 
     // Delete related data first (to respect foreign keys)
