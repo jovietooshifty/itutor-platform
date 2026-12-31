@@ -426,7 +426,7 @@ export default function FinderWizardV2(p: FinderWizardV2Props) {
           // Sticky so the button stays reachable under a long subject list or
           // above the soft keyboard; the page background behind it keeps the
           // last option from showing through.
-          <div className="sticky bottom-0 -mx-5 bg-surface-page px-5 pb-1 pt-ds-2">
+          <div className="sticky bottom-[env(safe-area-inset-bottom,0px)] -mx-5 bg-surface-page px-5 pb-1 pt-ds-2">
             {step === STEP.SUBJECT ? (
               <FinderButton tone={tone} disabled={!p.answered} onClick={p.advance}>
                 {answers.subjects.length > 1 ? `Continue with ${answers.subjects.length} subjects` : 'Continue'}

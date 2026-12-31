@@ -29,6 +29,7 @@ import { DS_ROOT_CLASS } from '@/components/ui';
 import { supabase } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import AppleButton from '@/components/auth/AppleButton';
+import { SAFE_AREA_PADDING, SystemBarBackdrop } from '@/components/ui/SystemBars';
 
 export type AuthRole = 'student' | 'parent' | 'tutor';
 
@@ -62,15 +63,11 @@ export function AuthFrame({
   /** 'brand' paints the whole screen green, as the role picker does. */
   tone?: 'page' | 'brand';
 }) {
+  const background = tone === 'brand' ? 'bg-brand' : 'bg-surface-page';
   return (
-    <div
-      className={cn(
-        DS_ROOT_CLASS,
-        'min-h-[100dvh] font-body text-ink',
-        tone === 'brand' ? 'bg-brand' : 'bg-surface-page'
-      )}
-    >
-      <div className="mx-auto flex min-h-[100dvh] w-full max-w-[440px] flex-col md:pt-8">{children}</div>
+    <div className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'flex min-h-[100dvh] flex-col font-body text-ink', background)}>
+      <SystemBarBackdrop className={background} />
+      <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col md:pt-8">{children}</div>
     </div>
   );
 }

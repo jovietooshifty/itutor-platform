@@ -289,7 +289,7 @@ export default function StudentProfileEditV2() {
       ) : null}
 
       {/* Bottom bar — 2:2568. Sticky in the flow so it sits above nothing. */}
-      <div className="sticky bottom-0 -mx-ds-4 flex gap-[10px] bw-t-hair border-border bg-surface-card px-ds-4 pb-ds-4 pt-[13px] md:static md:mx-0 md:rounded-ds-card md:bw-hair lg:max-w-[520px]">
+      <div className="sticky bottom-[env(safe-area-inset-bottom,0px)] -mx-ds-4 flex gap-[10px] bw-t-hair border-border bg-surface-card px-ds-4 pb-ds-4 pt-[13px] md:static md:mx-0 md:rounded-ds-card md:bw-hair lg:max-w-[520px]">
         <Link
           href="/student/settings"
           className="ds-press flex h-[54px] items-center justify-center rounded-ds-sm bw-bold border-ink bg-surface-card px-[22px] font-body text-[16px] font-extrabold text-ink no-underline"

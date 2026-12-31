@@ -19,6 +19,7 @@ import { Bell, Fire } from '@phosphor-icons/react';
 import '@/components/ui/ds-tokens.css';
 import { DS_ROOT_CLASS } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { SystemBarBackdrop } from '@/components/ui/SystemBars';
 import { AuthButton, ULink } from '@/components/auth/v2/AuthKit';
 import { NOTIFY_ASKED_KEY } from '@/lib/native/entry';
 import { askForPushPermission } from '@/lib/native/push';
@@ -52,9 +53,10 @@ export default function AllowNotificationsScreen({ next }: { next: string | null
   };
 
   return (
-    <div className={cn(DS_ROOT_CLASS, 'flex min-h-[100dvh] flex-col bg-surface-page font-body text-ink')}>
+    <div className={cn(DS_ROOT_CLASS, 'flex min-h-[100dvh] flex-col bg-surface-page pb-[env(safe-area-inset-bottom,0px)] font-body text-ink')}>
+      <SystemBarBackdrop className="bg-surface-page" topClassName="bg-brand" />
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col">
-        <div className="flex min-h-[44dvh] flex-col justify-center gap-3 border-b-2 border-ink bg-brand px-5 py-6" aria-hidden>
+        <div className="flex min-h-[44dvh] flex-col justify-center gap-3 border-b-2 border-ink bg-brand px-5 pb-6 pt-[calc(24px+env(safe-area-inset-top,0px))]" aria-hidden>
           <Notification className="mr-6" time="now" title="Class starts in 15 min" body="CSEC Geography with Ms Maloney">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-[#123217]">
               {/* eslint-disable-next-line @next/next/no-img-element */}

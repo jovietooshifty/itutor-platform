@@ -57,6 +57,7 @@ import {
   type LessonType,
   type Urgency,
 } from '@/lib/finder/wizard';
+import { subjectKey } from '@/lib/matching/subjects';
 import { trackClient } from '@/lib/analytics/client';
 import { PRODUCT_EVENTS, type FinderEntryRoute, type FinderTrigger } from '@/lib/analytics/events';
 import FinderArt from './FinderArt';
@@ -311,16 +312,15 @@ export default function FinderWizard({
    *
    * This is the "we already know you" moment: a student whose account says they
    * study Maths should see Maths first, not hunt for it in an alphabetical list
-   * of the whole curriculum. Comparison is on a normalised form so
+   * of the whole curriculum. Comparison is on `subjectKey` so
    * "CSEC Mathematics" on the account still lines up with "Mathematics" here.
    */
   const { saved, rest } = useMemo(() => {
     const list = subjectOptions ?? [];
-    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    const savedKeys = new Set(savedSubjects.map(norm));
+    const savedKeys = new Set(savedSubjects.map(subjectKey));
     return {
-      saved: list.filter(s => savedKeys.has(norm(s))),
-      rest: list.filter(s => !savedKeys.has(norm(s))),
+      saved: list.filter(s => savedKeys.has(subjectKey(s))),
+      rest: list.filter(s => !savedKeys.has(subjectKey(s))),
     };
   }, [subjectOptions, savedSubjects]);
 

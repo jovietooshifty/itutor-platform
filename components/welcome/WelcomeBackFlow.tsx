@@ -18,6 +18,7 @@ import { ArrowLeft } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AuthAlert, Wordmark } from '@/components/auth/v2/AuthKit';
 import { DS_ROOT_CLASS } from '@/components/ui';
+import { SAFE_AREA_PADDING, SystemBarBackdrop } from '@/components/ui/SystemBars';
 import type { WelcomePlan, WelcomeStep } from '@/lib/welcome/plan';
 import WelcomeIntro from './WelcomeIntro';
 import { startTour } from '@/lib/welcome/tour';
@@ -72,7 +73,8 @@ function WelcomeFrame({ children }: { children: React.ReactNode }) {
     // is what made iOS shove the page up when the keyboard opened and push the field
     // off the top. The page is as tall as its content; the colour comes from a fixed
     // backdrop so a short page still fills the screen.
-    <div className={`${DS_ROOT_CLASS} bg-surface-page font-body text-ink`}>
+    <div className={`${DS_ROOT_CLASS} ${SAFE_AREA_PADDING} bg-surface-page font-body text-ink`}>
+      <SystemBarBackdrop className="bg-surface-page" />
       <div aria-hidden className="fixed inset-0 -z-10 bg-surface-page" />
       <div className="mx-auto flex w-full max-w-[440px] flex-col md:max-w-[760px] md:pt-10">{children}</div>
     </div>

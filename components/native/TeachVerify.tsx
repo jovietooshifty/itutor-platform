@@ -27,6 +27,7 @@ import { ArrowLeft, CaretRight, Certificate, Clock, GraduationCap, Identificatio
 import '@/components/ui/ds-tokens.css';
 import { DS_ROOT_CLASS } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { SAFE_AREA_PADDING, SystemBarBackdrop } from '@/components/ui/SystemBars';
 import { AuthButton, Spinner, ULink } from '@/components/auth/v2/AuthKit';
 import type { StepStatus, VerificationV2StateDto } from '@/lib/verificationV2/constants';
 
@@ -74,7 +75,8 @@ export default function TeachVerify() {
 function Frame({ children, back }: { children: React.ReactNode; back?: boolean }) {
   const router = useRouter();
   return (
-    <div className={cn(DS_ROOT_CLASS, 'flex min-h-[100dvh] flex-col bg-surface-page font-body text-ink')}>
+    <div className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'flex min-h-[100dvh] flex-col bg-surface-page font-body text-ink')}>
+      <SystemBarBackdrop className="bg-surface-page" />
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col">
         {back ? (
           <div className="flex h-[60px] shrink-0 items-center pl-1">

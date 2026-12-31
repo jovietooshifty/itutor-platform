@@ -20,6 +20,7 @@ import { ArrowLeft, ArrowRight, Check, User, UsersThree, Wallet } from '@phospho
 import '@/components/ui/ds-tokens.css';
 import { DS_ROOT_CLASS } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { SAFE_AREA_PADDING, SystemBarBackdrop } from '@/components/ui/SystemBars';
 import { AuthButton, ULink } from '@/components/auth/v2/AuthKit';
 import { CARD, FitArt, Sticker, Tag } from './IntroParts';
 import {
@@ -42,7 +43,7 @@ function carry(redirect: string | null): string {
 
 export function TeachWelcome({ redirect }: { redirect: string | null }) {
   return (
-    <div className={cn(DS_ROOT_CLASS, 'flex h-[100dvh] flex-col font-body text-ink')} style={{ background: GOLD }}>
+    <div className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'flex h-[100dvh] flex-col font-body text-ink')} style={{ background: GOLD }}>
       <div className="mx-auto flex h-full w-full max-w-[440px] flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <FitArt>
@@ -103,7 +104,8 @@ export function TeachWelcome({ redirect }: { redirect: string | null }) {
 function Step({ n, children, footer }: { n: 1 | 2; children: React.ReactNode; footer: React.ReactNode }) {
   const router = useRouter();
   return (
-    <div className={cn(DS_ROOT_CLASS, 'flex min-h-[100dvh] flex-col bg-surface-page font-body text-ink')}>
+    <div className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'flex min-h-[100dvh] flex-col bg-surface-page font-body text-ink')}>
+      <SystemBarBackdrop className="bg-surface-page" />
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col">
         <div className="flex h-[60px] shrink-0 items-center gap-3 pl-1 pr-4">
           <button

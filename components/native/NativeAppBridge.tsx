@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { isNativeApp, getNativePlatform } from '@/lib/native/platform';
 import { resolveNativeAuthCallback } from '@/lib/native/oauth';
 import { getPushPermission, registerNativePushToken } from '@/lib/native/push';
@@ -44,7 +45,14 @@ export default function NativeAppBridge() {
         import('@capacitor/splash-screen'),
       ]);
 
-      // The app is a light surface; keep the clock and battery dark on it.
+      // The app is a light surface; keep the clock, the battery and the system
+      // buttons dark on it. StatusBar only reaches the top bar, so a phone in
+      // dark mode drew white buttons on our pale pages: SystemBars sets both.
+      try {
+        await SystemBars.setStyle({ style: SystemBarsStyle.Light });
+      } catch {
+        // An older build of the app without the SystemBars plugin.
+      }
       try {
         await StatusBar.setStyle({ style: Style.Light });
         if (platform === 'android') {

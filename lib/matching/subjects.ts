@@ -41,7 +41,7 @@ export const SUBJECT_SYNONYMS: Record<string, string[]> = {
   'add math': ['additional', 'mathematics'],
   pob: ['principles', 'of', 'business'],
   poa: ['principles', 'of', 'accounts'],
-  edpm: ['electronic', 'document', 'preparation'],
+  edpm: ['electronic', 'document', 'preparation', 'and', 'management'],
   lit: ['literature'],
   it: ['information', 'technology'],
   hsb: ['human', 'and', 'social', 'biology'],
@@ -58,6 +58,24 @@ const MAX_SYNONYM_WORDS = Math.max(
 );
 
 /**
+ * "Principles of Business (POB)" says its name twice. Drop a bracketed
+ * abbreviation when it is only the initials of the words before it, so the long
+ * form, the short form and the two together compare equal. Other brackets, such
+ * as "(Pilot)" or "(Double Award)", name a different syllabus and stay.
+ */
+function dropRepeatedAbbreviation(raw: string): string {
+  return raw.replace(/\(([A-Za-z]{2,6})\)/g, (bracket, abbreviation: string, at: number) => {
+    const words = raw.slice(0, at).split(/[^A-Za-z]+/).filter(Boolean);
+    const initials = (list: string[]) => list.map((w) => w[0]).join('').toLowerCase();
+    const short = abbreviation.toLowerCase();
+    const repeats =
+      initials(words).endsWith(short) ||
+      initials(words.filter((w) => !/^(and|of)$/i.test(w))).endsWith(short);
+    return repeats ? ' ' : bracket;
+  });
+}
+
+/**
  * Lowercase, strip punctuation and parentheses, collapse whitespace.
  *
  * Periods and apostrophes are DELETED rather than turned into spaces, so
@@ -66,8 +84,9 @@ const MAX_SYNONYM_WORDS = Math.max(
  * slashes, parentheses — becomes a word boundary.
  */
 function cleanTokens(raw: string): string[] {
-  return raw
+  return dropRepeatedAbbreviation(raw)
     .toLowerCase()
+    .replace(/&/g, ' and ')
     .replace(/[.'’]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
@@ -110,6 +129,19 @@ export function normaliseSubject(raw: string): string {
   return out.join(' ');
 }
 
+const EXAM_PREFIX = /^(csec|cape) (?=.)/;
+
+/**
+ * One key per subject a learner can choose: "CSEC Biology" and "Biology" are
+ * the same choice, because the level has already been asked separately.
+ *
+ * "SEA" is deliberately kept. "SEA Mathematics" is its own exam subject, and
+ * treating it as "Mathematics" would offer a primary-school child CSEC classes.
+ */
+export function subjectKey(raw: string): string {
+  return normaliseSubject(raw).replace(EXAM_PREFIX, '');
+}
+
 /** Is `needle` a contiguous run inside `haystack`? Token-level, so word boundaries hold. */
 function containsTokenRun(haystack: string[], needle: string[]): boolean {
   if (needle.length === 0 || needle.length > haystack.length) return false;
@@ -141,7 +173,8 @@ export function subjectMatches(classSubject: string | null, selected: string[]):
   if (classTokens.length === 0) return false;
 
   return selected.some((selection) => {
-    const selectionTokens = normaliseSubject(selection).split(' ').filter(Boolean);
+    // A stored "CSEC Biology" must still find a class labelled "Biology".
+    const selectionTokens = subjectKey(selection).split(' ').filter(Boolean);
     return containsTokenRun(classTokens, selectionTokens);
   });
 }
@@ -153,6 +186,15 @@ export function subjectMatches(classSubject: string | null, selected: string[]):
  * blank Q2.
  */
 const SEA_FALLBACK_SUBJECTS = ['Mathematics', 'English Language Arts', 'Science'];
+
+/**
+ * Which of two spellings of one subject to show: no exam prefix first, then the
+ * fuller one, which keeps "(POB)" visible and searchable.
+ */
+function tidiestFirst(a: string, b: string): number {
+  const prefixed = (s: string) => Number(/^(csec|cape)\b/i.test(s.trim()));
+  return prefixed(a) - prefixed(b) || b.length - a.length || a.localeCompare(b);
+}
 
 /**
  * The subject options Q2 offers for a level.
@@ -167,8 +209,8 @@ const SEA_FALLBACK_SUBJECTS = ['Mathematics', 'English Language Arts', 'Science'
  *   every matchable class is reachable, but alone it would expose data-entry
  *   errors as options and go blank where supply is thin.
  *
- * The union is deduped through `normaliseSubject`, curriculum spelling
- * winning, and returned sorted for stable rendering.
+ * The union is deduped through `subjectKey`, curriculum spelling winning, and
+ * returned sorted for stable rendering.
  */
 export async function subjectsForLevel(
   admin: SupabaseClient,
@@ -204,11 +246,12 @@ export async function subjectsForLevel(
     .map((g: { subject: string | null }) => String(g.subject ?? '').trim())
     .filter(Boolean);
 
-  // Dedupe by normalised form so "CSEC Mathematics" and "csec maths" collapse;
-  // curriculum names come first, so their spelling wins the display string.
+  // Dedupe so "Mathematics", "CSEC Mathematics" and "csec maths" collapse.
+  // Curriculum names come first, so their spelling wins the display string;
+  // within a source the tidiest spelling wins, whatever order the rows came in.
   const byKey = new Map<string, string>();
-  for (const name of [...curriculumNames, ...inventoryNames]) {
-    const key = normaliseSubject(name);
+  for (const name of [...curriculumNames.sort(tidiestFirst), ...inventoryNames.sort(tidiestFirst)]) {
+    const key = subjectKey(name);
     if (!key || byKey.has(key)) continue;
     byKey.set(key, name);
   }

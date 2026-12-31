@@ -46,6 +46,7 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { roleHomeFromPath } from '@/lib/ui/roleHome';
 import './ds-tokens.css';
+import { SystemBarBackdrop } from './SystemBars';
 import { AppHeader, type AppHeaderProps, type HeaderAction } from './AppHeader';
 import { BottomNav, DEFAULT_NAV, type NavItem } from './BottomNav';
 import { SideNav } from './SideNav';
@@ -164,6 +165,7 @@ export function NewUiShell({
   return (
     <div className="ds-root min-h-screen min-h-dvh bg-surface-page md:flex">
       <WelcomeTour />
+      {nav || bottomBar ? null : <SystemBarBackdrop className="bg-surface-page" edge="bottom" />}
       {side ? (
         <SideNav
           items={items}
@@ -205,6 +207,7 @@ export function NewUiShell({
         <main
           className={cn(
             'flex-1 px-ds-4 pt-ds-4 md:px-ds-8 md:py-ds-5',
+            header ? null : 'pt-[calc(16px+env(safe-area-inset-top,0px))]',
             nav || bottomBar ? 'pb-ds-5' : 'pb-[calc(24px+env(safe-area-inset-bottom,0px))]',
             className
           )}

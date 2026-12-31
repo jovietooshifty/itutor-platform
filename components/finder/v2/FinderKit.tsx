@@ -22,6 +22,7 @@ import { ArrowLeft, ArrowRight, Check, ShieldCheck } from 'lucide-react';
 import '@/components/ui/ds-tokens.css';
 import { DS_ROOT_CLASS } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { SAFE_AREA_PADDING, SystemBarBackdrop } from '@/components/ui/SystemBars';
 
 export type FinderTone = 'student' | 'parent';
 
@@ -49,10 +50,11 @@ const FOCUS =
 /** Page frame. `wide` is for the result grids; questions stay a 440 column. */
 export function FinderFrame({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   return (
-    <div className={cn(DS_ROOT_CLASS, 'min-h-[100dvh] bg-surface-page font-body text-ink')}>
+    <div className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'flex min-h-[100dvh] flex-col bg-surface-page font-body text-ink')}>
+      <SystemBarBackdrop className="bg-surface-page" />
       <div
         className={cn(
-          'mx-auto flex min-h-[100dvh] w-full flex-col md:pt-6',
+          'mx-auto flex w-full flex-1 flex-col md:pt-6',
           wide ? 'max-w-[1040px]' : 'max-w-[440px]'
         )}
       >
@@ -361,7 +363,7 @@ export function FindingScreen({ subject, who }: { subject: string | null; who: s
       aria-live="polite"
       // The background is inline on purpose: .ds-root paints the page surface
       // and beat the bg-[#10301d] utility, leaving white text on a light page.
-      className={cn(DS_ROOT_CLASS, 'fixed inset-0 z-50 flex flex-col font-body text-on-ink')}
+      className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'fixed inset-0 z-50 flex flex-col font-body text-on-ink')}
       style={{ background: '#10301d', color: '#fff' }}
     >
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col px-6 pb-10">

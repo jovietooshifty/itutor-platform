@@ -29,7 +29,7 @@ import {
   QUESTIONNAIRE_LEVELS,
   type CanonicalLevel,
 } from '@/lib/classMatchWeek/levels';
-import { normaliseSubject, subjectMatches } from '@/lib/classMatchWeek/subjects';
+import { subjectKey, subjectMatches } from '@/lib/classMatchWeek/subjects';
 import { formatAstDate, formatAstTimeRange } from '@/lib/utils/scheduleFormat';
 
 /** One reservable (or ended) session inside a card, as the server page built it. */
@@ -136,7 +136,7 @@ function deriveSubjectChips(cards: ExploreCardData[]): string[] {
   for (const card of cards) {
     const raw = (card.subject ?? '').trim();
     if (!raw) continue;
-    const key = normaliseSubject(raw);
+    const key = subjectKey(raw);
     if (!key || byKey.has(key)) continue;
     byKey.set(key, raw);
   }
