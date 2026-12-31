@@ -4,8 +4,10 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 
 /**
- * Apple's web sign-in does not give Supabase the person's name, so ask for it
- * once before the role step. Everyone else passes straight through.
+ * Shown once before the role step to Apple sign-ups who either have no name yet
+ * or hid their email. A hidden email may mean they already have an account under
+ * their real one, and the iPhone sheet supplies a name, so a missing name alone
+ * cannot decide this. Everyone else passes straight through.
  */
 export default function AppleNameGate({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<'checking' | 'ask' | 'pass'>('checking');
@@ -19,12 +21,16 @@ export default function AppleNameGate({ children }: { children: React.ReactNode 
     supabase.auth
       .getUser()
       .then(({ data: { user } }) => {
-        if (!user || user.app_metadata?.provider !== 'apple' || user.user_metadata?.full_name) {
+        const knownName: string = user?.user_metadata?.full_name ?? '';
+        const hidden = /@(privaterelay\.appleid\.com|private\.icloud\.com)$/i.test(user?.email ?? '');
+        const answered = knownName && (!hidden || user?.user_metadata?.apple_details_confirmed);
+        if (!user || user.app_metadata?.provider !== 'apple' || answered) {
           setState('pass');
           return;
         }
         setUserId(user.id);
-        setRelay(/@(privaterelay\.appleid\.com|private\.icloud\.com)$/i.test(user.email ?? ''));
+        setName(knownName);
+        setRelay(hidden);
         setState('ask');
       })
       .catch(() => setState('pass'));
@@ -45,7 +51,7 @@ export default function AppleNameGate({ children }: { children: React.ReactNode 
       .eq('id', userId);
     const { error: authError } = profileError
       ? { error: profileError }
-      : await supabase.auth.updateUser({ data: { full_name: fullName } });
+      : await supabase.auth.updateUser({ data: { full_name: fullName, apple_details_confirmed: true } });
     if (authError) {
       setError('Could not save your name. Try again.');
       setBusy(false);
@@ -77,6 +83,7 @@ export default function AppleNameGate({ children }: { children: React.ReactNode 
           value={name}
           onChange={(e) => setName(e.target.value)}
           autoComplete="name"
+          maxLength={100}
           aria-label="Full name"
           placeholder="Full name"
           required

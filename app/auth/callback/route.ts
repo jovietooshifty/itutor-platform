@@ -52,6 +52,13 @@ export async function GET(request: NextRequest) {
   console.log('🔐 Auth callback - code:', !!code, 'type:', type, 'error_code:', error_code);
   console.log('📍 Full callback URL:', requestUrl.toString());
 
+  // Cancelling on Apple's page is not a failure: back to log in with no message.
+  // Supabase passes Apple's refusal on as `error`, with no `error_code`.
+  if (requestUrl.searchParams.get('error') === 'user_cancelled_authorize') {
+    const login = safeRedirect ? `/login?redirect=${encodeURIComponent(safeRedirect)}` : '/login';
+    return NextResponse.redirect(new URL(login, request.url));
+  }
+
   // Handle OAuth errors
   if (error_code) {
     console.error('❌ OAuth error:', error_code, error_description);
@@ -103,9 +110,12 @@ export async function GET(request: NextRequest) {
     user = session.user;
 
     // Apple's token is only handed over now; keep it for revocation on account
-    // deletion. The most recently used identity says which provider this was.
+    // deletion. Supabase updates an identity's row on each sign-in through it, so
+    // the newest updated_at says which provider this was. Not last_sign_in_at:
+    // that stays at the time the identity was first linked, so a later Google
+    // sign-in would be taken for Apple and Google's token stored in its place.
     const lastIdentity = [...(user.identities ?? [])].sort(
-      (x, y) => Date.parse(y.last_sign_in_at ?? '') - Date.parse(x.last_sign_in_at ?? '')
+      (x, y) => Date.parse(y.updated_at ?? '') - Date.parse(x.updated_at ?? '')
     )[0];
     if (lastIdentity?.provider === 'apple' && session.provider_refresh_token) {
       await storeAppleToken(user.id, APPLE_WEB_CLIENT_ID, session.provider_refresh_token);

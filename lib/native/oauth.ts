@@ -63,6 +63,9 @@ export async function resolveNativeAuthCallback(callbackUrl: string): Promise<st
 
   const params = parsed.searchParams;
 
+  // Cancelling on Apple's page is not a failure: back to log in with no message.
+  if (params.get('error') === 'user_cancelled_authorize') return '/login';
+
   // Supabase reports a refusal (cancelled, provider misconfigured) as query
   // params. /auth/callback renders these on the login page already.
   if (params.get('error') || params.get('error_description')) {
