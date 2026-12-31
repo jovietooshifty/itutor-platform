@@ -1,3 +1,4 @@
+import { hasBlockedLanguage, BLOCKED_TEXT_MESSAGE } from '@/lib/moderation/contentFilter';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
@@ -55,6 +56,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       const trimmed = message_body.trim();
       if (trimmed.length === 0) {
         return NextResponse.json({ error: 'Message cannot be empty' }, { status: 400 });
+      }
+      if (hasBlockedLanguage(trimmed)) {
+        return NextResponse.json({ error: BLOCKED_TEXT_MESSAGE }, { status: 422 });
       }
       update.message_body = trimmed;
     }
