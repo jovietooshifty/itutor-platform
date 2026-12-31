@@ -27,6 +27,7 @@ import { ArrowRight, Check, Fire, VideoCamera, BookOpen } from '@phosphor-icons/
 import '@/components/ui/ds-tokens.css';
 import { DS_ROOT_CLASS } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { SAFE_AREA_PADDING } from '@/components/ui/SystemBars';
 import { AuthButton, ULink } from '@/components/auth/v2/AuthKit';
 import { INTRO_SEEN_KEY, INTRO_SHOWN_KEY } from '@/lib/native/entry';
 import { CARD, FitArt, Sticker, Tag } from './IntroParts';
@@ -116,7 +117,7 @@ function Intro() {
   };
 
   return (
-    <div className={cn(DS_ROOT_CLASS, 'flex h-[100dvh] flex-col bg-brand font-body text-ink')}>
+    <div className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'flex h-[100dvh] flex-col bg-brand font-body text-ink')}>
       <div className="mx-auto flex h-full w-full max-w-[440px] flex-col">
         {/* The slides swipe; the dots and buttons below are the same on all three. */}
         <div

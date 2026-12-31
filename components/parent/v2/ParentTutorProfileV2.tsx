@@ -419,7 +419,7 @@ export default function ParentTutorProfileV2() {
 
       {/* Message is offered for every tutor (owner, 30 Nov 2026): a parent
           should be able to ask a question before a child is taught. */}
-      <div className="sticky bottom-0 -mx-ds-4 flex flex-col gap-ds-2 bw-t-hair border-line-soft bg-surface-page px-ds-4 pb-ds-4 pt-ds-3 md:static md:mx-0 md:flex-row md:border-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0">
+      <div className="sticky bottom-[env(safe-area-inset-bottom,0px)] -mx-ds-4 flex flex-col gap-ds-2 bw-t-hair border-line-soft bg-surface-page px-ds-4 pb-ds-4 pt-ds-3 md:static md:mx-0 md:flex-row md:border-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0">
         {canBook ? (
           <Button block size="lg" variant="primary" onClick={() => setSheet('book')}>
             Book a 1:1

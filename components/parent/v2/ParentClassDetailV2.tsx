@@ -677,7 +677,7 @@ function BrowseView({
       {pane ? null : !hasChildren ? (
         <div className="lg:hidden">{linkChild}</div>
       ) : canAddChild ? (
-        <div className="sticky bottom-0 -mx-ds-4 bw-t-hair border-line-soft bg-surface-page px-ds-4 pb-ds-4 pt-ds-3 md:static md:mx-0 md:border-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0 lg:hidden">
+        <div className="sticky bottom-[env(safe-area-inset-bottom,0px)] -mx-ds-4 bw-t-hair border-line-soft bg-surface-page px-ds-4 pb-ds-4 pt-ds-3 md:static md:mx-0 md:border-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0 lg:hidden">
           {joinButton(false)}
         </div>
       ) : null}

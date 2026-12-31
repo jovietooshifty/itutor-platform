@@ -13,22 +13,39 @@ import { cn } from '@/lib/utils';
 export const ART_W = 390;
 export const ART_H = 466;
 
-/** Draws children on the 390 x 466 board, scaled down to the column's width. */
+/** Art never shrinks past this; on a screen that short the slide scrolls. */
+const MIN_SCALE = 0.55;
+
+/**
+ * Draws children on the 390 x 466 board, scaled down to the column's width and,
+ * on a short screen, to what the headline underneath leaves over: the system
+ * bars take room too, and the last line was being cut off.
+ */
 export function FitArt({ children }: { children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(1);
+  const [{ scale, left }, setFit] = useState({ scale: 1, left: 0 });
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return;
-    const fit = () => setScale(Math.min(1, el.clientWidth / ART_W));
+    const slide = el?.parentElement;
+    if (!el || !slide) return;
+    const headline = el.nextElementSibling as HTMLElement | null;
+    const fit = () => {
+      const byWidth = Math.min(1, el.clientWidth / ART_W);
+      const byHeight = (slide.clientHeight - (headline?.offsetHeight ?? 0)) / ART_H;
+      const next = Math.max(MIN_SCALE, Math.min(byWidth, byHeight));
+      // Keep the art centred when height, not width, is what shrank it.
+      setFit({ scale: next, left: next < byWidth ? (el.clientWidth - ART_W * next) / 2 : 0 });
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
+    ro.observe(slide);
+    if (headline) ro.observe(headline);
     return () => ro.disconnect();
   }, []);
   return (
     <div ref={box} className="relative w-full shrink-0 overflow-hidden" style={{ height: ART_H * scale }} aria-hidden>
-      <div className="absolute left-0 top-0 origin-top-left" style={{ width: ART_W, height: ART_H, transform: `scale(${scale})` }}>
+      <div className="absolute top-0 origin-top-left" style={{ left, width: ART_W, height: ART_H, transform: `scale(${scale})` }}>
         {children}
       </div>
     </div>

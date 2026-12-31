@@ -21,6 +21,7 @@ import { ArrowLeft, CaretRight, Link as LinkIcon, UserPlus } from '@phosphor-ico
 import '@/components/ui/ds-tokens.css';
 import { DS_ROOT_CLASS } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { SAFE_AREA_PADDING, SystemBarBackdrop } from '@/components/ui/SystemBars';
 import { ULink } from '@/components/auth/v2/AuthKit';
 
 /** Only same-origin paths, never a full URL. */
@@ -54,7 +55,8 @@ export default function AddChildScreen({ next }: { next: string | null }) {
   };
 
   return (
-    <div className={cn(DS_ROOT_CLASS, 'flex min-h-[100dvh] flex-col bg-surface-page font-body text-ink')}>
+    <div className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'flex min-h-[100dvh] flex-col bg-surface-page font-body text-ink')}>
+      <SystemBarBackdrop className="bg-surface-page" />
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col">
         <div className="flex h-[60px] shrink-0 items-center pl-1">
           <button
