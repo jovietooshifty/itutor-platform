@@ -120,6 +120,9 @@ export async function sendFcmMessage(opts: {
           token: opts.token,
           notification: { title: opts.title, body: opts.body },
           data: opts.data ?? {},
+          // Without these a phone shows the banner silently, and may delay it.
+          android: { priority: 'high', notification: { sound: 'default' } },
+          apns: { payload: { aps: { sound: 'default' } } },
         },
       }),
     }

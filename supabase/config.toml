@@ -405,3 +405,8 @@ s3_secret_key = "env(S3_SECRET_KEY)"
 # declarative_schema_path = "./declarative"
 # JSON string passed through to pg-delta SQL formatting.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":80,\"commaStyle\":\"trailing\"}"
+
+# Called by a database job with the project secret key on `apikey`, which the
+# platform check cannot read. The function checks the key itself.
+[functions.session-reminder-10-min]
+verify_jwt = false

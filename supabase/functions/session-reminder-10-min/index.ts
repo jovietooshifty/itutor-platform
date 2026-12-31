@@ -36,6 +36,47 @@ function isWebPushSubscriptionToken(token: string): boolean {
   }
 }
 
+/**
+ * The project's secret keys, `default` first. They are not JWTs, so the
+ * platform's sign-in check cannot read them: the function is deployed with
+ * verify_jwt off and checks the caller itself.
+ */
+function secretKeys(): string[] {
+  try {
+    const all = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>;
+    const { default: first, ...others } = all;
+    return [first, ...Object.values(others)].filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Whether phone notifications can be sent, without sending one. Error text is
+ * never passed on: a badly pasted key would appear inside it.
+ */
+async function checkPhones(serviceAccountJson: string): Promise<string> {
+  if (!serviceAccountJson) return 'FCM_SERVICE_ACCOUNT_JSON is not set';
+  try {
+    const { accessToken, projectId } = await getFcmAccessToken(serviceAccountJson);
+    const res = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        // validate_only: Firebase checks the message and the permission, and sends nothing.
+        body: JSON.stringify({
+          validate_only: true,
+          message: { topic: 'setup-check', notification: { title: 'check', body: 'check' } },
+        }),
+      }
+    );
+    return res.ok ? `ok (project ${projectId})` : `Firebase refused with status ${res.status}`;
+  } catch {
+    return 'FCM_SERVICE_ACCOUNT_JSON was not accepted';
+  }
+}
+
 function env(name: string): string {
   const v = Deno.env.get(name);
   if (!v) throw new Error(`Missing env: ${name}`);
@@ -52,20 +93,38 @@ function chunk<T>(arr: T[], size: number): T[][] {
   return out;
 }
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
   const startedAt = Date.now();
+
+  const keys = secretKeys();
+  const given = req.headers.get('apikey') ?? '';
+  if (!given || !keys.includes(given)) {
+    return Response.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+  }
 
   try {
     const SUPABASE_URL = env('SUPABASE_URL');
-    const SUPABASE_SERVICE_ROLE_KEY = env('SUPABASE_SERVICE_ROLE_KEY');
-    const FCM_SERVICE_ACCOUNT_JSON = env('FCM_SERVICE_ACCOUNT_JSON');
-    const VAPID_PUBLIC_KEY = env('VAPID_PUBLIC_KEY');
-    const VAPID_PRIVATE_KEY = env('VAPID_PRIVATE_KEY');
-    const VAPID_SUBJECT = env('VAPID_SUBJECT');
+    // Phones and browsers are separate: one being unset must not silence the other.
+    const FCM_SERVICE_ACCOUNT_JSON = Deno.env.get('FCM_SERVICE_ACCOUNT_JSON') ?? '';
+    const VAPID_PUBLIC_KEY = Deno.env.get('VAPID_PUBLIC_KEY') ?? '';
+    const VAPID_PRIVATE_KEY = Deno.env.get('VAPID_PRIVATE_KEY') ?? '';
+    const VAPID_SUBJECT = Deno.env.get('VAPID_SUBJECT') ?? '';
+    const webPushReady = Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY && VAPID_SUBJECT);
 
-    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    const supabase = createClient(SUPABASE_URL, keys[0], {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+
+    const body = await req.json().catch(() => ({}));
+    if (body?.check === true) {
+      const { error } = await supabase.from('sessions').select('id').limit(1);
+      return Response.json({
+        ok: !error,
+        database: error ? 'failed' : 'ok',
+        phones: await checkPhones(FCM_SERVICE_ACCOUNT_JSON),
+        browsers: webPushReady ? 'ok' : 'VAPID keys are not set',
+      });
+    }
 
     // Window 1: now + 9min .. now + 11min (normal 10-minute reminder)
     const now = new Date();
@@ -159,7 +218,9 @@ Deno.serve(async () => {
     // Atomic idempotency claim: insert log entries, ignore duplicates.
     const { data: insertedLogs, error: logError } = await supabase
       .from('notifications_log')
-      .insert(logEntries, { onConflict: 'user_id,session_id,type', ignoreDuplicates: true })
+      // upsert, not insert: insert ignores these options, so a second run failed
+      // on the duplicate and took every other reminder in the batch with it.
+      .upsert(logEntries, { onConflict: 'user_id,session_id,type', ignoreDuplicates: true })
       .select('user_id, session_id');
 
     if (logError) throw logError;
@@ -203,12 +264,15 @@ Deno.serve(async () => {
 
     const sessionById = new Map(eligibleSessions.map((s) => [s.id, s] as const));
 
-    // Get FCM access token. Failure must NOT block Web Push sends.
+    // Get FCM access token. Failure must NOT block Web Push sends. The error is
+    // not logged: a badly pasted key would appear inside it.
     let fcmAuth: { accessToken: string; projectId: string } | null = null;
-    try {
-      fcmAuth = await getFcmAccessToken(FCM_SERVICE_ACCOUNT_JSON);
-    } catch (err) {
-      console.error('[session-reminder] FCM auth failed, FCM sends will be skipped:', (err as Error).message);
+    if (FCM_SERVICE_ACCOUNT_JSON && tokens.some((t) => !isWebPushSubscriptionToken(t.token))) {
+      try {
+        fcmAuth = await getFcmAccessToken(FCM_SERVICE_ACCOUNT_JSON);
+      } catch {
+        console.error('[session-reminder] Firebase sign-in failed, phone sends will be skipped');
+      }
     }
 
     // Fanout: for each (user, session) that was newly logged, notify all tokens for that user.
@@ -246,6 +310,7 @@ Deno.serve(async () => {
             // - JSON subscription object => legacy Web Push
             // - plain string token => FCM (web/android/ios)
             if (isWebPushSubscriptionToken(tokenRow.token)) {
+              if (!webPushReady) return;
               const subscription = JSON.parse(tokenRow.token);
               await sendWebPush({
                 subscription,
@@ -296,14 +361,13 @@ Deno.serve(async () => {
       durationMs: Date.now() - startedAt,
     });
   } catch (e) {
-    // Fail fast; cron will rerun. Idempotency prevents duplicates.
+    // Fail fast; cron will rerun. Idempotency prevents duplicates. A 500, so
+    // that a broken run shows as one in the logs.
+    const message = (e as { message?: string })?.message ?? 'unknown_error';
+    console.error('[session-reminder]', message);
     return Response.json(
-      {
-        ok: false,
-        error: e instanceof Error ? e.message : 'unknown_error',
-        durationMs: Date.now() - startedAt,
-      },
-      { status: 200 }
+      { ok: false, error: message, durationMs: Date.now() - startedAt },
+      { status: 500 }
     );
   }
 });
