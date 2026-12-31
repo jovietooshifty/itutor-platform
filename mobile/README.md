@@ -60,12 +60,16 @@ baked into `capacitor.config.json` inside the app bundle.
 
 ## Icons and splash screens
 
-Sources live in `mobile/assets/` and were generated from `public/favicon.png`.
-After changing one:
+Sources live in `mobile/assets/`: the mark from `public/favicon.svg`, on black.
+The launch screens (`splash.png`, `splash-dark.png`) are that icon as a rounded
+tile, centred on `#ffffff` and `#0b0f14`.
+After changing one (then point the background in
+`android/app/src/main/res/mipmap-anydpi-v26/*.xml` back at
+`@color/ic_launcher_background`, which the tool overwrites):
 
 ```bash
 npx capacitor-assets generate --assetPath mobile/assets \
-  --iconBackgroundColor '#ffffff' --iconBackgroundColorDark '#ffffff' \
+  --iconBackgroundColor '#000000' --iconBackgroundColorDark '#000000' \
   --splashBackgroundColor '#ffffff' --splashBackgroundColorDark '#0b0f14'
 ```
 
