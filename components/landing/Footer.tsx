@@ -47,7 +47,7 @@ const company = [
 const faqs = [
   { q: 'What is iTutor?', a: 'iTutor is a Caribbean-built platform that connects students with 1-on-1 tutors for SEA, CSEC, and CAPE preparation.' },
   { q: 'Who are the iTutors?', a: 'Caribbean educators: qualified teachers, top-graded graduates and subject specialists. Tutors can verify their identity and qualifications to earn a badge.' },
-  { q: 'Is iTutor safe for students?', a: 'Yes. Sessions run on Google Meet or Zoom, all tutors are background-checked, and parents can join or review every session.' },
+  { q: 'Is iTutor safe for students?', a: 'Yes. Sessions run on Google Meet or Zoom, tutors can verify their identity (verified tutors carry a badge), and parents can join or review every session.' },
   { q: 'Is it aligned with CSEC/CAPE?', a: 'Every tutor follows the latest CSEC and CAPE syllabuses, with past-paper practice built into every learning track.' },
   { q: 'How does booking work?', a: "Browse tutors, pick a time that suits you, and confirm — you'll get a calendar invite with the meeting link instantly." },
 ];

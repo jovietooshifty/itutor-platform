@@ -11,7 +11,7 @@ const SECTIONS = [
   },
   {
     title: 'Who Can Use iTutor',
-    body: 'You may create your own account if you are 13 or older. If you are under 18, you need the permission of a parent or guardian. Children under 13 may use iTutor only through an account that a parent or guardian creates and supervises, and may not sign themselves up. Tutors must be at least 18 years old and pass our verification process before going live on the platform.',
+    body: 'You may create your own account if you are 13 or older. If you are under 18, you need the permission of a parent or guardian. Children under 13 may use iTutor only through an account that a parent or guardian creates and supervises, and may not sign themselves up. Tutors must be at least 18 years old. Tutor verification is optional for online classes and required to teach in person.',
   },
   {
     title: 'Accounts & Registration',
@@ -19,7 +19,7 @@ const SECTIONS = [
   },
   {
     title: 'Tutor Verification & Standards',
-    body: 'All tutors on iTutor must complete our verification process. Once verified, tutors are expected to maintain punctuality, preparation, and professional conduct in every session. iTutor may remove or suspend tutors who receive repeated poor reviews, fail to complete sessions, or breach these Terms.',
+    body: 'Tutors can choose to verify their identity and qualifications, and verified tutors carry a badge. Verification is required to teach in-person classes. A tutor without the badge has not been verified by iTutor. All tutors are expected to maintain punctuality, preparation, and professional conduct in every session. iTutor may remove or suspend tutors who receive repeated poor reviews, fail to complete sessions, or breach these Terms.',
   },
   {
     title: 'Booking & Cancellation',

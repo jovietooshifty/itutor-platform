@@ -11,11 +11,11 @@ const SECTIONS = [
   },
   {
     title: 'Information We Collect',
-    body: 'What you give us: your name, email address, phone number, date of birth or age, country, school and year, profile photo and details, the messages, posts, files and assignments you share, and reviews. What is created as you use iTutor: bookings, attendance, payment and payout records, how you reached us, and device, log and notification data. If you sign in with Google or Apple, we receive your name and email address (Apple lets you hide your email). Tutors also provide qualifications and verification documents.',
+    body: 'What you give us: your name, email address, phone number, date of birth or age, country, school and year, profile photo and details, the messages, posts, files and assignments you share, and reviews. What is created as you use iTutor: bookings, attendance, payment and payout records, how you reached us, and device, log and notification data. If you sign in with Google or Apple, we receive your name and email address (Apple lets you hide your email). Tutors who apply for verification also provide qualifications and verification documents.',
   },
   {
     title: 'Identity Checks for Tutors',
-    body: 'Identity checks are run by Didit, which handles your ID document and selfie, including a face match. We do not see or store those images or your ID number. We keep a reference to the check, whether it passed, and your first and last name as they appear on the ID.',
+    body: 'If a tutor chooses to verify, the identity check is run by Didit, which handles your ID document and selfie, including a face match. We do not see or store those images or your ID number. We keep a reference to the check, whether it passed, and your first and last name as they appear on the ID.',
   },
   {
     title: 'How We Use Your Information',
