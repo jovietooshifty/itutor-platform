@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The iTutor mark for the status bar. Android keeps only the shape of a
+     notification icon, so the app icon would show there as a solid blob. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="31"
+    android:viewportHeight="31">
+    <group android:translateX="0.5325" android:translateY="2.4805">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M0.795,6.2018a5.4068,5.4068 0 1,0 10.8136,0a5.4068,5.4068 0 1,0 -10.8136,0z" />
+        <path
+            android:pathData="M23.8532,6.1223L15.8226,19.9572"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="10.5749" />
+    </group>
+</vector>

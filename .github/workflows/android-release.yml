@@ -27,6 +27,17 @@ jobs:
           java-version: 21
       - run: npm ci --no-audit --no-fund
       - run: npx cap sync android
+      # The repository is public, so the Firebase file lives in a secret. Without
+      # it the app runs but cannot receive notifications.
+      - name: Add the Firebase config
+        env:
+          CONFIG: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$CONFIG" ]; then
+            echo "$CONFIG" | base64 --decode > android/app/google-services.json
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 is not set; this build cannot receive notifications."
+          fi
       - name: Build the app bundle
         working-directory: android
         run: chmod +x gradlew && ./gradlew bundleRelease --no-daemon

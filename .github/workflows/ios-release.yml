@@ -43,6 +43,19 @@ jobs:
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+      # Without this file the app runs but cannot receive notifications. It goes
+      # in after the archive, so the Xcode project needs no entry for a file that
+      # is not in the repository, and before signing, so the signature covers it.
+      - name: Add the Firebase config
+        env:
+          CONFIG: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        run: |
+          if [ -n "$CONFIG" ]; then
+            echo "$CONFIG" | base64 --decode \
+              > "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app/GoogleService-Info.plist"
+          else
+            echo "::warning::GOOGLE_SERVICE_INFO_PLIST_BASE64 is not set; this build cannot receive notifications."
+          fi
       # An unsigned archive carries no entitlements, and the export keeps only
       # what it finds. A placeholder signature records them.
       - name: Record the entitlements

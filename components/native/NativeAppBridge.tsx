@@ -134,8 +134,11 @@ async function setUpPush(
   // Tapping a notification should land on the thing it is about.
   await register(
     FirebaseMessaging.addListener('notificationActionPerformed', (event) => {
-      const link = (event.notification?.data as Record<string, unknown> | undefined)?.link;
-      if (typeof link === 'string' && link.startsWith('/')) router.push(link);
+      // Senders disagree on the name: the Supabase function sends `url` and
+      // `deep_link`, so reading only `link` left every tap on the home screen.
+      const data = (event.notification?.data ?? {}) as Record<string, unknown>;
+      const link = data.link ?? data.url ?? data.deep_link;
+      if (typeof link === 'string' && link.startsWith('/') && !link.startsWith('//')) router.push(link);
     })
   );
 

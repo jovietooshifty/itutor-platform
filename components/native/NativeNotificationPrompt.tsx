@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase/client';
 import { isNativeApp } from '@/lib/native/platform';
 import { NOTIFY_ASKED_KEY } from '@/lib/native/entry';
-import { getPushPermission } from '@/lib/native/push';
+import { getPushPermission, registerNativePushToken } from '@/lib/native/push';
 
 /** The three signed-in homes. The prompt waits for one so it never interrupts a form. */
 const HOMES = ['/student/dashboard', '/parent/dashboard', '/tutor/dashboard'];
@@ -28,19 +28,24 @@ export default function NativeNotificationPrompt() {
     if (checked.current || !isNativeApp() || !HOMES.includes(pathname)) return;
     checked.current = true;
 
-    let asked = false;
-    try {
-      asked = window.localStorage.getItem(NOTIFY_ASKED_KEY) === '1';
-    } catch {
-      /* private mode: ask, once per launch */
-    }
-    if (asked) return;
-
     (async () => {
       const { data } = await supabase.auth.getSession();
       if (!data.session) return;
-      if ((await getPushPermission()) !== 'prompt') return;
-      router.push(`/app/notifications?next=${encodeURIComponent(pathname)}`);
+      const permission = await getPushPermission();
+      // Already allowed (Android 12 and older never ask): the token has to be
+      // saved against this account, and at launch nobody may have been signed in.
+      if (permission === 'granted') {
+        await registerNativePushToken();
+        return;
+      }
+      if (permission !== 'prompt') return;
+      let asked = false;
+      try {
+        asked = window.localStorage.getItem(NOTIFY_ASKED_KEY) === '1';
+      } catch {
+        /* private mode: ask, once per launch */
+      }
+      if (!asked) router.push(`/app/notifications?next=${encodeURIComponent(pathname)}`);
     })().catch(() => {
       /* never block the home screen on this */
     });

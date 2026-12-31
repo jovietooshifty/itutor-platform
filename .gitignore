@@ -214,3 +214,7 @@ ds-bundle/
 .design-sync/node_modules
 .design-sync/build/
 .design-sync/learnings/
+
+# Firebase app config: this repository is public, so CI reads these from secrets.
+android/app/google-services.json
+ios/App/App/GoogleService-Info.plist

@@ -78,10 +78,13 @@ not use — delete them before committing.
 
 ## Before either store will take a build
 
-- **Firebase config files are not in the repo.** Android needs
-  `android/app/google-services.json`, iOS needs
-  `ios/App/App/GoogleService-Info.plist`, both from the Firebase console for
-  bundle ID `com.myitutor.app`. Without them the app runs fine but push is off.
+- **Firebase config files are not in the repo** (it is public). CI reads them
+  from two repository secrets, each the file in base64:
+  `GOOGLE_SERVICES_JSON_BASE64` (Android, `google-services.json`) and
+  `GOOGLE_SERVICE_INFO_PLIST_BASE64` (iOS, `GoogleService-Info.plist`), both
+  from the Firebase console for bundle ID `com.myitutor.app`. Without them the
+  app runs fine but push is off. Sending also needs `FCM_SERVICE_ACCOUNT_JSON`
+  in Vercel and in the Supabase function secrets.
 - **Deep links need the association files served.** Copy
   `mobile/well-known/*` to `public/.well-known/`, fill in the Apple Team ID and
   the Play App Signing SHA-256, and deploy. Until then both link filters are
