@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { removeCustomer } from '@/lib/customerio/sync';
 import { revokeAppleTokens } from '@/lib/auth/appleTokens';
 import { hasMoneyRecords, CHECK_FAILED_MESSAGE } from '@/lib/account/moneyRecords';
-import { closeAccountKeepingRecords, outstandingObligation } from '@/lib/account/closeAccount';
+import { closeAccountKeepingRecords, homeworkFiles, outstandingObligation, removeUserFiles } from '@/lib/account/closeAccount';
 import { cleanupVerificationDataForAccountDeletion } from '@/lib/verificationV2/accountDeletion';
 
 export const dynamic = 'force-dynamic';
@@ -84,6 +84,8 @@ export async function DELETE() {
       return NextResponse.json({ success: true });
     }
 
+    const homework = await homeworkFiles(supabaseAdmin, user.id);
+
     // Delete related data first (to respect foreign keys)
     // Using admin client to bypass RLS
     try {
@@ -150,6 +152,8 @@ export async function DELETE() {
         { status: 500 }
       );
     }
+
+    await removeUserFiles(supabaseAdmin, user.id, homework);
 
     // Withdraw Sign in with Apple while the stored token still exists. Never throws.
     await revokeAppleTokens(user.id);
