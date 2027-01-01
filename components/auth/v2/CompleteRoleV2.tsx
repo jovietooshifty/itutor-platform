@@ -55,6 +55,8 @@ export type CompleteRoleV2Props = {
   clearError: () => void;
   loading: boolean;
   parentAccountsEnabled: boolean;
+  /** The account was made with Google or Apple. */
+  socialSignup: boolean;
   onRoleContinue: () => void;
   // student
   years: { value: string; label: string }[];
@@ -93,7 +95,8 @@ export default function CompleteRoleV2(p: CompleteRoleV2Props) {
     if (step === 'profile' && role === 'student') markSchoolOptional();
   }, [step, role, markSchoolOptional]);
 
-  // Google and Apple sign-ups pick their role here, so under-13s are stopped here too.
+  // Google and Apple sign-ups land here, so under-13s are stopped here too: on
+  // the role picker, or on the student screen when the picker is skipped.
   const studentAge = useStudentAge();
   const [askAge, setAskAge] = useState(false);
 
@@ -109,7 +112,8 @@ export default function CompleteRoleV2(p: CompleteRoleV2Props) {
     );
   }
 
-  if (askAge && !studentAge.oldEnough) {
+  const skippedPicker = p.socialSignup && p.step === 'profile' && p.role === 'student';
+  if ((askAge || skippedPicker) && !studentAge.oldEnough) {
     return <AgeGate age={studentAge.age} onAge={studentAge.save} parentAccounts={p.parentAccountsEnabled} />;
   }
 

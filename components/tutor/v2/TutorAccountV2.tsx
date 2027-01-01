@@ -590,7 +590,7 @@ export function TutorDeleteAccountV2() {
           <li>It cannot be undone.</li>
         </ul>
         <p className="m-0 text-[13px] leading-[18px] text-ink">
-          If you have been paid through iTutor, or families have paid you, those records have to be kept, so we close the account for you instead. Contact support.
+          Payment records have to be kept, without your name or personal details. If money is still owed, or students are still paying for a class, we tell you what to settle first.
         </p>
         {step === 1 ? (
           <Button variant="danger" size="lg" block="always" onClick={() => setStep(2)}>
