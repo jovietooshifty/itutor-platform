@@ -195,7 +195,7 @@ export default function SignupCard({
                           I agree to the{' '}
                           <a href="/terms/student" target="_blank" className="font-medium text-gray-900 underline">Terms</a>{' '}
                           and{' '}
-                          <a href="/terms/student" target="_blank" className="font-medium text-gray-900 underline">Privacy Policy</a>.
+                          <a href="/privacy" target="_blank" className="font-medium text-gray-900 underline">Privacy Policy</a>.
                         </span>
                       </label>
 

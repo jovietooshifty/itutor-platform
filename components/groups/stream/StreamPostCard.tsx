@@ -1,5 +1,6 @@
 'use client';
 
+import ReportPost from '@/components/safety/ReportPost';
 import { useEffect, useRef, useState } from 'react';
 import type { StreamPostWithAuthor, StreamReplyWithAuthor } from '@/lib/types/groupStream';
 import UserAvatar from '@/components/UserAvatar';
@@ -518,6 +519,8 @@ export default function StreamPostCard({
             currentUserId={currentUserId}
           />
         )}
+
+        {!isAuthor && <ReportPost postId={post.id} />}
 
         {/* Footer — Discussion style */}
         {isDiscussion ? (

@@ -1,5 +1,6 @@
 'use client';
 
+import ReportPost from '@/components/safety/ReportPost';
 import { useState } from 'react';
 import type { StreamReplyWithAuthor } from '@/lib/types/groupStream';
 import UserAvatar from '@/components/UserAvatar';
@@ -48,6 +49,8 @@ function ReplyItem({
         setBody('');
         setShowInput(false);
         onReplyAdded();
+      } else {
+        alert((await res.json().catch(() => ({})))?.error ?? 'Could not post. Try again.');
       }
     } finally {
       setSubmitting(false);
@@ -85,6 +88,7 @@ function ReplyItem({
             </button>
           </div>
           <p className="text-sm text-gray-700 whitespace-pre-wrap mt-0.5">{reply.message_body}</p>
+          {reply.author_id !== currentUserId && <ReportPost postId={postId} replyId={reply.id} />}
           {showInput && (
             <form onSubmit={handleSubmit} className="mt-2 flex gap-2">
               <input
@@ -151,6 +155,8 @@ export default function ReplyThread({
         setReplyBody('');
         setShowComposer(false);
         onReplyAdded();
+      } else {
+        alert((await res.json().catch(() => ({})))?.error ?? 'Could not post. Try again.');
       }
     } finally {
       setSubmitting(false);
