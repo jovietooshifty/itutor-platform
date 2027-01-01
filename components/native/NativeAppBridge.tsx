@@ -6,6 +6,7 @@ import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { isNativeApp, getNativePlatform } from '@/lib/native/platform';
 import { resolveNativeAuthCallback } from '@/lib/native/oauth';
 import { getPushPermission, registerNativePushToken } from '@/lib/native/push';
+import { isDarkScreen, paintSystemBars } from '@/lib/native/systemBars';
 import { NATIVE_HOME, NATIVE_INTRO } from '@/lib/native/entry';
 
 const TOKEN_STORAGE_KEY = 'itutor_push_token_native_v1';
@@ -68,6 +69,9 @@ export default function NativeAppBridge() {
       } catch {
         /* already hidden */
       }
+
+      // A dark screen may already be up, and the calls above are for pale ones.
+      if (isDarkScreen()) await paintSystemBars();
 
       // Android's hardware/gesture back should walk the web history and only
       // leave the app at the first page, matching every other Android app.
