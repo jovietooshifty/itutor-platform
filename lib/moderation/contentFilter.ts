@@ -18,6 +18,10 @@ const PHRASES = [/\bkill\s+yourself\b/, /\bkys\b/, /\bsend\s+(me\s+)?nudes\b/];
 
 const BLOCKED_RE = new RegExp(`\\b(${BLOCKED.join('|')})\\b`);
 
+// f@ck-style swaps, only between letters so prices and numbers are left alone.
+const SWAPS = /(?<=[a-z])[@$!*]+(?=[a-z])/g;
+const LOOKALIKE: Record<string, string> = { '@': 'a', $: 's', '!': 'i' };
+
 export const BLOCKED_TEXT_MESSAGE =
   'This has language that is not allowed on iTutor. Please change it and try again.';
 
@@ -27,8 +31,11 @@ export function hasBlockedLanguage(...texts: Array<string | null | undefined>): 
     .join(' ')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f\u200b-\u200d]/g, '')
-    .toLowerCase()
-    // f@ck-style swaps, only between letters so prices and numbers are left alone.
-    .replace(/(?<=[a-z])[@$!](?=[a-z])/g, (c) => (c === '@' ? 'a' : c === '$' ? 's' : 'i'));
-  return BLOCKED_RE.test(text) || PHRASES.some((re) => re.test(text));
+    .toLowerCase();
+  // A symbol is read as the letter it looks like (sh!t) and as a hidden "u" (f@ck).
+  const readings = [
+    text.replace(SWAPS, (run) => Array.from(run, (c) => LOOKALIKE[c] ?? 'u').join('')),
+    text.replace(SWAPS, (run) => 'u'.repeat(run.length)),
+  ];
+  return readings.some((t) => BLOCKED_RE.test(t) || PHRASES.some((re) => re.test(t)));
 }
