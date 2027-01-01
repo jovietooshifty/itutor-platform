@@ -1,6 +1,6 @@
 'use client';
 
-// Open reports on class stream posts and replies (migration 346).
+// Open reports on class stream posts and replies (migration 347).
 
 import { useCallback, useEffect, useState } from 'react';
 
