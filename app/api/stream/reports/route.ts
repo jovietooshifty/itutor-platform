@@ -1,4 +1,4 @@
-// POST /api/stream/reports — report a class stream post or reply (migration 346).
+// POST /api/stream/reports — report a class stream post or reply (migration 347).
 //
 //   { postId, replyId?, reason, details?, block? }
 //

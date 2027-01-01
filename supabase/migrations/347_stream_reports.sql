@@ -1,4 +1,4 @@
--- 346: reporting class stream posts and replies.
+-- 347: reporting class stream posts and replies.
 --
 -- App Store guideline 1.2: people must be able to report offensive content.
 -- Messages already have this (304); the class stream did not.
