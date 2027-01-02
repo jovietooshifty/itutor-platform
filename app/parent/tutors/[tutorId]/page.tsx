@@ -19,7 +19,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Loader2, MessageSquare, ShieldCheck, Star } from 'lucide-react';
+import { ArrowLeft, MessageSquare, ShieldCheck, Star } from 'lucide-react';
 import ParentShell from '@/components/parent/ParentShell';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import ParentTutorProfileV2 from '@/components/parent/v2/ParentTutorProfileV2';
@@ -86,7 +86,6 @@ function TutorProfileContent() {
   if (loading) {
     return (
       <div className="flex justify-center py-24 text-muted-foreground">
-        <Loader2 className="size-5 animate-spin" />
       </div>
     );
   }

@@ -261,7 +261,7 @@ function CampaignDetail({ id, canEdit, canAdmin, onChanged }: { id: string; canE
     void load();
   }, [load]);
 
-  if (!detail) return <Card><p className="text-sm text-gray-500">Loading…</p></Card>;
+  if (!detail) return null;
   const c = detail.campaign;
 
   const act = async (action: string, extra: Record<string, unknown> = {}) => {
@@ -636,7 +636,7 @@ export default function AdminCreditCodesPage() {
   if (authLoading) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="flex items-center justify-center py-20 text-gray-500">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-500"></div>
       </DashboardLayout>
     );
   }
@@ -661,7 +661,7 @@ export default function AdminCreditCodesPage() {
               Credit codes are not set up on this environment yet. Migrations 268 and 269 create the tables.
             </div>
           ) : !data ? (
-            <div className="py-12 text-center text-gray-500">Loading…</div>
+            <div className="py-12 text-center text-gray-500"></div>
           ) : (
             <>
               <Card title="Programme">

@@ -307,7 +307,6 @@ export default function AdminEmailsPage() {
   if (!authChecked) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-gray-900" />
       </div>
     );
   }
@@ -513,7 +512,7 @@ export default function AdminEmailsPage() {
                 <div>
                   <h3 className="font-semibold mb-4">Saved Templates ({templates.length})</h3>
                   {loading ? (
-                    <div className="text-center py-8 text-gray-500">Loading templates...</div>
+                    <div className="text-center py-8 text-gray-500"></div>
                   ) : templates.length === 0 ? (
                     <div className="text-center py-8 text-gray-500 border border-dashed rounded-lg">
                       <p>No templates yet</p>
@@ -789,9 +788,7 @@ export default function AdminEmailsPage() {
                   <tbody className="bg-white divide-y divide-gray-200">
                     {loading ? (
                       <tr>
-                        <td colSpan={5} className="px-6 py-4 text-center text-gray-500">
-                          Loading...
-                        </td>
+                        <td colSpan={5} className="px-6 py-4 text-center text-gray-500"></td>
                       </tr>
                     ) : users.length === 0 ? (
                       <tr>

@@ -33,7 +33,7 @@ export default function NotificationsList() {
     queryClient.invalidateQueries({ queryKey: ['student-unread-count'] });
   }
 
-  if (isLoading) return <p className="text-sm text-gray-600">Loading notifications...</p>;
+  if (isLoading) return null;
 
   return (
     <div className="space-y-3">

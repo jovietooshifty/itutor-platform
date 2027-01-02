@@ -586,7 +586,6 @@ export default function SearchResultsPage() {
         {/* Results */}
         {loading ? (
           <div className="flex items-center justify-center py-20">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
           </div>
         ) : results.length === 0 ? (
           <div className="text-center py-20">

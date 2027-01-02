@@ -203,9 +203,7 @@ function SessionCard({
           {rosterOpen && (
             <div className="mt-2.5">
               {rosterLoading && (
-                <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Loader2 className="size-3 animate-spin" /> Loading…
-                </p>
+                <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"></p>
               )}
               {rosterError && <p className="text-xs text-coral">{rosterError}</p>}
               {roster && roster.length === 0 && !rosterLoading && (

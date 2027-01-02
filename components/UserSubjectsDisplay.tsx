@@ -47,7 +47,6 @@ export default function UserSubjectsDisplay({
       <div className={`${className}`}>
         <h3 className="text-lg font-semibold text-gray-900 mb-3">{title}</h3>
         <div className="flex items-center justify-center py-8">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
         </div>
       </div>
     );

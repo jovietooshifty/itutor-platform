@@ -282,7 +282,7 @@ function ActivityFeed() {
       {open && (
         <div className="mt-3 border-t border-border pt-3">
           {!loaded ? (
-            <p className="text-xs text-muted-foreground">Loading…</p>
+            <p className="text-xs text-muted-foreground"></p>
           ) : items.length === 0 ? (
             <p className="text-xs text-muted-foreground">Nothing yet.</p>
           ) : (

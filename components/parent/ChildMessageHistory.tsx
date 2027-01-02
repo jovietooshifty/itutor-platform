@@ -21,7 +21,7 @@
 // child about a conversation they cannot actually see.
 
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Eye, Loader2, Lock } from 'lucide-react';
+import { ArrowLeft, Eye, Lock } from 'lucide-react';
 import MessageAttachment from '@/components/messaging/MessageAttachment';
 import { threadStamp, useReadOnlyThread } from '@/components/messaging/useReadOnlyThread';
 
@@ -43,7 +43,6 @@ function ThreadMessages({ thread, childId, first }: { thread: Thread; childId: s
   if (loading) {
     return (
       <div className="flex justify-center py-4 text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
       </div>
     );
   }
@@ -58,7 +57,7 @@ function ThreadMessages({ thread, childId, first }: { thread: Thread; childId: s
             disabled={loadingOlder}
             className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-ink hover:bg-muted disabled:opacity-50"
           >
-            {loadingOlder ? 'Loading…' : 'Load older messages'}
+            {'Load older messages'}
           </button>
         </div>
       ) : null}
@@ -133,7 +132,6 @@ export default function ChildMessageHistory({
   if (loading) {
     return (
       <div className="flex justify-center py-10 text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
       </div>
     );
   }

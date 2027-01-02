@@ -59,7 +59,6 @@ export default function SyllabusViewerPage() {
   if (profileLoading || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
       </div>
     );
   }
@@ -67,7 +66,6 @@ export default function SyllabusViewerPage() {
   if (!isSharedCurriculumRole(profile.role)) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
       </div>
     );
   }
@@ -80,8 +78,6 @@ export default function SyllabusViewerPage() {
         {/* Loading State */}
         {loading ? (
           <div className="flex items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-itutor-green"></div>
-            <span className="ml-3 text-gray-600">Loading syllabus...</span>
           </div>
         ) : error ? (
           // Error State

@@ -127,7 +127,7 @@ export default function AvailabilityEditor({ tutorId, onSaved }: { tutorId: stri
   }
 
   if (dataLoading) {
-    return <div className="min-h-[240px] flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand" /></div>;
+    return <div className="min-h-[240px] flex items-center justify-center"></div>;
   }
 
   return (

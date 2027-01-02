@@ -65,7 +65,7 @@ export default function TutorReviewsModal({ tutorId, isOpen, onClose }: Props) {
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Student reviews" size="lg">
       {loading ? (
-        <p className="text-gray-600">Loading reviews…</p>
+        <p className="text-gray-600"></p>
       ) : error ? (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
@@ -114,7 +114,7 @@ export default function TutorReviewsModal({ tutorId, isOpen, onClose }: Props) {
                 loadingMore ? 'bg-gray-300 cursor-not-allowed' : 'bg-itutor-green hover:bg-itutor-green/90'
               }`}
             >
-              {loadingMore ? 'Loading…' : 'See more'}
+              {'See more'}
             </button>
           ) : null}
         </div>

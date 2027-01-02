@@ -135,7 +135,7 @@ export default function AdminClassesPage() {
   if (authLoading) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="flex items-center justify-center py-20 text-gray-400">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-400"></div>
       </DashboardLayout>
     );
   }
@@ -196,7 +196,7 @@ export default function AdminClassesPage() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {loading ? (
-                  <tr><td colSpan={4} className="px-4 py-12 text-center text-gray-400">Loading classes…</td></tr>
+                  <tr><td colSpan={4} className="px-4 py-12 text-center text-gray-400"></td></tr>
                 ) : classes.length === 0 ? (
                   <tr><td colSpan={4} className="px-4 py-12 text-center text-gray-400">No classes found.</td></tr>
                 ) : (

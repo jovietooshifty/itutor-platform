@@ -172,7 +172,7 @@ export default function MarketingActivityPage() {
   if (!ready) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="flex items-center justify-center py-20 text-gray-500">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-500"></div>
       </DashboardLayout>
     );
   }
@@ -256,7 +256,7 @@ export default function MarketingActivityPage() {
           {error ? (
             <p className="p-5 text-sm text-red-600">{error}</p>
           ) : !tutors || !classes ? (
-            <p className="p-5 text-sm text-gray-500">Loading…</p>
+            <p className="p-5 text-sm text-gray-500"></p>
           ) : view === 'tutors' ? (
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm">

@@ -75,7 +75,7 @@ export default function ClaimResultPage() {
     })();
   }, [claimId]);
 
-  if (loading) return <div className="p-10 text-center text-gray-500">Loading…</div>;
+  if (loading) return <div className="p-10 text-center text-gray-500"></div>;
   if (!claim) return <div className="p-10 text-center text-red-600">Claim not found.</div>;
 
   if (claim.status !== 'resolved') {

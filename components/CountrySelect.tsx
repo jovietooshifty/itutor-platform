@@ -84,9 +84,7 @@ export default function CountrySelect({
 
   if (loading) {
     return (
-      <div className="w-full px-4 py-3 border-2 border-gray-700 rounded-lg bg-gray-800/50 text-gray-400">
-        Loading countries...
-      </div>
+      <div className="w-full px-4 py-3 border-2 border-gray-700 rounded-lg bg-gray-800/50 text-gray-400">Select your country</div>
     );
   }
 

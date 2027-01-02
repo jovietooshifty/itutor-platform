@@ -32,7 +32,6 @@ import {
   AuthTitle,
   AuthTopBar,
   ROLE_TAG,
-  Spinner,
   type AuthRole,
 } from './AuthKit';
 import { Chip } from './SignupV2';
@@ -103,11 +102,7 @@ export default function CompleteRoleV2(p: CompleteRoleV2Props) {
   if (p.checking) {
     return (
       <AuthFrame>
-        <AuthMain className="items-center justify-center">
-          <span className="text-ink-muted">
-            <Spinner />
-          </span>
-        </AuthMain>
+        <AuthMain className="items-center justify-center">{null}</AuthMain>
       </AuthFrame>
     );
   }

@@ -356,3 +356,16 @@ html:has(.ds-root),
 html:has(.ds-root) body {
   background-color: #0d2318;
 }
+
+/* The app's loading screen (components/native/LaunchScreen). Not on the website. */
+.itutor-launch { display: none; }
+.itutor-app .itutor-launch {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #123217;
+}
+.itutor-launch img { width: 196px; height: 47px; object-fit: contain; }

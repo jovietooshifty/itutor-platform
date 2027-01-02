@@ -141,7 +141,7 @@ function StudentRatings() {
         </div>
 
         {dataLoading ? (
-          <div className="py-12 text-center text-sm text-muted-foreground">Loading…</div>
+          <div className="py-12 text-center text-sm text-muted-foreground"></div>
         ) : current.length === 0 ? (
           <div className="rounded-2xl border-2 border-dashed border-border p-12 text-center">
             <Star className="size-10 mx-auto text-muted-foreground/30 mb-3" />

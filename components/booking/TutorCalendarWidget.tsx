@@ -121,8 +121,6 @@ export default function TutorCalendarWidget({
   if (loading && !calendarData) {
     return (
       <div className="flex items-center justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-itutor-green"></div>
-        <span className="ml-3 text-gray-600">Loading calendar...</span>
       </div>
     );
   }
@@ -422,7 +420,6 @@ export default function TutorCalendarWidget({
       {loading && (
         <div className="absolute inset-0 bg-white/80 backdrop-blur-sm flex items-center justify-center rounded-2xl">
           <div className="flex flex-col items-center gap-3">
-            <div className="animate-spin rounded-full h-10 w-10 border-4 border-gray-200 border-t-itutor-green"></div>
             <p className="text-sm text-gray-700 font-medium">Updating calendar...</p>
           </div>
         </div>

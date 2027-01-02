@@ -835,7 +835,7 @@ export default function ScheduleCalendarModal({ open, onClose, userId, role }: S
                   UPCOMING
                 </p>
                 {loading ? (
-                  <p style={{ fontSize: 11, color: 'rgba(74,222,128,0.35)' }}>Loading…</p>
+                  <p style={{ fontSize: 11, color: 'rgba(74,222,128,0.35)' }}></p>
                 ) : (
                   <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {upcomingSorted.slice(0, 24).map((ev) => {

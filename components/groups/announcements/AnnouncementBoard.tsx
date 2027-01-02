@@ -91,7 +91,6 @@ export default function AnnouncementBoard({ groupId, isTutor }: AnnouncementBoar
       {/* Announcements list */}
       {loading ? (
         <div className="flex justify-center py-10">
-          <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-emerald-600" />
         </div>
       ) : announcements.length === 0 ? (
         <div className="flex flex-col items-center py-12 text-center">

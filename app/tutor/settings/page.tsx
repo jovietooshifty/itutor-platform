@@ -275,7 +275,7 @@ function SettingsContent() {
   };
 
   if (profileLoading || !profile) {
-    return <div className="min-h-[400px] flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" /></div>;
+    return <div className="min-h-[400px] flex items-center justify-center"></div>;
   }
 
   return (
@@ -674,7 +674,7 @@ function PayoutAccountForm() {
   }
 
   if (loading) {
-    return <div className="text-sm text-muted-foreground">Loading payout details…</div>;
+    return <div className="text-sm text-muted-foreground"></div>;
   }
 
   return (

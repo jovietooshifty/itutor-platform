@@ -549,7 +549,7 @@ export default function StudentMessagesV2({ initialConversationId }: { initialCo
               {hasMore ? (
                 <div className="flex justify-center">
                   <Button size="sm" variant="outline" disabled={loadingOlder} onClick={() => void loadOlder()}>
-                    {loadingOlder ? 'Loading…' : 'Load older messages'}
+                    {'Load older messages'}
                   </Button>
                 </div>
               ) : null}

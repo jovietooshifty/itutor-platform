@@ -186,7 +186,7 @@ function MyBusinessContent({ only }: { only?: Tab } = {}) {
   }
 
   if (completion.loading || dataLoading) {
-    return <div className="min-h-[400px] flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" /></div>;
+    return <div className="min-h-[400px] flex items-center justify-center"></div>;
   }
 
   if (!only && !completion.listed) {
@@ -571,7 +571,7 @@ function PromotionsTab({ classes }: { classes: any[] }) {
       )}
 
       {loadingPromos ? (
-        <div className="flex items-center justify-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand" /></div>
+        <div className="flex items-center justify-center py-12"></div>
       ) : promos.length === 0 && !creating ? (
         <div className="rounded-2xl border-2 border-dashed border-border p-12 text-center">
           <Tag className="size-10 mx-auto text-muted-foreground/40" />
@@ -797,7 +797,7 @@ function CredentialsSection() {
   const showForm = !degree || status === 'rejected' || editing;
 
   if (loading) {
-    return <div className="flex items-center gap-2 text-sm text-muted-foreground py-10"><Loader2 className="size-4 animate-spin" /> Loading credentials…</div>;
+    return <div className="flex items-center gap-2 text-sm text-muted-foreground py-10"></div>;
   }
 
   return (

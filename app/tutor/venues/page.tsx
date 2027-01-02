@@ -39,7 +39,7 @@ export default function TutorVenuesPage() {
   if (!checked) {
     return (
       <TutorShell>
-        <div className="flex items-center justify-center py-20 text-sm text-gray-400">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-sm text-gray-400"></div>
       </TutorShell>
     );
   }

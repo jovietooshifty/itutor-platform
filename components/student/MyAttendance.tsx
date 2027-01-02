@@ -18,7 +18,7 @@
 // student sees adds up against the classes they remember.
 
 import { useCallback, useEffect, useState } from 'react';
-import { Ban, Check, Clock, Loader2, X } from 'lucide-react';
+import { Ban, Check, Clock, X } from 'lucide-react';
 
 type Row = {
   key: string;
@@ -75,7 +75,6 @@ export default function MyAttendance({ groupId }: { groupId?: string | null }) {
   if (loading) {
     return (
       <div className="flex justify-center py-8 text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
       </div>
     );
   }

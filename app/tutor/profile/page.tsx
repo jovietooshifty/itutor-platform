@@ -59,7 +59,7 @@ function ProfileContent() {
   }
 
   if (loading || !profile) {
-    return <div className="min-h-[400px] flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" /></div>;
+    return <div className="min-h-[400px] flex items-center justify-center"></div>;
   }
 
   const initials = (profile.display_name || profile.full_name || 'T').split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase();

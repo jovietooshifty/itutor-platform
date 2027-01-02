@@ -28,7 +28,6 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
-  Loader2,
   Users,
 } from 'lucide-react';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
@@ -69,7 +68,6 @@ export default function CheckoutStateBanner({
   if (loading) {
     return (
       <div className="flex items-center gap-2 rounded-xl border border-border bg-background px-4 py-3 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
         Checking your payment…
       </div>
     );

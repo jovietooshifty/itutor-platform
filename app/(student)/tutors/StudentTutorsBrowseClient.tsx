@@ -81,7 +81,7 @@ function InnerClient() {
       />
 
       {isLoading ? (
-        <p className="text-sm text-gray-600">Loading lessons...</p>
+        <p className="text-sm text-gray-600"></p>
       ) : groups.length === 0 ? (
         <p className="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-600">No lessons found for your filters.</p>
       ) : (

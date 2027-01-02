@@ -273,7 +273,7 @@ export function CommentSection({ targetKind, targetId, viewerIsOwnerTutor, viewe
   const isStudent = profile?.role === 'student';
   const canSubmit = targetKind === 'class' && isStudent && viewerLoggedIn && !viewerIsOwnerTutor && !alreadyReviewed && eligibleSessionId != null;
 
-  if (loading) return <div className="py-8 text-center text-sm text-muted-foreground">Loading reviews…</div>;
+  if (loading) return <div className="py-8 text-center text-sm text-muted-foreground"></div>;
 
   return (
     <div className="space-y-4">

@@ -168,7 +168,6 @@ function MyClassesPage() {
 
         {loading ? (
           <div className="py-20 flex justify-center">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" />
           </div>
         ) : lessons.length === 0 ? (
           <div className="rounded-3xl border-2 border-dashed border-border p-16 text-center">

@@ -39,7 +39,7 @@ export default function NewAttributionLinkPage() {
   return (
     <DashboardLayout role="admin" userName="Admin">
       {authLoading ? (
-        <div className="flex items-center justify-center py-20 text-gray-500">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-500"></div>
       ) : (
         <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
           <Link href="/admin/link-tracking" className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-gray-800 hover:bg-gray-50">

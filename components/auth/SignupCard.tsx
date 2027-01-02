@@ -315,7 +315,6 @@ export default function SignupCard({
                         </p>
                       )}
                       <div className="mt-6 flex items-center gap-2 text-xs text-gray-400">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         Redirecting…
                       </div>
                     </div>

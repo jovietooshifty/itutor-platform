@@ -146,7 +146,7 @@ export default function GroupDetailsModal({
         </div>
 
         {loading || !group ? (
-          <div className="p-8 text-center text-sm text-gray-500">Loading class details...</div>
+          <div className="p-8 text-center text-sm text-gray-500"></div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 p-5">
             <section className="lg:col-span-2 space-y-5">

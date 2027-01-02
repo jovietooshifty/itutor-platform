@@ -22,7 +22,7 @@
 // figure anywhere.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Ban, Calendar as CalendarIcon, Check, Clock, Loader2, X } from 'lucide-react';
+import { Ban, Calendar as CalendarIcon, Check, Clock, X } from 'lucide-react';
 import ParentShell from '@/components/parent/ParentShell';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import ParentCalendarV2 from '@/components/parent/v2/ParentCalendarV2';
@@ -195,7 +195,6 @@ function CalendarContent() {
   if (loading) {
     return (
       <div className="flex justify-center py-24 text-muted-foreground">
-        <Loader2 className="size-5 animate-spin" />
       </div>
     );
   }

@@ -215,9 +215,8 @@ export default function PaymentSuccess() {
     return (
       <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-100 flex items-center justify-center p-4">
         <div className="text-center max-w-sm">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green mx-auto mb-4"></div>
           <p className="font-semibold text-gray-900">
-            {waitingOnWebhook ? 'Confirming your payment…' : 'Loading receipt…'}
+            {waitingOnWebhook ? 'Confirming your payment…' : ''}
           </p>
           {waitingOnWebhook && (
             <p className="text-sm text-gray-600 mt-1">

@@ -28,7 +28,7 @@ import '@/components/ui/ds-tokens.css';
 import { DS_ROOT_CLASS } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { SAFE_AREA_PADDING, SystemBarBackdrop } from '@/components/ui/SystemBars';
-import { AuthButton, Spinner, ULink } from '@/components/auth/v2/AuthKit';
+import { AuthButton, ULink } from '@/components/auth/v2/AuthKit';
 import type { StepStatus, VerificationV2StateDto } from '@/lib/verificationV2/constants';
 
 const GOLD = '#f5a524';
@@ -64,7 +64,6 @@ export default function TeachVerify() {
     return (
       <Frame>
         <div className="flex flex-1 items-center justify-center text-ink-muted">
-          <Spinner />
         </div>
       </Frame>
     );

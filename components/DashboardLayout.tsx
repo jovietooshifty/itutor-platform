@@ -352,14 +352,6 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
   const navSections = getNavSections();
   const isGroupsPage = pathname === '/lessons' || pathname.startsWith('/lessons/') || pathname === '/groups' || pathname.startsWith('/groups/');
 
-  if (suspensionLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green" />
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen bg-gray-50 flex">
       {/* Mobile overlay */}
@@ -611,7 +603,8 @@ export default function DashboardLayout({ children, role, userName }: DashboardL
         <main className={`flex-1 ${isGroupsPage ? 'flex flex-col min-h-0' : 'p-5 lg:p-8'}`}>
           {effectiveUserId && <EnableNotificationsPrompt userId={effectiveUserId} />}
           <IOSInstallPrompt />
-          {children}
+          {/* The frame draws at once; the page waits until the account is known. */}
+          {suspensionLoading ? null : children}
         </main>
       </div>
     </div>

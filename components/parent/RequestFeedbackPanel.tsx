@@ -188,7 +188,6 @@ export default function RequestFeedbackPanel() {
       <div className="mt-4">
         {loadingTeachers ? (
           <div className="flex justify-center py-6 text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
           </div>
         ) : teachers.length === 0 ? (
           <p className="text-xs text-muted-foreground">

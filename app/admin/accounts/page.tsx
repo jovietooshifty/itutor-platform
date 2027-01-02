@@ -113,7 +113,7 @@ export default function AccountsPage() {
   };
 
   if (profileLoading) {
-    return <div className="min-h-screen bg-gray-50 flex items-center justify-center">Loading...</div>;
+    return <div className="min-h-screen bg-gray-50 flex items-center justify-center"></div>;
   }
 
   if (!profile?.is_reviewer && profile?.role !== 'admin') {
@@ -235,9 +235,7 @@ export default function AccountsPage() {
               <tbody className="bg-white divide-y divide-gray-200">
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-gray-500">
-                      Loading accounts...
-                    </td>
+                    <td colSpan={6} className="px-6 py-12 text-center text-gray-500"></td>
                   </tr>
                 ) : accounts.length === 0 ? (
                   <tr>

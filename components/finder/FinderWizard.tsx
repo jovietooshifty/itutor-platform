@@ -550,7 +550,7 @@ export default function FinderWizard({
             </button>
           </div>
         ) : subjectOptions === null ? (
-          <p className="px-1 py-3 text-[14px] text-ink-muted">Loading subjects…</p>
+          <p className="px-1 py-3 text-[14px] text-ink-muted"></p>
         ) : savedShown.length === 0 && restShown.length === 0 ? (
           <p className="px-1 py-3 text-[14px] text-ink-muted">
             Nothing matches that. Try a shorter word.

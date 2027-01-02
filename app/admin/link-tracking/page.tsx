@@ -54,7 +54,7 @@ export default function AdminLinkTrackingPage() {
   if (authLoading) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="flex items-center justify-center py-20 text-gray-500">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-500"></div>
       </DashboardLayout>
     );
   }

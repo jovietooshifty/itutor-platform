@@ -8,7 +8,7 @@ import SuppressHydrationWarnings from '@/components/SuppressHydrationWarnings';
 import ImpersonationBanner from '@/components/admin/ImpersonationBanner';
 import NativeAppBridge from '@/components/native/NativeAppBridge';
 import NativeNotificationPrompt from '@/components/native/NativeNotificationPrompt';
-import { APP_LEAVES_LANDING } from '@/lib/native/entry';
+import { APP_LEAVES_LANDING, APP_MARKS_PAGE } from '@/lib/native/entry';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-display', display: 'swap' });
@@ -103,11 +103,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
+    // The app adds a class to <html> before React starts (APP_MARKS_PAGE).
     <html
+      suppressHydrationWarning
       lang="en"
       className={`${inter.variable} ${spaceGrotesk.variable} ${archivo.variable} ${atkinson.variable} scroll-smooth`}
     >
       <body>
+        <script dangerouslySetInnerHTML={{ __html: APP_MARKS_PAGE }} />
         <script dangerouslySetInnerHTML={{ __html: APP_LEAVES_LANDING }} />
         <SuppressHydrationWarnings />
         <MobileViewportGuard />

@@ -55,7 +55,7 @@ export default function Feed({ communityId, refreshTrigger = 0 }: FeedProps) {
   };
 
   if (loading) {
-    return <p className="text-gray-500">Loading feed...</p>;
+    return null;
   }
 
   if (messages.length === 0) {

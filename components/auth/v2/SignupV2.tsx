@@ -55,7 +55,6 @@ import {
   OrDivider,
   PasswordInput,
   ROLE_TAG,
-  Spinner,
   ULink,
   type AuthRole,
 } from './AuthKit';
@@ -118,11 +117,7 @@ function AccountFlow({ role }: { role: AuthRole }) {
   if (learner && f.step === 'details' && (f.finder === null || sendToFinder)) {
     return (
       <AuthFrame>
-        <AuthMain className="items-center justify-center">
-          <span className="text-ink-muted">
-            <Spinner />
-          </span>
-        </AuthMain>
+        <AuthMain className="items-center justify-center">{null}</AuthMain>
       </AuthFrame>
     );
   }
@@ -476,9 +471,6 @@ function ConfirmedStep({ role }: { role: AuthRole }) {
         <AuthLead>
           {role === 'parent' ? 'Taking you to iTutor…' : 'One more step, then you are done.'}
         </AuthLead>
-        <span className="text-ink-muted">
-          <Spinner />
-        </span>
       </AuthMain>
     </AuthFrame>
   );

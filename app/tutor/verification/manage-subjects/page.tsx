@@ -76,7 +76,6 @@ export default function ManageVerifiedSubjectsPage() {
   if (profileLoading || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
       </div>
     );
   }
@@ -94,8 +93,6 @@ export default function ManageVerifiedSubjectsPage() {
 
         {loading ? (
           <div className="flex items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-itutor-green"></div>
-            <span className="ml-3 text-gray-600">Loading verified subjects...</span>
           </div>
         ) : subjects.length === 0 ? (
           <div className="text-center py-16 bg-gradient-to-br from-blue-50 to-purple-50 border-2 border-blue-200 rounded-2xl">

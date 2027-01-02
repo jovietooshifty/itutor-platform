@@ -286,7 +286,7 @@ export default function AttributionLinksPanel({ origin }: { origin: string }) {
           Could not load the links. <button type="button" className="underline" onClick={() => void load(range.from, range.to)}>Try again</button>
         </p>
       ) : !data ? (
-        <p className="text-sm text-gray-500">Loading…</p>
+        <p className="text-sm text-gray-500"></p>
       ) : (
         <>
           <section aria-label="Totals" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
