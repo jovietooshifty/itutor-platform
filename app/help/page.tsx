@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { PublicDocShell, DocTitle } from '@/components/ui/PublicDocShell';
 import MarketingShell from '@/components/landing/MarketingShell';
+import { HelpContact } from '@/components/support/HelpContact';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import { ChevronRight, ChevronDown, Search } from 'lucide-react';
 import { CaretDown, CaretRight, MagnifyingGlass } from '@phosphor-icons/react';
@@ -83,7 +84,7 @@ function HelpPageNewUi(){
   return(
     <PublicDocShell width="wide">
       <DocTitle title="How can we help?">
-        <p className="m-0">Browse the topics or search the articles. Can&apos;t find it? Email us.</p>
+        <p className="m-0">Browse the topics or search the articles. Can&apos;t find it? <a href="#contact" className="font-bold text-ink underline underline-offset-4">Contact us</a>.</p>
       </DocTitle>
 
       <label className="flex min-h-12 items-center gap-ds-2 rounded-ds-btn bw-hair border-ink bg-surface-card px-ds-3">
@@ -125,11 +126,7 @@ function HelpPageNewUi(){
         ))}
       </div>
 
-      <section className="mt-ds-5 rounded-ds-card bg-ink p-ds-4 text-on-ink">
-        <h2 className="m-0 font-display text-[20px] font-extrabold leading-[24px]">Still need help?</h2>
-        <p className="m-0 mt-ds-1 text-[15px] leading-[22px] text-on-ink-muted">Our support team is available Monday to Friday, 8 AM to 6 PM AST.</p>
-        <a href="mailto:support@myitutor.com" className="mt-ds-3 inline-flex min-h-11 items-center rounded-ds-btn bg-brand px-ds-4 font-body text-[15px] font-extrabold text-ink no-underline">support@myitutor.com</a>
-      </section>
+      <HelpContact />
     </PublicDocShell>
   );
 }
