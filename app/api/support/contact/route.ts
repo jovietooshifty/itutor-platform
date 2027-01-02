@@ -1,128 +1,115 @@
 // =====================================================
 // SUPPORT CONTACT API
 // =====================================================
-// Sends support requests to support@myitutor.com
+// Emails a signed-in user's support request to support@myitutor.com and keeps a
+// copy in support_requests.
+//
+// THE EMAIL IS WHAT MAKES THE REQUEST REAL. Nobody watches the table, so the
+// form only reports success once the message has been handed to the provider.
 
 import { NextRequest, NextResponse } from 'next/server';
-import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
+import { getServerClient, getServiceClient } from '@/lib/supabase/server';
+import { sendEmail } from '@/lib/services/emailService';
+import { brandAssets, renderEmail } from '@/lib/email/design';
 
 export const dynamic = 'force-dynamic';
 
+const SUPPORT_EMAIL = brandAssets.supportEmail;
+const MAX_ISSUE_LENGTH = 5000;
+const MAX_PER_HOUR = 5;
+const SEND_FAILED = `We couldn't send your message. Please email ${SUPPORT_EMAIL} instead.`;
+
+const clean = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+const refuse = (error: string, status: number) => NextResponse.json({ error }, { status });
+
 export async function POST(request: NextRequest) {
   try {
-    const { name, email, issue, userId, userRole } = await request.json();
+    const body = await request.json().catch(() => null);
+    // One line only: the name goes into the subject.
+    const name = clean(body?.name).replace(/\s+/g, ' ').slice(0, 100);
+    const email = clean(body?.email);
+    const issue = clean(body?.issue);
 
     if (!name || !email || !issue) {
-      return NextResponse.json(
-        { error: 'Name, email, and issue description are required' },
-        { status: 400 }
+      return refuse('Name, email, and issue description are required', 400);
+    }
+    // This becomes the Reply-To, so it has to be one plain address.
+    if (email.length > 254 || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)) {
+      return refuse('Enter a valid email address', 400);
+    }
+    if (issue.length > MAX_ISSUE_LENGTH) {
+      return refuse(`Keep your message under ${MAX_ISSUE_LENGTH} characters`, 400);
+    }
+
+    const supabase = await getServerClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return refuse('Unauthorized', 401);
+
+    // Who is writing comes from the session, never from the request body.
+    const admin = getServiceClient();
+    const accountEmail = user.email || email;
+    const { data: profile } = await admin
+      .from('profiles')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle();
+    const role = profile?.role || 'unknown';
+
+    const anHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count } = await admin
+      .from('support_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('email', accountEmail)
+      .gte('created_at', anHourAgo);
+    if ((count ?? 0) >= MAX_PER_HOUR) {
+      return refuse(
+        `You've sent several messages in the last hour. Please email ${SUPPORT_EMAIL} instead.`,
+        429
       );
     }
 
-    // Verify user is authenticated
-    const cookieStore = cookies();
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          get(name: string) {
-            return cookieStore.get(name)?.value;
-          },
+    const { error: saveError } = await admin.from('support_requests').insert({
+      email: accountEmail,
+      request_type: 'other',
+      message: `Name: ${name}\nReply to: ${email}\nRole: ${role}\nUser ID: ${user.id}\n\n${issue}`,
+    });
+    // Not fatal: the email below still reaches a person.
+    if (saveError) console.error('[support] could not save the request:', saveError.message);
+
+    const subject = `Support request from ${name}`;
+    const { html, text } = renderEmail({
+      family: 'service-announcement',
+      subject,
+      eyebrow: 'Contact support form',
+      tone: 'neutral',
+      heading: 'Support request',
+      blocks: [
+        {
+          kind: 'details',
+          rows: [
+            { label: 'Name', value: name },
+            { label: 'Reply to', value: email },
+            ...(accountEmail !== email ? [{ label: 'Account email', value: accountEmail }] : []),
+            { label: 'Role', value: role },
+            { label: 'User ID', value: user.id },
+          ],
         },
-      }
-    );
+        { kind: 'paragraph', text: issue },
+      ],
+      footerNote: 'Reply to this email to answer them.',
+    });
 
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
-
-    if (userError || !user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const sent = await sendEmail({ to: SUPPORT_EMAIL, subject, html, text, replyTo: email });
+    if (!sent.success) {
+      console.error('[support] email failed:', sent.error);
+      return refuse(SEND_FAILED, 502);
     }
 
-    // For MVP: Log the support request to the database
-    // In production, you'd integrate with an email service (SendGrid, Resend, etc.)
-    
-    // Create a support_requests table entry (we'll create the table)
-    const { error: insertError } = await supabase
-      .from('support_requests')
-      .insert({
-        user_id: userId || user.id,
-        user_name: name,
-        user_email: email,
-        user_role: userRole,
-        issue: issue,
-        status: 'pending',
-      });
-
-    if (insertError) {
-      console.error('Error saving support request:', insertError);
-      // Don't fail the request if logging fails
-    }
-
-    // TODO: In production, send actual email via email service
-    // For now, we'll return success and log it
-    console.log('=== SUPPORT REQUEST ===');
-    console.log('To: support@myitutor.com');
-    console.log('From:', name, '<' + email + '>');
-    console.log('User ID:', userId);
-    console.log('Role:', userRole);
-    console.log('Issue:', issue);
-    console.log('=====================');
-
-    // Simulate email sending
-    // In production, replace this with actual email service:
-    /*
-    const emailResponse = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: 'iTutor Support <noreply@myitutor.com>',
-        to: 'support@myitutor.com',
-        reply_to: email,
-        subject: `Support Request from ${name} (${userRole})`,
-        html: `
-          <h2>New Support Request</h2>
-          <p><strong>From:</strong> ${name}</p>
-          <p><strong>Email:</strong> ${email}</p>
-          <p><strong>User ID:</strong> ${userId}</p>
-          <p><strong>Role:</strong> ${userRole}</p>
-          <hr>
-          <h3>Issue:</h3>
-          <p>${issue}</p>
-        `,
-      }),
-    });
-    */
-
-    return NextResponse.json({
-      success: true,
-      message: 'Support request sent successfully',
-    });
-  } catch (error: any) {
+    return NextResponse.json({ success: true });
+  } catch (error) {
     console.error('Support contact error:', error);
-    return NextResponse.json(
-      { error: 'Internal server error', details: error.message },
-      { status: 500 }
-    );
+    return refuse(SEND_FAILED, 500);
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -28,13 +28,7 @@ export default function SupportFormModal({ isOpen, onClose }: SupportFormModalPr
       const response = await fetch('/api/support/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          email,
-          issue,
-          userId: profile?.id,
-          userRole: profile?.role,
-        }),
+        body: JSON.stringify({ name, email, issue }),
       });
 
       const data = await response.json();

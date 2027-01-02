@@ -82,6 +82,8 @@ export interface SendEmailParams {
    */
   text?: string;
   from?: string;
+  /** Where a reply goes, when that is not the sender. */
+  replyTo?: string;
   /**
    * Force a provider for this one message, whatever EMAIL_PROVIDER says. The
    * allowlist above still applies. Used where a message must go through
@@ -115,6 +117,7 @@ export async function sendEmail({
   subject,
   html,
   text,
+  replyTo,
   provider,
   from = process.env.EMAIL_FROM ||
     process.env.RESEND_FROM_EMAIL ||
@@ -159,7 +162,7 @@ export async function sendEmail({
           'that is in its project list.',
       };
     }
-    return sendViaCustomerIo({ to, from, subject, html, text }, config);
+    return sendViaCustomerIo({ to, from, subject, html, text, replyTo }, config);
   }
 
   const resend = getResend();
@@ -183,9 +186,14 @@ export async function sendEmail({
     // `text` is omitted rather than sent empty when the caller has none: Resend
     // treats a present-but-empty text part as a text part, which is worse for
     // the reader than having only HTML.
-    const { data, error } = await resend.emails.send(
-      text ? { from, to, subject, html, text } : { from, to, subject, html }
-    );
+    const { data, error } = await resend.emails.send({
+      from,
+      to,
+      subject,
+      html,
+      ...(text ? { text } : {}),
+      ...(replyTo ? { replyTo } : {}),
+    });
     if (error) return { success: false, error: (error as { message?: string }).message ?? 'Send failed' };
     return { success: true, messageId: data?.id };
   } catch (e) {
