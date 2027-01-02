@@ -41,12 +41,13 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getServiceClient, getServerClient } from '@/lib/supabase/server';
-import { matchFinderRequest, type FinderCandidate } from '@/lib/matching/finder';
-import { loadFinderSupply, type SupplyRow } from '@/lib/finder/supply';
+import { classAvailabilityBlocks } from '@/lib/matching/availability';
+import { loadFinderSupply } from '@/lib/finder/supply';
+import { classesFor } from '@/lib/finder/results';
 import { budgetMaxFor, submittedSubjects, validateAnswers } from '@/lib/finder/wizard';
 import { mintFinderToken, setFinderToken } from '@/lib/finder/token';
 import { ANON_COOKIE } from '@/lib/analytics/attribution';
-import { getFinderMaxMatches, isFinderEnabled } from '@/lib/featureFlags/finder';
+import { isFinderEnabled } from '@/lib/featureFlags/finder';
 import { getRequestAttribution, track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import type { AvailabilityBlock } from '@/lib/matching/availability';
@@ -54,6 +55,9 @@ import { normaliseLearnerLevel, type CanonicalLevel } from '@/lib/matching/level
 import type { DeliveryPref } from '@/lib/matching/delivery';
 
 export const dynamic = 'force-dynamic';
+
+/** Most classes recorded on a run's snapshot. */
+const MAX_SNAPSHOT = 24;
 
 /**
  * Is this error "that column is not in this database" rather than bad data?
@@ -128,12 +132,13 @@ interface SubmitBody {
   /** Legacy single subject (old bundles). Read through submittedSubjects. */
   subject?: string;
   subjects?: string[];
-  availabilityBlocks: AvailabilityBlock[];
-  lessonType: 'group' | 'one_on_one' | 'either';
+  /** Not asked since the three-question change; a stale tab may still post them. */
+  availabilityBlocks?: AvailabilityBlock[] | null;
+  lessonType?: 'group' | 'one_on_one' | 'either' | null;
   /** Optional on the wire: a client bundle cached from before migration 243
    *  does not send it, and a stale tab should record null rather than 400. */
   deliveryPref?: DeliveryPref | null;
-  budgetBand: string;
+  budgetBand?: string | null;
   urgency?: 'now' | 'this_month' | 'exploring' | null;
   childLabel?: string | null;
   /** The picker's answer. Optional so an authed run can omit it and take the
@@ -295,7 +300,11 @@ export async function POST(req: NextRequest) {
   }
   const subjectId = subjectIds.get(primarySubject) ?? null;
 
-  const budgetMax = budgetMaxFor(body.budgetBand);
+  // Time, format and budget are filters on the results now, so a run usually
+  // arrives without them. availability_blocks is NOT NULL: empty means any time.
+  const availabilityBlocks = body.availabilityBlocks ?? [];
+  const lessonType = body.lessonType ?? null;
+  const budgetMax = budgetMaxFor(body.budgetBand ?? null);
   const deliveryPref: DeliveryPref | null = body.deliveryPref ?? null;
 
   // 1) Record the run first. Tolerant of delivery_pref being absent — see
@@ -326,8 +335,8 @@ export async function POST(req: NextRequest) {
       subject_text: primarySubject,
       level: learnerLevel,
       form_level_label: body.formLevelLabel ?? null,
-      availability_blocks: body.availabilityBlocks,
-      lesson_type: body.lessonType,
+      availability_blocks: availabilityBlocks,
+      lesson_type: lessonType,
       delivery_pref: deliveryPref,
       budget_max: budgetMax,
       urgency: body.urgency ?? null,
@@ -353,58 +362,38 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'could_not_save' }, { status: 500 });
   }
 
-  // 2) Match. v1 is group classes only; one_on_one and either still record
-  // honestly and return no group results, which is a legitimate no-match and
-  // exactly how we find out how much one-to-one demand exists.
-  let matchClass: 'exact' | 'near' | 'fallback' | 'none' = 'none';
-  let nearMissOn: string | null = null;
-  let resultRows: SupplyRow[] = [];
+  // 2) Match: the same classes the results screen lists, with no filter. A run
+  // is 'exact' when there is a class for its level and subjects and 'none' when
+  // there is not, which is the row teacher acquisition should act on. There is
+  // no 'near' any more: the family has not given a time or a price to miss.
+  let matchClass: 'exact' | 'none' = 'none';
+  const nearMissOn: string | null = null;
   let results: Array<Record<string, unknown>> = [];
 
   try {
-    if (body.lessonType !== 'one_on_one') {
-      const supply = await loadFinderSupply(service);
-      const bySupplyId = new Map(supply.map(s => [s.groupId, s]));
+    const supply = await loadFinderSupply(service, { includeUnscheduled: true });
+    const found = classesFor(supply, learnerLevel, subjects);
+    if (found.length > 0) matchClass = 'exact';
 
-      const verdict = matchFinderRequest(
-        supply as FinderCandidate[],
-        {
-          subjectNames: subjects,
-          level: learnerLevel,
-          availabilityBlocks: body.availabilityBlocks,
-          budgetMax,
-          deliveryPref,
-        },
-        getFinderMaxMatches()
-      );
-
-      matchClass = verdict.matchClass;
-      nearMissOn = verdict.nearMissOn;
-
-      // Snapshot what was shown. Recomputing later would not give the same
-      // answer once the catalogue moves, and then "what did we recommend" is
-      // unanswerable.
-      results = verdict.matches.map((match, index) => {
-        const row = bySupplyId.get(match.groupId);
-        if (row) resultRows.push(row);
-        return {
-          group_id: match.groupId,
-          rank: index + 1,
-          score: match.score,
-          blocks: match.blocks,
-          missed: match.missed,
-          name: row?.name ?? null,
-          tutor_name: row?.tutorName ?? null,
-          tutor_verified: row?.tutorVerified ?? false,
-          monthly_price: row?.monthlyPrice ?? null,
-          class_format: row?.classFormat ?? null,
-          region_name: row?.regionName ?? null,
-          seats_remaining: row?.seatsRemaining ?? null,
-          session_length_minutes: row?.sessionLengthMinutes ?? null,
-          schedule_entries: row?.scheduleEntries ?? [],
-        };
-      });
-    }
+    // Snapshot what was shown. Recomputing later would not give the same
+    // answer once the catalogue moves, and then "what did we recommend" is
+    // unanswerable.
+    results = found.slice(0, MAX_SNAPSHOT).map((row, index) => ({
+      group_id: row.groupId,
+      rank: index + 1,
+      score: 0,
+      blocks: classAvailabilityBlocks(row.scheduleEntries),
+      missed: [],
+      name: row.name,
+      tutor_name: row.tutorName,
+      tutor_verified: row.tutorVerified,
+      monthly_price: row.monthlyPrice,
+      class_format: row.classFormat,
+      region_name: row.regionName,
+      seats_remaining: row.seatsRemaining,
+      session_length_minutes: row.sessionLengthMinutes,
+      schedule_entries: row.scheduleEntries,
+    }));
   } catch (err) {
     // The run is already recorded. Fall through as a no-match rather than
     // failing the request — the family gets the demand-capture path instead of
@@ -440,7 +429,7 @@ export async function POST(req: NextRequest) {
       subject_id: subjectIds.get(name) ?? null,
       subject_text: name,
       level: learnerLevel,
-      availability_blocks: body.availabilityBlocks,
+      availability_blocks: availabilityBlocks,
       budget_max: budgetMax,
       // Copied onto the ledger, not just the request: "fourteen families in
       // Arima want in-person CSEC Maths" is a recruitment instruction, and
@@ -466,10 +455,10 @@ export async function POST(req: NextRequest) {
         level: learnerLevel,
         subject: primarySubject,
         subjects,
-        availability_blocks: body.availabilityBlocks,
-        lesson_type: body.lessonType,
+        availability_blocks: availabilityBlocks,
+        lesson_type: lessonType,
         delivery_pref: deliveryPref,
-        budget_band: body.budgetBand,
+        budget_band: body.budgetBand ?? null,
         urgency: body.urgency ?? null,
       },
       run_number: runNumber,

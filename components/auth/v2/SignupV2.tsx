@@ -133,10 +133,11 @@ function AccountFlow({ role }: { role: AuthRole }) {
     return query ? `/signup?${query}` : '/signup';
   };
 
-  // Signing up from the matches: Back returns to them.
+  // Straight from the questionnaire: say what is waiting behind the account,
+  // and let Back return to the questions.
   const forMatches = learner && isFinderResultsPath(f.redirectParam);
   const firstBackHref = forMatches
-    ? '/find/results'
+    ? `/find?role=${role}`
     : signupHref((q) => {
         q.delete('role');
         q.delete('method');
@@ -145,7 +146,15 @@ function AccountFlow({ role }: { role: AuthRole }) {
   // Age comes before any way of making an account is offered, Google and Apple
   // included, so an under-13 cannot start one.
   if (role === 'student' && f.step === 'details' && !studentAge.oldEnough) {
-    return <AgeGate age={studentAge.age} onAge={studentAge.save} parentAccounts={parentAccounts} backHref={firstBackHref} />;
+    return (
+      <AgeGate
+        age={studentAge.age}
+        onAge={studentAge.save}
+        parentAccounts={parentAccounts}
+        backHref={firstBackHref}
+        lead={forMatches ? 'Your answers are saved. Sign up to see your matches.' : undefined}
+      />
+    );
   }
 
   if (f.step === 'details' && params.get('method') !== 'email') {
@@ -153,6 +162,8 @@ function AccountFlow({ role }: { role: AuthRole }) {
       <SignupMethods
         role={role}
         redirect={f.redirectParam}
+        title={forMatches ? 'Sign up to see your matches' : undefined}
+        lead={forMatches ? 'Your answers are saved. Your matches show as soon as your account is ready.' : undefined}
         emailHref={signupHref((q) => q.set('method', 'email'))}
         backHref={firstBackHref}
         loginHref={f.redirectParam ? `/login?redirect=${encodeURIComponent(f.redirectParam)}` : '/login'}

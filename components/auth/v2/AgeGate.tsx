@@ -42,10 +42,12 @@ type AgeGateProps = {
   age: number | null;
   onAge: (age: number) => void;
   parentAccounts: boolean;
+  /** Why an account is being made, for someone sent here from somewhere else. */
+  lead?: string;
 };
 
 /** The question, or the under-13 answer, without the page around it: for the sign-up pop-up. */
-export function AgeGateBody({ age, onAge, parentAccounts }: AgeGateProps) {
+export function AgeGateBody({ age, onAge, parentAccounts, lead }: AgeGateProps) {
   const [typed, setTyped] = useState('');
   const entered = Number(typed);
   const valid = entered >= MIN_TYPED_AGE && entered <= MAX_TYPED_AGE;
@@ -76,6 +78,7 @@ export function AgeGateBody({ age, onAge, parentAccounts }: AgeGateProps) {
   return (
     <>
       <AuthTitle>How old are you?</AuthTitle>
+      {lead ? <AuthLead>{lead}</AuthLead> : null}
       <AuthField label="Age" htmlFor="su-age">
         <AuthInput
           id="su-age"

@@ -1,14 +1,14 @@
 'use client';
 
 /**
- * "What brings you to iTutor?" in the new UI — the Finder's fork, drawn as the
+ * "Who are you looking for?", the first of the three questions, drawn as the
  * auth set's role cards (RO01) so /start and /signup read as one product.
  *
- * Same contract as components/finder/RolePicker.tsx: the student and parent
- * cards go to /find?role=… carrying whatever params the visitor arrived with
- * (minus ?step=), the parent card only shows while parent accounts are on, and
- * the tutor card skips the questionnaire for /signup?role=tutor (NOT
- * /signup/tutor, which drops the query string).
+ * Same contract as components/finder/RolePicker.tsx: the two cards go to
+ * /find?role=… carrying whatever params the visitor arrived with (minus
+ * ?step=), and the parent card only shows while parent accounts are on. A
+ * tutor has taken a wrong turn, so they get a text link to
+ * /signup?role=tutor (NOT /signup/tutor, which drops the query string).
  */
 
 import Link from 'next/link';
@@ -16,36 +16,17 @@ import type { ReadonlyURLSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { ROLE_TAG, type AuthRole } from '@/components/auth/v2/AuthKit';
 
-const CARDS: { role: AuthRole; tag: string; title: string; detail: string }[] = [
-  {
-    role: 'student',
-    tag: 'STUDENT',
-    title: 'Find a class for me',
-    detail: "I'm the student",
-  },
-  {
-    role: 'parent',
-    tag: 'PARENT',
-    title: 'Find a class for my child',
-    detail: "I'm a parent or guardian",
-  },
-  {
-    role: 'tutor',
-    tag: 'TEACHER',
-    title: 'Teach on iTutor',
-    detail: 'I want students',
-  },
+const CARDS: { role: Extract<AuthRole, 'student' | 'parent'>; tag: string; title: string; detail: string }[] = [
+  { role: 'student', tag: 'STUDENT', title: 'Myself', detail: "I'm the student" },
+  { role: 'parent', tag: 'PARENT', title: 'My child', detail: "I'm a parent or guardian" },
 ];
 
 export default function FinderRolePickerV2({
   searchParams,
   parentAccountsEnabled = true,
-  showTutor = true,
 }: {
   searchParams?: ReadonlyURLSearchParams;
   parentAccountsEnabled?: boolean;
-  /** Inline on /find a tutor has taken a wrong turn: a text link, not a card. */
-  showTutor?: boolean;
 }) {
   const findHref = (role: 'student' | 'parent') => {
     const params = new URLSearchParams(searchParams?.toString() ?? '');
@@ -54,16 +35,14 @@ export default function FinderRolePickerV2({
     return `/find?${params.toString()}`;
   };
 
-  const cards = CARDS.filter(
-    (c) => (c.role !== 'parent' || parentAccountsEnabled) && (c.role !== 'tutor' || showTutor)
-  );
+  const cards = CARDS.filter((c) => c.role !== 'parent' || parentAccountsEnabled);
 
   return (
     <div className="flex flex-col gap-[14px]">
       {cards.map((c) => (
         <Link
           key={c.role}
-          href={c.role === 'tutor' ? '/signup?role=tutor' : findHref(c.role)}
+          href={findHref(c.role)}
           className={cn(
             'group flex min-h-[104px] overflow-hidden rounded-[10px] bw-bold border-ink bg-surface-card text-left',
             'shadow-[0_4px_0_rgb(var(--ds-ink))] transition-[transform,box-shadow] duration-[90ms] ease-[cubic-bezier(.23,1,.32,1)]',
@@ -91,14 +70,12 @@ export default function FinderRolePickerV2({
           </span>
         </Link>
       ))}
-      {!showTutor ? (
-        <p className="text-[14px] text-ink-muted">
-          Here to teach?{' '}
-          <Link href="/signup?role=tutor" className="font-extrabold text-ink underline underline-offset-2">
-            Sign up as a tutor
-          </Link>
-        </p>
-      ) : null}
+      <p className="text-[14px] text-ink-muted">
+        Here to teach?{' '}
+        <Link href="/signup?role=tutor" className="font-extrabold text-ink underline underline-offset-2">
+          Sign up as a tutor
+        </Link>
+      </p>
     </div>
   );
 }
