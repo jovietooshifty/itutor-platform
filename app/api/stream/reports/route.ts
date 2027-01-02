@@ -10,6 +10,7 @@ import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor } from '@/lib/auth/groupAccess';
 import { isParentOfEnrolledChild } from '@/lib/server/parentClassAccess';
 import { isMissingTable, isReportReason, NOT_SWITCHED_ON, UUID_RE } from '@/lib/messaging/safety';
+import { alertTeamOfReport } from '@/lib/moderation/reportAlert';
 
 export const dynamic = 'force-dynamic';
 
@@ -109,6 +110,8 @@ export async function POST(req: NextRequest) {
         blocked = !blockErr;
       }
     }
+
+    await alertTeamOfReport({ kind: 'class post', reason, appUrl: process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin });
 
     return NextResponse.json({ reported: true, blocked });
   } catch (err) {

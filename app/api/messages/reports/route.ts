@@ -12,6 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { isMissingTable, isReportReason, NOT_SWITCHED_ON, UUID_RE } from '@/lib/messaging/safety';
+import { alertTeamOfReport } from '@/lib/moderation/reportAlert';
 
 export const dynamic = 'force-dynamic';
 
@@ -116,6 +117,8 @@ export async function POST(req: NextRequest) {
         blocked = !blockErr;
       }
     }
+
+    await alertTeamOfReport({ kind: 'private message', reason, appUrl: process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin });
 
     return NextResponse.json({ reported: true, blocked });
   } catch (err) {

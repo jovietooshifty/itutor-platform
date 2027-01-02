@@ -96,6 +96,9 @@ export async function POST(req: NextRequest) {
     }
 
     const formData = await req.formData();
+    if (formData.get("ai_consent") !== "yes") {
+      return NextResponse.json({ error: "Permission to send these papers to Google Gemini is needed." }, { status: 400 });
+    }
     const answerKey = formData.get("answer_key") as File;
     const studentPaper = formData.get("student_paper") as File;
     const studentNameField = formData.get("student_name");

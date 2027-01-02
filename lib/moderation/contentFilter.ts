@@ -1,11 +1,13 @@
 /**
  * Word filter for text other people will read (class stream posts and replies).
+ * Private and booking messages are checked in the database by the same rules:
+ * supabase/migrations/348_message_word_filter.sql. Change the two together.
  *
  * Deliberately short: whole words only, and nothing a biology, literature or
  * history lesson needs. It catches the obvious cases; reporting and blocking
  * cover the rest.
  */
-const BLOCKED = new Set([
+export const BLOCKED_WORDS = new Set([
   'fuck', 'fucks', 'fucked', 'fucker', 'fuckers', 'fucking', 'motherfucker', 'motherfuckers', 'motherfucking',
   'shit', 'shits', 'shitty', 'bullshit',
   'bitch', 'bitches', 'cunt', 'cunts', 'asshole', 'assholes', 'whore', 'whores', 'slut', 'sluts',
@@ -18,7 +20,7 @@ const PHRASES = [/\bkill\s+yourself\b/, /\bkys\b/, /\bsend\s+(me\s+)?nudes\b/];
 
 // Words are looked up one at a time. Do not join the list into one pattern: the
 // production build turned its closing \b into a backspace, so nothing matched.
-const hasBlockedWord = (text: string) => (text.match(/\w+/g) ?? []).some((word) => BLOCKED.has(word));
+const hasBlockedWord = (text: string) => (text.match(/\w+/g) ?? []).some((word) => BLOCKED_WORDS.has(word));
 
 // f@ck-style swaps, only between letters so prices and numbers are left alone.
 const SWAPS = /(?<=[a-z])[@$!*]+(?=[a-z])/g;
