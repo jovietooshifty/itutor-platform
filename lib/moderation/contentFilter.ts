@@ -5,18 +5,20 @@
  * history lesson needs. It catches the obvious cases; reporting and blocking
  * cover the rest.
  */
-const BLOCKED = [
+const BLOCKED = new Set([
   'fuck', 'fucks', 'fucked', 'fucker', 'fuckers', 'fucking', 'motherfucker', 'motherfuckers', 'motherfucking',
   'shit', 'shits', 'shitty', 'bullshit',
   'bitch', 'bitches', 'cunt', 'cunts', 'asshole', 'assholes', 'whore', 'whores', 'slut', 'sluts',
   'nigger', 'niggers', 'nigga', 'niggas', 'faggot', 'faggots', 'retard', 'retards',
   'porn', 'porno', 'blowjob', 'handjob',
   'bullerman', 'bullaman',
-];
+]);
 
 const PHRASES = [/\bkill\s+yourself\b/, /\bkys\b/, /\bsend\s+(me\s+)?nudes\b/];
 
-const BLOCKED_RE = new RegExp(`\\b(${BLOCKED.join('|')})\\b`);
+// Words are looked up one at a time. Do not join the list into one pattern: the
+// production build turned its closing \b into a backspace, so nothing matched.
+const hasBlockedWord = (text: string) => (text.match(/\w+/g) ?? []).some((word) => BLOCKED.has(word));
 
 // f@ck-style swaps, only between letters so prices and numbers are left alone.
 const SWAPS = /(?<=[a-z])[@$!*]+(?=[a-z])/g;
@@ -37,5 +39,5 @@ export function hasBlockedLanguage(...texts: Array<string | null | undefined>): 
     text.replace(SWAPS, (run) => Array.from(run, (c) => LOOKALIKE[c] ?? 'u').join('')),
     text.replace(SWAPS, (run) => 'u'.repeat(run.length)),
   ];
-  return readings.some((t) => BLOCKED_RE.test(t) || PHRASES.some((re) => re.test(t)));
+  return readings.some((t) => hasBlockedWord(t) || PHRASES.some((re) => re.test(t)));
 }
