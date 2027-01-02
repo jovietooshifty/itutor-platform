@@ -77,7 +77,7 @@ export function InviteStudentsSheet({ open, onClose }: { open: boolean; onClose:
       ) : failed ? (
         <p className="m-0 text-[14px] leading-5 text-ink-muted">We couldn’t load your classes. Close this and try again.</p>
       ) : classes === null ? (
-        <p className="m-0 text-[14px] leading-5 text-ink-muted" role="status">Loading your classes…</p>
+        <p className="m-0 text-[14px] leading-5 text-ink-muted" role="status"></p>
       ) : classes.length === 0 ? (
         <div className="flex flex-col gap-ds-3">
           <p className="m-0 text-[14px] leading-5 text-ink-muted">You need a class before you can invite anyone. Create one, then come back to share it.</p>

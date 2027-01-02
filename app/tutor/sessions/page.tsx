@@ -213,7 +213,7 @@ function SessionsContent() {
 
       <div className="rounded-2xl border border-border bg-card divide-y divide-border">
         {loading ? (
-          <div className="p-10 text-center text-sm text-muted-foreground">Loading sessions…</div>
+          <div className="p-10 text-center text-sm text-muted-foreground"></div>
         ) : listItems.length === 0 ? (
           <div className="p-10 text-center text-sm text-muted-foreground">
             {tab === 'upcoming' ? 'No upcoming sessions.' : tab === 'past' ? 'No past sessions yet.' : 'No pending requests.'}

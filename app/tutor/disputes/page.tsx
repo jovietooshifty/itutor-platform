@@ -45,7 +45,7 @@ export default function TutorDisputesIndexPage() {
     <div className="max-w-3xl mx-auto px-4 py-10">
       <h1 className="text-2xl font-bold mb-6">My no-show disputes</h1>
 
-      {loading && <div className="text-sm text-gray-500">Loading...</div>}
+      {loading && <div className="text-sm text-gray-500"></div>}
       {!loading && claims.length === 0 && (
         <div className="text-sm text-gray-500">No disputes on file.</div>
       )}

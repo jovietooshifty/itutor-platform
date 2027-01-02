@@ -142,7 +142,7 @@ export default function StudentSessionsTab({ sessions, loading, groupId, onJoin,
   };
 
   if (loading) {
-    return <div className="py-12 flex justify-center"><div className="animate-spin rounded-full h-6 w-6 border-b-2 border-emerald-600" /></div>;
+    return <div className="py-12 flex justify-center"></div>;
   }
 
   if (sessions.length === 0) {

@@ -266,7 +266,6 @@ export default function FindStudentsPage() {
   if (loading || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
       </div>
     );
   }
@@ -395,8 +394,6 @@ export default function FindStudentsPage() {
         {/* Students Grid */}
         {loadingStudents ? (
           <div className="text-center py-12">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green mx-auto"></div>
-            <p className="text-gray-600 mt-4">Loading students...</p>
           </div>
         ) : filteredStudents.length === 0 ? (
           <div className="text-center py-12 bg-white border-2 border-gray-200 rounded-2xl shadow-sm">

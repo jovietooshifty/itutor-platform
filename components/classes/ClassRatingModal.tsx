@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from "react";
-import { Check, Star, X, Loader2 } from "lucide-react";
+import { Check, Star, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 
 export function ClassRatingModal({
@@ -149,7 +149,6 @@ export function ClassRatingModal({
 
         {eligible === null ? (
           <div className="py-12 flex items-center justify-center">
-            <Loader2 className="size-8 animate-spin text-[#32CC6F]" />
           </div>
         ) : eligible === false ? (
           <div className="py-8 text-center">

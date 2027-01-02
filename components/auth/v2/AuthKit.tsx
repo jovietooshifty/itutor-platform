@@ -195,7 +195,7 @@ export function AuthButton({
 }
 
 export function Spinner() {
-  return <span aria-label="Working" className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />;
+  return <span aria-label="Working" className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />;
 }
 
 export function OrDivider() {

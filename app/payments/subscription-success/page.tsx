@@ -136,7 +136,6 @@ export default function SubscriptionSuccess() {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center p-4">
         <div className="text-center max-w-sm">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green mx-auto mb-4" />
           <p className="font-semibold text-gray-900">Confirming your payment…</p>
           <p className="mt-1 text-sm text-gray-600">
             Please don&apos;t close this page.

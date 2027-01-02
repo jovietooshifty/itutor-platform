@@ -34,7 +34,7 @@ export default function ThreadReplies({ parentId, communityId, canReply, onReply
   return (
     <div className="ml-6 mt-2 pl-4 border-l-2 border-gray-200">
       {loading ? (
-        <p className="text-sm text-gray-500">Loading replies...</p>
+        <p className="text-sm text-gray-500"></p>
       ) : (
         <>
           {replies.map((r) => (

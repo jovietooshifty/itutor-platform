@@ -54,7 +54,7 @@ export default function FavoritesView({ communityId, className = '' }: Favorites
     });
   }, [communityId]);
 
-  if (loading) return <p className="text-gray-500 p-4">Loading favorites…</p>;
+  if (loading) return <p className="text-gray-500 p-4"></p>;
   if (messages.length === 0)
     return (
       <div className={`rounded-2xl border border-gray-200 bg-white p-4 text-gray-500 ${className}`}>

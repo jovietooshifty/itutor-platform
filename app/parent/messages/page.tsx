@@ -140,7 +140,6 @@ function MessagesContent() {
   if (loading) {
     return (
       <div className="flex justify-center py-24 text-muted-foreground">
-        <Loader2 className="size-5 animate-spin" />
       </div>
     );
   }
@@ -228,7 +227,6 @@ function MessagesContent() {
                 <div className="flex-1 space-y-2.5 overflow-y-auto bg-muted/20 p-3.5">
                   {threadLoading ? (
                     <div className="flex justify-center py-8 text-muted-foreground">
-                      <Loader2 className="size-4 animate-spin" />
                     </div>
                   ) : messages.length === 0 ? (
                     <p className="py-8 text-center text-xs text-muted-foreground">

@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils';
 //   one child          per checkout; two children means two transactions
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Info, Loader2 } from 'lucide-react';
+import { Check, Info } from 'lucide-react';
 import { formatLevelShort } from '@/lib/utils/formatLevel';
 
 type Child = { id: string; name: string; formLevel: string | null };
@@ -219,7 +219,6 @@ export default function ChildPickerCheck({
 
       {checking && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
           Checking {children.find((c) => c.id === childId)?.name.split(' ')[0]}’s schedule…
         </div>
       )}
@@ -470,7 +469,7 @@ function DsPicker({
       {checking ? (
         <DsStatus tone="info">
           <span className="inline-flex items-center gap-ds-2">
-            <Loader2 className="size-4 animate-spin" /> Checking {first}&rsquo;s schedule…
+             Checking {first}&rsquo;s schedule…
           </span>
         </DsStatus>
       ) : null}

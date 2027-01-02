@@ -232,7 +232,7 @@ export default function AdminDisputesPage() {
   }
 
   if (authLoading) {
-    return <div className="p-10 text-center text-gray-500">Loading…</div>;
+    return <div className="p-10 text-center text-gray-500"></div>;
   }
 
   return (

@@ -53,7 +53,6 @@ export default function UpcomingSessionsCard({
     return (
       <div className={cardBase}>
         {cardHeader}
-        <p className="text-sm text-gray-500">Loading sessions…</p>
       </div>
     );
   }

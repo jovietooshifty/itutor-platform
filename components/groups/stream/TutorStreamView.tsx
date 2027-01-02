@@ -650,7 +650,6 @@ export default function TutorStreamView({ groupId, lessonId, currentUserId, tuto
                 <div className="border-t border-[#f3f4f6] px-[18px] py-3.5 bg-[#f9fafb] rounded-b-[12px]">
                   {submissionsLoading[post.id] ? (
                     <div className="flex justify-center py-4">
-                      <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-[#199358]" />
                     </div>
                   ) : (
                     <>

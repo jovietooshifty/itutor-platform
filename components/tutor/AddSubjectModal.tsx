@@ -222,7 +222,7 @@ export default function AddSubjectModal({
         </div>
 
         {loadingSubjects ? (
-          <p className="text-gray-400 text-center py-8">Loading subjects...</p>
+          <p className="text-gray-400 text-center py-8"></p>
         ) : allSubjects.length === 0 ? (
           <p className="text-gray-400 text-center py-8">You're already teaching all available subjects!</p>
         ) : (

@@ -250,7 +250,7 @@ function ReviewsContent() {
 
       {/* Review list */}
       {dataLoading ? (
-        <div className="rounded-2xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">Loading reviews…</div>
+        null
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-border bg-card p-10 text-center">
           <Star className="size-8 mx-auto text-muted-foreground/40" />

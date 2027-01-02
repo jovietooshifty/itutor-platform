@@ -85,7 +85,7 @@ export default function WhatsAppJoinButton({ groupId, variant = 'default' }: Pro
         {!isToolbar ? (
           <div className="flex flex-col flex-1 min-w-0">
             <span className="text-[12px] font-semibold text-[#166534] leading-tight truncate">
-              {state === 'loading' ? 'Loading…' : state === 'error' ? 'Unavailable' : 'Join WhatsApp group'}
+              {state === 'error' ? 'Unavailable' : 'Join WhatsApp group'}
             </span>
             <span className="text-[10px] text-gray-500 mt-0.5">
               {state === 'error' ? 'Try refreshing the page' : 'Chat with your classmates'}

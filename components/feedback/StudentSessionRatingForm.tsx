@@ -125,7 +125,7 @@ export default function StudentSessionRatingForm({
             <div className="flex min-w-0 flex-col">
               <span className="truncate font-body text-[16px] font-extrabold text-ink">{tutorName}</span>
               <span className="font-body text-[14px] text-ink-muted" suppressHydrationWarning>
-                {formattedTime || 'Loading…'}
+                {formattedTime || ''}
               </span>
             </div>
           </div>
@@ -179,7 +179,7 @@ export default function StudentSessionRatingForm({
 
           <p className="mt-3 text-sm text-gray-500">Session time</p>
           <p className="text-gray-800" suppressHydrationWarning>
-            {formattedTime || 'Loading…'}
+            {formattedTime || ''}
           </p>
         </div>
 

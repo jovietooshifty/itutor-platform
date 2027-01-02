@@ -159,7 +159,6 @@ export default function LandingSearchBar() {
         <div className="absolute z-50 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-xl">
           {loading ? (
             <div className="p-6 text-center">
-              <div className="mx-auto h-8 w-8 animate-spin rounded-full border-b-2 border-itutor-green"></div>
               <p className="mt-2 text-sm text-gray-600">Searching subjects...</p>
             </div>
           ) : (

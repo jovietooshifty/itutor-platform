@@ -597,7 +597,7 @@ function ClassHubContent({ embedded = false, tab: controlledTab, onTabChange, on
   };
 
   if (loading || dataLoading || !group) {
-    return <div className="min-h-[400px] flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" /></div>;
+    return <div className="min-h-[400px] flex items-center justify-center"></div>;
   }
 
   const isOneOnOne = group.capacity === 1;

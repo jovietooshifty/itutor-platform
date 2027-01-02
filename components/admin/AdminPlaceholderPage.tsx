@@ -48,7 +48,7 @@ export default function AdminPlaceholderPage({
   if (authLoading) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="flex items-center justify-center py-20 text-gray-400">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-400"></div>
       </DashboardLayout>
     );
   }

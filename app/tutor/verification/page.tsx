@@ -165,7 +165,6 @@ function LegacyVerificationPage() {
   if (loading || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
       </div>
     );
   }
@@ -350,7 +349,6 @@ function LegacyVerificationPage() {
 
             {uploading && (
               <div className="mt-4 flex items-center text-itutor-green">
-                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-itutor-green mr-2"></div>
                 <span className="font-medium">Uploading and processing...</span>
               </div>
             )}

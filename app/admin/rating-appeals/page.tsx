@@ -80,7 +80,7 @@ export default function AdminReviewModerationPage() {
   if (authLoading) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="flex items-center justify-center py-20 text-gray-400">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-400"></div>
       </DashboardLayout>
     );
   }
@@ -101,7 +101,7 @@ export default function AdminReviewModerationPage() {
 
         <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
           {loading ? (
-            <div className="py-16 text-center text-gray-400">Loading reviews…</div>
+            <div className="py-16 text-center text-gray-400"></div>
           ) : reviews.length === 0 ? (
             <div className="py-16 text-center text-gray-500">No active reviews.</div>
           ) : (

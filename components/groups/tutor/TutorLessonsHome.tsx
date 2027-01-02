@@ -474,7 +474,7 @@ function LessonCard({ group, archived, onManage, onRestore, onBannerUpload, uplo
           transition: 'opacity 0.2s',
         }}>
           {uploadingBanner ? (
-            <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white" />
+            null
           ) : (
             <>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2}><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12" /></svg>

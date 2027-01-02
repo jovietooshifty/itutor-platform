@@ -19,7 +19,6 @@
 // failure than a single toggle that snaps back.
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 
 type Category = { key: string; label: string; detail: string };
 type Matrix = Record<string, { push: boolean; email: boolean }>;
@@ -102,7 +101,6 @@ export default function NotificationPreferences() {
   if (loading) {
     return (
       <div className="flex justify-center py-10 text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" />
       </div>
     );
   }

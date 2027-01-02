@@ -160,7 +160,6 @@ function LegacyBookingsPage() {
   if (profileLoading || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
       </div>
     );
   }
@@ -216,8 +215,6 @@ function LegacyBookingsPage() {
         {/* Loading State */}
         {loading ? (
           <div className="flex items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-itutor-green"></div>
-            <span className="ml-3 text-gray-600">Loading bookings...</span>
           </div>
         ) : filteredBookings.length === 0 ? (
           /* Empty State */

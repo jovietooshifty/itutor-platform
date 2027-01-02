@@ -258,7 +258,6 @@ export default function MessagesSidePanel({ isOpen, onClose, userId, role }: Mes
           <div className="flex-1 overflow-y-auto" style={{ minHeight: 0 }}>
             {loading ? (
               <div className="flex items-center justify-center py-12">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-itutor-green"></div>
               </div>
             ) : conversations.length === 0 ? (
               <div className="text-center py-12 px-4">

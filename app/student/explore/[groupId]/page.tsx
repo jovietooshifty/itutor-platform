@@ -154,7 +154,7 @@ export default function ExploreClassDetailPage() {
   }
 
   if (loading || profileLoading) {
-    return <div className="flex justify-center py-32"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" /></div>;
+    return <div className="flex justify-center py-32"></div>;
   }
 
   if (!group) {

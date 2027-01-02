@@ -18,7 +18,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Clock, Loader2, MessageSquare, MessageSquareQuote } from 'lucide-react';
+import { Clock, MessageSquare, MessageSquareQuote } from 'lucide-react';
 import ParentShell from '@/components/parent/ParentShell';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import ParentFeedbackV2 from '@/components/parent/v2/ParentFeedbackV2';
@@ -99,7 +99,6 @@ function FeedbackContent() {
   if (loading) {
     return (
       <div className="flex justify-center py-24 text-muted-foreground">
-        <Loader2 className="h-5 w-5 animate-spin" />
       </div>
     );
   }

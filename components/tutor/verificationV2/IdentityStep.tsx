@@ -135,7 +135,6 @@ export default function IdentityStep({ state, onChange, open = true, onToggle, a
     body = (
       <>
         <div className="flex items-center gap-ds-3 rounded-ds-card bw-hair border-border bg-surface-sunken px-ds-card py-ds-3 text-[14px] leading-5 text-ink">
-          <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-ink border-t-transparent" aria-hidden />
           We are checking your documents. This usually takes a minute. You can leave this page open.
         </div>
       </>

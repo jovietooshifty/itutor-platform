@@ -1329,7 +1329,6 @@ export default function OneOnOnePaymentsPage() {
     return (
       <DashboardLayout role="admin" userName="Admin">
         <div className="flex items-center justify-center py-20">
-          <Loader2 className="size-6 animate-spin text-gray-400" />
         </div>
       </DashboardLayout>
     );
@@ -1445,7 +1444,6 @@ export default function OneOnOnePaymentsPage() {
 
         {loading ? (
           <div className="flex items-center justify-center py-20 gap-2 text-gray-400">
-            <Loader2 className="size-5 animate-spin" /><span className="text-sm">Loading…</span>
           </div>
         ) : (
           <>
@@ -2080,7 +2078,6 @@ export default function OneOnOnePaymentsPage() {
                 <p className="text-sm text-gray-500">Exported &amp; paid payout batches, grouped by week. Expand a week to download its CSVs or mark a downloaded batch paid.</p>
                 {historyLoading1on1 ? (
                   <div className="flex items-center justify-center py-16 gap-2 text-gray-400">
-                    <Loader2 className="size-5 animate-spin" /><span className="text-sm">Loading…</span>
                   </div>
                 ) : csvHistory1on1.length === 0 ? (
                   <EmptyState message="No exported batches yet. Batches appear here once their CSV has been generated." />

@@ -153,7 +153,6 @@ export default function InstitutionAutocomplete({
           {/* Loading indicator */}
           {loading && (
             <div className="absolute right-3 top-1/2 -translate-y-1/2">
-              <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-600"></div>
             </div>
           )}
 

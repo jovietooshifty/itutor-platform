@@ -46,7 +46,7 @@ export default function PublicPageHeader({ profile = null, loading = false }: Pu
           {/* Auth Buttons */}
           <div className="flex items-center gap-3">
             {loading ? (
-              <div className="px-4 py-2 text-sm text-itutor-muted">Loading...</div>
+              <div className="px-4 py-2 text-sm text-itutor-muted"></div>
             ) : profile ? (
               <Link
                 href={getDashboardUrl()}

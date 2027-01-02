@@ -119,7 +119,7 @@ export default function AccountDetailsPage() {
   };
 
   if (profileLoading || loading) {
-    return <div className="min-h-screen bg-gray-50 flex items-center justify-center">Loading...</div>;
+    return <div className="min-h-screen bg-gray-50 flex items-center justify-center"></div>;
   }
 
   if ((!profile?.is_reviewer && profile?.role !== 'admin') || !accountDetails) {

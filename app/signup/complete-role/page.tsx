@@ -313,7 +313,6 @@ function CompleteRole() {
   if (checkingSession) {
     return (
       <div className="flex min-h-screen items-center justify-center" style={{ background: 'linear-gradient(135deg, #071a0e 0%, #0d2318 50%, #0a1e14 100%)' }}>
-        <Loader2 className="h-8 w-8 animate-spin text-white" />
       </div>
     );
   }

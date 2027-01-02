@@ -1182,7 +1182,6 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
   if (loading || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
       </div>
     );
   }
@@ -1670,7 +1669,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
         {tab === 'lessons' && (
           <>
             <div className="text-sm text-muted-foreground">
-              {loadingGroupLessons ? 'Loading lessons…' : (() => {
+              {loadingGroupLessons ? '' : (() => {
                 const enrolledCount = filteredGroupLessons.filter(l => enrolledLessonIds.has(l.id)).length;
                 return (
                   <>
@@ -1684,7 +1683,6 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
 
             {loadingGroupLessons ? (
               <div className="flex justify-center py-16">
-                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" />
               </div>
             ) : filteredGroupLessons.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground text-sm">
@@ -1745,12 +1743,11 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
             <div className="text-sm text-muted-foreground">
               {/* The full match count, not the page's — `pagedTutors.length`
                   read "12 tutors" on every page of a longer list. */}
-              {loadingTutors ? 'Loading tutors…' : `${filteredTutors.length} tutor${filteredTutors.length === 1 ? '' : 's'} for 1:1 sessions`}
+              {loadingTutors ? '' : `${filteredTutors.length} tutor${filteredTutors.length === 1 ? '' : 's'} for 1:1 sessions`}
             </div>
 
             {loadingTutors ? (
               <div className="flex justify-center py-16">
-                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" />
               </div>
             ) : pagedTutors.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground text-sm">

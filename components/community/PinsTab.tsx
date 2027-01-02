@@ -22,7 +22,7 @@ export default function PinsTab({ communityId }: PinsTabProps) {
     getPinnedMessages(communityId).then(setMessages).finally(() => setLoading(false));
   }, [communityId]);
 
-  if (loading) return <p className="text-gray-500">Loading pins...</p>;
+  if (loading) return null;
   if (messages.length === 0) return <p className="text-gray-500">No pinned messages.</p>;
 
   return (

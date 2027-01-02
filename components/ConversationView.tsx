@@ -260,7 +260,6 @@ export default function ConversationView({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-itutor-green"></div>
       </div>
     );
   }
@@ -324,7 +323,7 @@ export default function ConversationView({
                 disabled={loadingOlder}
                 className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
               >
-                {loadingOlder ? 'Loading…' : 'Load older messages'}
+                {'Load older messages'}
               </button>
             </div>
           )}

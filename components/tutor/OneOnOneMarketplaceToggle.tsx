@@ -44,7 +44,7 @@ export default function OneOnOneMarketplaceToggle({ tutorId }: { tutorId: string
           <div className="font-semibold text-ink text-sm">Show me on the 1:1 marketplace</div>
           <p className="text-xs text-muted-foreground mt-0.5">
             {paused === null
-              ? 'Loading…'
+              ? ''
               : enabled
                 ? 'You appear in the one-on-one tutor marketplace and students can book 1:1 sessions with you.'
                 : 'You are hidden from the one-on-one marketplace. Students cannot book new 1:1 sessions with you.'}

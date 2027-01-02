@@ -148,7 +148,7 @@ export default function AdminDemandPage() {
   if (authLoading) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="flex items-center justify-center py-20 text-gray-400">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-400"></div>
       </DashboardLayout>
     );
   }
@@ -258,7 +258,7 @@ export default function AdminDemandPage() {
         </div>
 
         {loading ? (
-          <div className="py-16 text-center text-gray-400">Loading…</div>
+          <div className="py-16 text-center text-gray-400"></div>
         ) : shown.length === 0 ? (
           <div className="mt-6 rounded-xl border border-gray-700 bg-gray-800/40 px-4 py-10 text-center text-sm text-gray-400">
             {clusters.length === 0

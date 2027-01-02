@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { Loader2, ShieldCheck, Check, X } from 'lucide-react';
 import { useProfile } from '@/lib/hooks/useProfile';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
-import { AuthAlert, AuthButton, AuthFrame, AuthLead, AuthMain, AuthTitle, AuthTopBar, Spinner, Wordmark } from '@/components/auth/v2/AuthKit';
+import { AuthAlert, AuthButton, AuthFrame, AuthLead, AuthMain, AuthTitle, AuthTopBar, Wordmark } from '@/components/auth/v2/AuthKit';
 
 type Invite = { status: string; parentName: string; parentAvatar: string | null; childEmail: string; expiresAt: string };
 
@@ -88,9 +88,7 @@ export default function AcceptInvitePage() {
     <main className="min-h-screen bg-background grid place-items-center p-4">
       <div className="w-full max-w-lg">
         {(authLoading || loading) && !error && !done ? (
-          <div className="flex items-center justify-center gap-2 py-20 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" /> Loading…
-          </div>
+          <div className="flex items-center justify-center gap-2 py-20 text-sm text-muted-foreground"></div>
         ) : done ? (
           <Card>
             <div className="flex flex-col items-center text-center gap-3 py-2">
@@ -208,9 +206,7 @@ function InviteV2({
       <AuthTopBar noBack right={<span className="mx-auto pr-11"><Wordmark /></span>} />
       <AuthMain className="justify-center">
         {busy ? (
-          <div className="flex items-center justify-center gap-ds-2 py-20 text-[15px] font-bold text-ink-muted">
-            <Spinner /> Loading your invite…
-          </div>
+          <div className="flex items-center justify-center gap-ds-2 py-20 text-[15px] font-bold text-ink-muted"></div>
         ) : done ? (
           <>
             <span

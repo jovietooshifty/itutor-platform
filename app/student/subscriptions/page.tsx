@@ -299,7 +299,6 @@ function SubscriptionCard({ sub, onCancel, onUndo, onSeatChanged, actionLoading 
       )}
       {isActivating && (
         <div className="bg-blue-50 border-b border-blue-200 px-5 py-3 text-sm text-blue-800 flex items-center gap-2">
-          <Loader2 className="size-4 shrink-0 animate-spin" />
           Payment received — activation pending. Do not pay again.
         </div>
       )}
@@ -663,7 +662,6 @@ function StudentSubscriptionsPage() {
   if (loading) {
     return (
       <div className="flex justify-center items-center py-32">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" />
       </div>
     );
   }

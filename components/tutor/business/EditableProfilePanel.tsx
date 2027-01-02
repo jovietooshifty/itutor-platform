@@ -252,7 +252,7 @@ export default function EditableProfilePanel({ profile, onUpdated }: { profile: 
         </div>
 
         {subjectsLoading ? (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground py-4"><Loader2 className="size-4 animate-spin" /> Loading…</div>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground py-4"></div>
         ) : subjects.length === 0 ? (
           <p className="text-sm text-muted-foreground">No subjects yet — add one below.</p>
         ) : (

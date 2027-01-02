@@ -135,7 +135,7 @@ export default function AdminSignupsPage() {
   if (authLoading) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="flex items-center justify-center py-20 text-gray-400">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-400"></div>
       </DashboardLayout>
     );
   }
@@ -207,7 +207,7 @@ export default function AdminSignupsPage() {
             </thead>
             <tbody className="divide-y divide-gray-100">
               {loading ? (
-                <tr><td colSpan={7} className="px-4 py-12 text-center text-gray-400">Loading signups…</td></tr>
+                <tr><td colSpan={7} className="px-4 py-12 text-center text-gray-400"></td></tr>
               ) : signups.length === 0 ? (
                 <tr><td colSpan={7} className="px-4 py-12 text-center text-gray-400">No signups found.</td></tr>
               ) : (

@@ -82,7 +82,6 @@ function TutorMessagesPage() {
   if (profileLoading || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
       </div>
     );
   }
@@ -153,8 +152,6 @@ function TutorMessagesPage() {
         {/* Conversations List */}
         {loading ? (
           <div className="flex items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-itutor-green"></div>
-            <span className="ml-3 text-gray-600">Loading messages...</span>
           </div>
         ) : filteredConversations.length === 0 ? (
           /* Empty State */

@@ -1,7 +1,6 @@
 'use client';
 
 import { Check, AlertCircle } from 'lucide-react';
-import { DsSpinner } from '@/components/UnsavedBar';
 import { cn } from '@/lib/utils';
 import type { Autosave } from '@/lib/hooks/useAutosave';
 
@@ -45,7 +44,6 @@ export default function SaveStatus({ state, className }: { state: Autosave; clas
     return (
       <span className={cn(base, 'text-muted-foreground')} aria-live="polite">
         {/* The new UI's spinner (same one as the Save button), not the old icon. */}
-        <DsSpinner size={14} />
         Saving…
       </span>
     );

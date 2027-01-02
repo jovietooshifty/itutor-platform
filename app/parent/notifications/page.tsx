@@ -116,7 +116,7 @@ function NotificationsContent() {
 
       <div className="rounded-3xl bg-background border border-border overflow-hidden">
         {loading ? (
-          <div className="p-10 text-center text-sm text-muted-foreground">Loading…</div>
+          <div className="p-10 text-center text-sm text-muted-foreground"></div>
         ) : filtered.length === 0 ? (
           <div className="py-16 text-center">
             <div className="size-14 mx-auto rounded-2xl bg-muted grid place-items-center mb-3"><Bell className="size-6 text-muted-foreground"/></div>

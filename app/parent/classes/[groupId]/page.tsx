@@ -229,7 +229,6 @@ function ClassContent({ v2 = false }: { v2?: boolean }) {
   if (loading) {
     return (
       <div className="flex justify-center py-32">
-        <div className="h-10 w-10 animate-spin rounded-full border-b-2 border-brand" />
       </div>
     );
   }

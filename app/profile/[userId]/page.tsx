@@ -150,7 +150,6 @@ export default function ProfilePage() {
   if (currentLoading || !currentUser) {
     return (
       <div className="flex items-center justify-center min-h-[200px]">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-itutor-green" />
       </div>
     );
   }
@@ -162,7 +161,6 @@ export default function ProfilePage() {
     return (
       <DashboardLayout role={role} userName={displayName}>
         <div className="flex items-center justify-center min-h-[200px]">
-          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-itutor-green" />
         </div>
       </DashboardLayout>
     );
@@ -258,7 +256,7 @@ export default function ProfilePage() {
               >
                 {messageRequestLoading ? (
                   <>
-                    <span className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />
+                    <span className="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent" />
                     Opening chat…
                   </>
                 ) : (

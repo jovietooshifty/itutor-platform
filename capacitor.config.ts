@@ -68,9 +68,11 @@ const config: CapacitorConfig = {
 
   plugins: {
     SplashScreen: {
-      launchShowDuration: 1500,
+      // The page hides this as soon as it has drawn the same screen itself
+      // (NativeAppBridge). The time here only matters on a slow connection.
+      launchShowDuration: 5000,
       launchAutoHide: true,
-      backgroundColor: '#ffffff',
+      backgroundColor: '#123217',
       androidSplashResourceName: 'splash',
       androidScaleType: 'CENTER_CROP',
       showSpinner: false,

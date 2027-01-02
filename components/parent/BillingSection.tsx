@@ -115,7 +115,6 @@ export default function BillingSection() {
   if (loading) {
     return (
       <div className="flex justify-center py-10 text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
       </div>
     );
   }

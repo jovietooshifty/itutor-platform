@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
-  ReceiptText, TrendingUp, LifeBuoy, Loader2,
+  ReceiptText, TrendingUp, LifeBuoy,
   BookOpen, RefreshCw, Users, ExternalLink,
 } from 'lucide-react';
 import { fmtTTD } from '@/lib/utils/formatCurrency';
@@ -220,8 +220,6 @@ export default function TransactionsPage() {
       {/* ── Body ── */}
       {loading && (
         <div className="flex items-center justify-center py-20 text-muted-foreground gap-2">
-          <Loader2 className="size-5 animate-spin" />
-          <span className="text-sm">Loading transactions…</span>
         </div>
       )}
 

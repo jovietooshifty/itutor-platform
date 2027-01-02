@@ -192,9 +192,7 @@ export default function VenuesTab() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-16 text-gray-400">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading venues…
-      </div>
+      <div className="flex items-center justify-center py-16 text-gray-400"></div>
     );
   }
 

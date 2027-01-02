@@ -93,8 +93,6 @@ export default function VerifiedSubjectsModal({
         <div className="p-6 overflow-y-auto max-h-[calc(90vh-120px)]">
           {loading ? (
             <div className="flex items-center justify-center py-12">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
-              <span className="ml-3 text-gray-600">Loading verified subjects...</span>
             </div>
           ) : subjects.length === 0 ? (
             <div className="text-center py-12">

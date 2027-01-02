@@ -82,7 +82,6 @@ export default function GroupStreamPage({
 
       {loading ? (
         <div className="flex justify-center py-10">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600" />
         </div>
       ) : posts.length === 0 ? (
         <div className="flex flex-col items-center py-12 text-center">
@@ -119,7 +118,7 @@ export default function GroupStreamPage({
                 disabled={loadingMore}
                 className="text-sm text-emerald-600 hover:underline font-medium disabled:opacity-50"
               >
-                {loadingMore ? 'Loading…' : 'Load more'}
+                {'Load more'}
               </button>
             </div>
           )}

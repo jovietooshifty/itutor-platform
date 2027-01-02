@@ -499,7 +499,7 @@ export default function ParentMessagesV2() {
             {hasMore ? (
               <div className="flex justify-center">
                 <Button size="sm" variant="outline" disabled={loadingOlder} onClick={() => void loadOlder()}>
-                  {loadingOlder ? 'Loading…' : 'Load older messages'}
+                  {'Load older messages'}
                 </Button>
               </div>
             ) : null}
