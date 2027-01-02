@@ -242,7 +242,7 @@ export async function subjectsForLevel(
     .not('subject', 'is', null);
 
   const inventoryNames = (groups ?? [])
-    .filter((g: { form_level: string | null }) => classServesLevel(g.form_level, level))
+    .filter((g: { subject: string | null; form_level: string | null }) => classServesLevel(g.form_level, level, g.subject))
     .map((g: { subject: string | null }) => String(g.subject ?? '').trim())
     .filter(Boolean);
 

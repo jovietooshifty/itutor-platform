@@ -158,7 +158,7 @@ export function passesHardFilters(
   if (!subjectMatches(candidate.subject, criteria.subjectNames)) return false;
 
   // A null level on the request means the question was skipped; do not gate.
-  if (criteria.level && !classServesLevel(candidate.formLevel, criteria.level)) {
+  if (criteria.level && !classServesLevel(candidate.formLevel, criteria.level, candidate.subject)) {
     return false;
   }
 

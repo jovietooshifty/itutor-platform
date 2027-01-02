@@ -260,7 +260,7 @@ export default function ExploreView({
     // Level routes through classServesLevel on the RAW form_level — the column
     // holds two vocabularies and one class can serve several levels.
     const passesCard = (card: ExploreCardData) =>
-      (level === null || classServesLevel(card.formLevel, level)) &&
+      (level === null || classServesLevel(card.formLevel, level, card.subject)) &&
       (selectedSubjects.length === 0 || subjectMatches(card.subject, selectedSubjects));
 
     const passesSession = (s: AnnotatedSession) =>

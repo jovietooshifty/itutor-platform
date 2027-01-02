@@ -130,11 +130,18 @@ export function normaliseLearnerLevel(raw: string | null | undefined): Canonical
   return null;
 }
 
-/** Does a class serve the level a learner selected? */
+/**
+ * Does a class serve the level a learner selected?
+ *
+ * Pass the class's subject too. A CSEC or CAPE subject is never a SEA one, so a
+ * class saved with the wrong level is not offered to primary-school children.
+ */
 export function classServesLevel(
   rawClassLevel: string | null | undefined,
-  selected: CanonicalLevel
+  selected: CanonicalLevel,
+  subject?: string | null
 ): boolean {
+  if (selected === 'SEA' && /^\s*(csec|cape)\b/i.test(subject ?? '')) return false;
   return normaliseClassLevel(rawClassLevel).includes(selected);
 }
 

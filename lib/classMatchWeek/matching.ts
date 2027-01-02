@@ -272,7 +272,7 @@ function scoreClass(
   slots: WeeklySlot[],
   hasSession: boolean
 ): ClassScore {
-  const levelMatch = classServesLevel(group.form_level, input.level);
+  const levelMatch = classServesLevel(group.form_level, input.level, group.subject);
   const availabilityMatch =
     input.availability.length === 0 || classMatchesAvailability(slots, input.availability);
 

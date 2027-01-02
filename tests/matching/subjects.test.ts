@@ -40,6 +40,17 @@ describe('subjectsForLevel', () => {
     ]);
   });
 
+  it('never offers a CSEC or CAPE subject to SEA, even from a class saved as SEA', async () => {
+    const classes = ['CAPE Applied Mathematics', 'CSEC Physics', 'SEA Science'].map((subject) => ({
+      subject,
+      form_level: 'SEA',
+    }));
+    expect(await subjectsForLevel(db(['SEA Mathematics'], classes), 'SEA')).toEqual([
+      'SEA Mathematics',
+      'SEA Science',
+    ]);
+  });
+
   it('gives the same spelling whatever order the rows arrive in', async () => {
     const names = ['Principles of Accounts (POA)', 'Principles of Accounts'];
     const forwards = await subjectsForLevel(db([...names], []), 'FORM_5');

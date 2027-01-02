@@ -53,7 +53,7 @@ export function classesFor(
   subjects: string[]
 ): SupplyRow[] {
   return supply
-    .filter((c) => subjectMatches(c.subject, subjects) && (!level || classServesLevel(c.formLevel, level)))
+    .filter((c) => subjectMatches(c.subject, subjects) && (!level || classServesLevel(c.formLevel, level, c.subject)))
     .sort(
       (a, b) =>
         readiness(a) - readiness(b) ||
