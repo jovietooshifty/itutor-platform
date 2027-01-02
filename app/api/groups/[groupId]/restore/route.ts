@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
-import { TUTOR_REACTIVATABLE_REASONS, readState, startFreshPeriod } from '@/lib/server/classActivity';
+import { isTutorReactivatable, readState, startFreshPeriod } from '@/lib/server/classActivity';
 
 type Params = { params: Promise<{ groupId: string }> };
 
@@ -28,7 +28,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
     }
 
     const service = getServiceClient();
-    const actor = await resolveGroupActor({ groupId, userId: user.id, email: user.email, columns: 'archived_reason' });
+    const actor = await resolveGroupActor({ groupId, userId: user.id, email: user.email, columns: 'archived_reason, status' });
     if (actor.notFound || !actor.authorized) {
       return NextResponse.json({ error: 'Group not found or you do not own it' }, { status: 404 });
     }
@@ -37,7 +37,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
     if (!group.archived_at) {
       return NextResponse.json({ error: 'Group is not archived' }, { status: 400 });
     }
-    if (!actor.isAdminOverride && !TUTOR_REACTIVATABLE_REASONS.includes(group.archived_reason ?? '')) {
+    if (!actor.isAdminOverride && !isTutorReactivatable(group.archived_reason)) {
       return NextResponse.json(
         { error: 'This class was archived by the iTutor team. Contact support to bring it back.' },
         { status: 403 }
@@ -45,7 +45,8 @@ export async function POST(_req: NextRequest, { params }: Params) {
     }
 
     const state = await readState(service, groupId);
-    const status = state?.previous_status === 'DRAFT' ? 'DRAFT' : 'PUBLISHED';
+    // Some archive paths leave status alone, so a draft is still marked as one on the row.
+    const status = (state?.previous_status ?? group.status) === 'DRAFT' ? 'DRAFT' : 'PUBLISHED';
 
     const { error: updateError } = await service
       .from('groups')

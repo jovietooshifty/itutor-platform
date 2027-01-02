@@ -158,7 +158,7 @@ export default function AdminClassActivityPage() {
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-gray-900">Class Activity</h1>
           <p className="mt-1 text-sm text-gray-600">
-            Classes with no students after 30 days, or no activity for 30 days, get a notice, a reminder 3 days after it, and are archived 7 days after the notice.
+            Classes with no students after 30 days, or no activity for 30 days, get a notice, a reminder 3 days after it, and are archived 7 days after the notice. A paid class with a student, paying or not, is not archived by either rule.
             Nothing is deleted; teachers reactivate in one tap. Exempt classes are skipped by both rules.
           </p>
           {data?.mode === 'dry_run' ? (

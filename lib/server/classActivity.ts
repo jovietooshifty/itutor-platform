@@ -20,6 +20,8 @@
  *
  * What stops or holds the clock:
  *   - a student enrols: the no-students rule stops for good for that class;
+ *   - a PAID class with an enrolled student, paying or not: not warned or
+ *     archived for inactivity either;
  *   - "Keep my class active": a fresh 30 days (and it counts as activity);
  *   - a join request the teacher hasn't answered: no archive while it waits;
  *     the teacher is nudged to approve or decline instead (every 3 days);
@@ -69,6 +71,20 @@ export type ActivityRule = 'no_students' | 'inactive';
 
 /** Archive reasons a tutor may undo themselves. An admin's free-text archive is not one. */
 export const TUTOR_REACTIVATABLE_REASONS = ['auto_no_students', 'auto_inactive', 'auto_inactive_90_days', 'manual'];
+
+/** A tutor's own archive with a note is stored as this, then the note. */
+const TUTOR_NOTE_PREFIX = 'manual: ';
+
+/** What to store in archived_reason when a tutor archives their own class. */
+export function tutorArchiveReason(note: unknown): string {
+  const text = typeof note === 'string' ? note.trim() : '';
+  return text ? `${TUTOR_NOTE_PREFIX}${text}` : 'manual';
+}
+
+export function isTutorReactivatable(reason: string | null | undefined): boolean {
+  const r = reason ?? '';
+  return TUTOR_REACTIVATABLE_REASONS.includes(r) || r.startsWith(TUTOR_NOTE_PREFIX);
+}
 
 export const ARCHIVE_REASON: Record<ActivityRule, string> = {
   no_students: 'auto_no_students',
@@ -133,6 +149,23 @@ export function warningDeadline(warnedAt: string): Date {
 
 function longDate(d: Date): string {
   return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: AST_TIME_ZONE });
+}
+
+type ClassPrices = {
+  pricing_model?: string | null;
+  price_monthly?: number | string | null;
+  price_per_session?: number | string | null;
+  price_per_course?: number | string | null;
+  price_online_ttd?: number | string | null;
+  price_physical_ttd?: number | string | null;
+};
+
+/** A class is paid when any of its prices is above zero. */
+export function isPaidClass(g: ClassPrices): boolean {
+  if (g.pricing_model === 'FREE') return false;
+  return [g.price_monthly, g.price_per_session, g.price_per_course, g.price_online_ttd, g.price_physical_ttd].some(
+    (p) => Number(p) > 0
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -398,11 +431,15 @@ export async function runClassActivity(db: SupabaseClient, now = new Date()): Pr
   const nowMs = now.getTime();
 
   const groupRows = await fetchAll(() =>
-    db.from('groups').select('id, name, tutor_id, created_at, status').is('archived_at', null).order('id')
+    db
+      .from('groups')
+      .select('id, name, tutor_id, created_at, status, pricing_model, price_monthly, price_per_session, price_per_course, price_online_ttd, price_physical_ttd')
+      .is('archived_at', null)
+      .order('id')
   );
-  const groups = groupRows.filter((g: any) => g.status !== 'ARCHIVED') as Array<{
-    id: string; name: string | null; tutor_id: string; created_at: string; status: string | null;
-  }>;
+  const groups = groupRows.filter((g: any) => g.status !== 'ARCHIVED') as Array<
+    ClassPrices & { id: string; name: string | null; tutor_id: string; created_at: string; status: string | null }
+  >;
   report.checked = groups.length;
   if (groups.length === 0) return report;
   const ids = groups.map((g) => g.id);
@@ -555,7 +592,7 @@ export async function runClassActivity(db: SupabaseClient, now = new Date()): Pr
     const anchor = Math.max(new Date(g.created_at).getTime(), st?.clock_started_at ? new Date(st.clock_started_at).getTime() : 0);
     const qualifies: Record<ActivityRule, boolean> = {
       no_students: g.status === 'PUBLISHED' && !everHadStudent && nowMs - anchor >= NO_STUDENTS_DAYS * DAY,
-      inactive: !active.has(g.id) && nowMs - anchor >= INACTIVE_NOTICE_DAYS * DAY,
+      inactive: !(hasStudents && isPaidClass(g)) && !active.has(g.id) && nowMs - anchor >= INACTIVE_NOTICE_DAYS * DAY,
     };
     const waiting = pendingRequests.has(g.id);
     const nudgeDue = !st?.request_nudged_at || nowMs - new Date(st.request_nudged_at).getTime() >= NUDGE_EVERY_DAYS * DAY;
