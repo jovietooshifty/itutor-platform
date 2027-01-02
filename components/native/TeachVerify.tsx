@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Where a new teacher lands in the app after creating their account.
+ * The app's verification screens. Sign-up no longer sends new teachers here.
  *
  *   TO05 "Get iTutor Verified"  64:8774  the checklist
  *   TO06 "Application sent"     64:8889  once the application is in review

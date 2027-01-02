@@ -21,11 +21,11 @@ import '@/components/ui/ds-tokens.css';
 import { DS_ROOT_CLASS } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { SAFE_AREA_PADDING, SystemBarBackdrop } from '@/components/ui/SystemBars';
-import { AuthButton, ULink } from '@/components/auth/v2/AuthKit';
+import { AuthButton, AuthField, AuthInput, ULink } from '@/components/auth/v2/AuthKit';
+import { TUTOR_SUBJECT_LIST, levelsForTutorSubject } from '@/components/auth/useSignupFlow';
 import { CARD, FitArt, Sticker, Tag } from './IntroParts';
 import {
-  TEACH_LEVEL_CHIPS,
-  TEACH_SUBJECT_CHIPS,
+  TEACH_LOWER_SCHOOL,
   readTeachIntake,
   writeTeachIntake,
   type TeachFormat,
@@ -177,13 +177,24 @@ export function TeachSubjects({ redirect }: { redirect: string | null }) {
   const router = useRouter();
   const [subjects, setSubjects] = useState<string[]>([]);
   const [levels, setLevels] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
 
-  // Back from TO03 keeps what was ticked. After mount, so server and client agree.
+  // Back from TO03 keeps what was entered. After mount, so server and client agree.
   useEffect(() => {
     const saved = readTeachIntake();
-    setSubjects(saved.subjects);
-    setLevels(saved.levels);
+    // Only full labels ("CSEC Economics") name a subject.
+    setSubjects(saved.subjects.filter((s) => levelsForTutorSubject(s).length > 0));
+    setLevels(saved.levels.filter((l) => l === TEACH_LOWER_SCHOOL));
   }, []);
+
+  const typed = query.trim().toLowerCase();
+  const matches = typed
+    ? TUTOR_SUBJECT_LIST.filter((s) => s.toLowerCase().includes(typed) && !subjects.includes(s)).slice(0, 8)
+    : [];
+  const add = (subject: string) => {
+    setSubjects((c) => (c.includes(subject) ? c : [...c, subject]));
+    setQuery('');
+  };
 
   const next = () => {
     writeTeachIntake({ subjects, levels });
@@ -191,23 +202,61 @@ export function TeachSubjects({ redirect }: { redirect: string | null }) {
   };
 
   return (
-    <Step n={1} footer={<GoldContinue onClick={next} disabled={subjects.length === 0 || levels.length === 0} />}>
+    <Step n={1} footer={<GoldContinue onClick={next} disabled={subjects.length === 0 && levels.length === 0} />}>
       <Title>
         What do you
         <br />
         teach?
       </Title>
-      <p className="-mt-1 text-[15px] text-ink-muted">Pick all that apply.</p>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Subjects">
-        {TEACH_SUBJECT_CHIPS.map((s) => (
-          <Chip key={s} label={s} on={subjects.includes(s)} onClick={() => setSubjects((c) => toggle(c, s))} />
-        ))}
-      </div>
+      <AuthField label="Subjects" htmlFor="teach-subject" hint="Type a subject, then tap it to add.">
+        {subjects.length > 0 ? (
+          <div className="flex flex-wrap gap-2 pb-1">
+            {subjects.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setSubjects((c) => c.filter((x) => x !== s))}
+                aria-label={`Remove ${s}`}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ink px-[14px] text-[15px] font-extrabold text-on-ink"
+              >
+                {s} <span aria-hidden>×</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <AuthInput
+          id="teach-subject"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            if (matches.length > 0) add(matches[0]);
+          }}
+          placeholder="e.g. CSEC Mathematics"
+          autoComplete="off"
+          enterKeyHint="done"
+        />
+        {typed ? (
+          <ul className="m-0 list-none overflow-hidden rounded-[8px] border border-border-strong bg-surface-card p-0">
+            {matches.length === 0 ? (
+              <li className="px-[14px] py-3 text-[15px] text-ink-muted">No subject matches that.</li>
+            ) : (
+              matches.map((s, i) => (
+                <li key={s} className={cn(i > 0 && 'border-t border-line-soft')}>
+                  <button type="button" onClick={() => add(s)} className="flex min-h-[44px] w-full items-center px-[14px] text-left text-[15px] text-ink">
+                    {s}
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        ) : null}
+      </AuthField>
+      {/* A subject's name carries its exam; Forms 1 to 3 have no subjects in the list. */}
       <h2 className="mt-2 text-[15px] font-extrabold">Levels</h2>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Levels">
-        {TEACH_LEVEL_CHIPS.map((l) => (
-          <Chip key={l} label={l} on={levels.includes(l)} onClick={() => setLevels((c) => toggle(c, l))} />
-        ))}
+        <Chip label={`I also teach ${TEACH_LOWER_SCHOOL}`} on={levels.length > 0} onClick={() => setLevels((c) => toggle(c, TEACH_LOWER_SCHOOL))} />
       </div>
     </Step>
   );

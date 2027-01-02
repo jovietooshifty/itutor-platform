@@ -19,28 +19,15 @@ export type TeachFormat = 'group' | 'one-to-one';
 export type TeachOccupation = 'secondary-teacher' | 'private-tutor' | 'university-student' | 'other';
 
 export interface TeachIntake {
-  /** The chips on TO02, by their label ("Mathematics", "English A"...). */
+  /** The subjects typed on TO02, by their full label ("CSEC Mathematics"...). */
   subjects: string[];
-  /** The level chips on TO02: SEA, Form 1 to 3, CSEC, CAPE. */
+  /** TEACH_LOWER_SCHOOL when ticked on TO02. Other levels follow from the subjects. */
   levels: string[];
   formats: TeachFormat[];
   occupation: TeachOccupation | null;
 }
 
-export const TEACH_SUBJECT_CHIPS = [
-  'Mathematics',
-  'English A',
-  'Economics',
-  'Geography',
-  'Biology',
-  'Chemistry',
-  'Physics',
-  'Spanish',
-  'Principles of Business',
-  'Accounts',
-] as const;
-
-export const TEACH_LEVEL_CHIPS = ['SEA', 'Form 1 to 3', 'CSEC', 'CAPE'] as const;
+export const TEACH_LOWER_SCHOOL = 'Form 1 to 3';
 
 export const EMPTY_INTAKE: TeachIntake = { subjects: [], levels: [], formats: [], occupation: null };
 
@@ -79,35 +66,11 @@ export function clearTeachIntake(): void {
   }
 }
 
-/**
- * Where a (subject chip, exam level) pair lives in the teacher subject list
- * (TUTOR_SUBJECT_LIST), when it exists. The chips are short names; the list
- * carries the exam in the label.
- */
-const SUBJECT_BY_LEVEL: Record<string, Partial<Record<'SEA' | 'CSEC' | 'CAPE', string>>> = {
-  Mathematics: { SEA: 'SEA Mathematics', CSEC: 'CSEC Mathematics', CAPE: 'CAPE Pure Mathematics' },
-  'English A': { SEA: 'SEA English', CSEC: 'CSEC English A' },
-  Economics: { CSEC: 'CSEC Economics', CAPE: 'CAPE Economics' },
-  Geography: { CSEC: 'CSEC Geography', CAPE: 'CAPE Geography' },
-  Biology: { CSEC: 'CSEC Biology', CAPE: 'CAPE Biology' },
-  Chemistry: { CSEC: 'CSEC Chemistry', CAPE: 'CAPE Chemistry' },
-  Physics: { CSEC: 'CSEC Physics', CAPE: 'CAPE Physics' },
-  Spanish: { CSEC: 'CSEC Spanish' },
-  'Principles of Business': { CSEC: 'CSEC Principles of Business' },
-  Accounts: { CSEC: 'CSEC Principles of Accounts', CAPE: 'CAPE Accounting' },
-};
-
 /** The teacher profile step's subject labels and level values for an intake. */
 export function intakeToProfile(intake: TeachIntake): { subjects: string[]; levels: string[] } {
-  const exams = intake.levels.filter((l): l is 'SEA' | 'CSEC' | 'CAPE' => l === 'SEA' || l === 'CSEC' || l === 'CAPE');
-  const subjects = new Set<string>();
-  for (const chip of intake.subjects) {
-    for (const exam of exams) {
-      const label = SUBJECT_BY_LEVEL[chip]?.[exam];
-      if (label) subjects.add(label);
-    }
-  }
+  // Anything without its exam in the name matches no subject and could not be saved.
+  const subjects = intake.subjects.filter((s) => /^(SEA|CSEC|CAPE) /.test(s));
   // "Form 1 to 3" has no subjects in the list: it is a level only.
-  const levels = intake.levels.includes('Form 1 to 3') ? ['form-1', 'form-2', 'form-3'] : [];
-  return { subjects: Array.from(subjects), levels };
+  const levels = intake.levels.includes(TEACH_LOWER_SCHOOL) ? ['form-1', 'form-2', 'form-3'] : [];
+  return { subjects, levels };
 }

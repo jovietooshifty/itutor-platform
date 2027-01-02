@@ -295,8 +295,7 @@ function CompleteRole() {
       // and landing them on the generic dashboard loses the campaign they came
       // for — the Google button cannot preset role=tutor, so role selection is
       // unavoidable here and dropping the destination is the only real break.
-      // In the app a new teacher goes on to get verified, as after email sign-up.
-      setDestination(returnTo ?? (isNativeApp() ? '/app/teach/verify' : '/tutor/dashboard'));
+      setDestination(returnTo ?? '/tutor/dashboard');
       setStep('photo');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred.');

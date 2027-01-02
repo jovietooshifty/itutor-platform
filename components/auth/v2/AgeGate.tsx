@@ -6,10 +6,14 @@
 // remembered for the browser session so it is not simply changed.
 
 import { useEffect, useState } from 'react';
-import { AuthButton, AuthField, AuthFrame, AuthLead, AuthMain, AuthSelect, AuthTitle, AuthTopBar } from './AuthKit';
+import { AuthButton, AuthField, AuthFrame, AuthInput, AuthLead, AuthMain, AuthTitle, AuthTopBar } from './AuthKit';
 
 export const MIN_SELF_SIGNUP_AGE = 13;
 const KEY = 'itutor-age';
+// Typed ages that can be sent. The floor of 3 stops the first digit of "15" or
+// "24" counting as an answer while it is still being typed.
+const MIN_TYPED_AGE = 3;
+const MAX_TYPED_AGE = 99;
 
 function read(): number | null {
   try {
@@ -42,7 +46,12 @@ type AgeGateProps = {
 
 /** The question, or the under-13 answer, without the page around it: for the sign-up pop-up. */
 export function AgeGateBody({ age, onAge, parentAccounts }: AgeGateProps) {
-  const [pick, setPick] = useState('');
+  const [typed, setTyped] = useState('');
+  const entered = Number(typed);
+  const valid = entered >= MIN_TYPED_AGE && entered <= MAX_TYPED_AGE;
+  const submit = () => {
+    if (valid) onAge(entered);
+  };
 
   if (age !== null && age < MIN_SELF_SIGNUP_AGE) {
     return (
@@ -68,16 +77,23 @@ export function AgeGateBody({ age, onAge, parentAccounts }: AgeGateProps) {
     <>
       <AuthTitle>How old are you?</AuthTitle>
       <AuthField label="Age" htmlFor="su-age">
-        <AuthSelect id="su-age" value={pick} onChange={(e) => setPick(e.target.value)}>
-          <option value="">Choose your age</option>
-          {Array.from({ length: 93 }, (_, i) => i + 7).map((n) => (
-            <option key={n} value={n}>
-              {n === 99 ? '99 or older' : n}
-            </option>
-          ))}
-        </AuthSelect>
+        <AuthInput
+          id="su-age"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="off"
+          maxLength={2}
+          placeholder="Type your age"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            submit();
+          }}
+        />
       </AuthField>
-      <AuthButton tone="ink" disabled={!pick} onClick={() => onAge(Number(pick))}>
+      <AuthButton tone="ink" disabled={!valid} onClick={submit}>
         Continue
       </AuthButton>
     </>

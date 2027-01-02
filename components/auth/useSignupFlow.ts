@@ -569,9 +569,8 @@ export function useSignupFlow({
           throw new Error(`${missing.join(', ')} can’t be saved right now. Remove ${missing.length > 1 ? 'them' : 'it'} to continue, then add ${missing.length > 1 ? 'them' : 'it'} from your profile later.`);
         }
       }
-      // In the app a new teacher goes on to get verified (Figma TO05) unless a link
-      // sent them elsewhere; that screen falls back to the dashboard.
-      router.push(safeRedirectOr(redirectParam, isNativeApp() ? '/app/teach/verify' : '/tutor/dashboard'));
+      // Straight to the dashboard: verification is optional and is not asked for here.
+      router.push(safeRedirectOr(redirectParam, '/tutor/dashboard'));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An unexpected error occurred.');
     } finally { setLoading(false); }
