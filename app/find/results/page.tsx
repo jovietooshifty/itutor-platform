@@ -1,20 +1,33 @@
 /**
- * /find/results — the way to the questionnaire's matches. It needs an account.
+ * /find/results — the matches, for a visitor who may have no account.
  *
- * Signed in: adopt the run this browser answered and hand on to the role's own
- * matches page. Signed out with a run: sign up first, then come back here (owner,
- * 31 Dec 2026). The redirect is made on the server, so typing the address does
- * not show the matches either. Signed out with no run: an invitation to start.
+ * This route used to be a bare redirect into /student/matches or /parent/matches.
+ * It is now the anonymous half of the results experience, and still redirects for
+ * anyone signed in — so the two audiences see the same component in the place
+ * that suits each: inside the app chrome with an account, standalone without one.
+ *
+ * IT NOW RENDERS INSIDE THE SAME CHROME AS EXPLORE. This block used to say
+ * StudentShell could not be reused logged out, because it "falls back to the
+ * literal name Student when useProfile() has no user, so a logged-out visitor
+ * would be shown an account menu for an account that does not exist". That was
+ * true of the profile menu specifically, and the answer was to render nothing —
+ * which meant the product visibly changed shape at the exact moment it paid
+ * off, and again when the visitor clicked through to a class page that has the
+ * full marketplace chrome. The shell now has an `anonymous` mode that swaps the
+ * profile menu for a signup panel; PublicFinderShell supplies the destinations.
+ * The results themselves were always safe to render — they are a SNAPSHOT
+ * stored on the run, not a live read through RLS.
  *
  * It is also still the notify-me redirect target, so `?notify=` has to keep
- * working for the signed-in branch.
+ * working through both branches.
  */
 
 import { redirect } from 'next/navigation';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { readFinderToken } from '@/lib/finder/token';
 import { adoptFinderRunFromCookie } from '@/lib/finder/adoptFromCookie';
-import { signupToSeeMatches } from '@/lib/finder/links';
+import MatchResults, { type FinderRequestRow } from '@/components/finder/MatchResults';
+import PublicFinderShell from '@/components/finder/PublicFinderShell';
 import Link from 'next/link';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import { FinderButton } from '@/components/finder/v2/FinderKit';
@@ -22,22 +35,35 @@ import PublicFinderFrameV2 from '@/components/finder/v2/PublicFinderFrameV2';
 
 export const dynamic = 'force-dynamic';
 
+const BASE_COLUMNS =
+  'id, level, availability_blocks, lesson_type, budget_max, match_class, near_miss_on, results, child_label, created_at, role, skipped';
+
+/** delivery_pref lands in 243, which may not be applied. */
+const SELECT_TIERS = [`${BASE_COLUMNS}, delivery_pref`, BASE_COLUMNS];
+
+function isSchemaMismatch(error: unknown): boolean {
+  const err = error as { code?: unknown; message?: unknown } | null;
+  const code = String(err?.code ?? '');
+  const message = String(err?.message ?? '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    message.includes('does not exist') ||
+    message.includes('could not find')
+  );
+}
+
 export default async function FinderResultsPage({
   searchParams,
 }: {
-  searchParams: { notify?: string; sheet?: string; level?: string };
+  searchParams: { notify?: string };
 }) {
   const supabase = await getServerClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const carried = new URLSearchParams();
-  for (const key of ['notify', 'sheet', 'level'] as const) {
-    const value = searchParams?.[key];
-    if (value) carried.set(key, value);
-  }
-  const query = carried.size > 0 ? `?${carried.toString()}` : '';
+  const notify = searchParams?.notify;
 
   // ── Signed in: adopt, then hand over to the permanent home ────────────────
   // The adoption happens HERE as well as on the matches pages because this is
@@ -54,25 +80,50 @@ export default async function FinderResultsPage({
 
     const role = (data as { role?: string | null } | null)?.role ?? null;
     const base = role === 'parent' ? '/parent/matches' : '/student/matches';
-    redirect(`${base}${query}`);
+    redirect(notify ? `${base}?notify=${encodeURIComponent(notify)}` : base);
   }
 
-  // ── No account yet: sign up, then see them ────────────────────────────────
+  // ── Anonymous: read the run this browser's token names ────────────────────
   const token = await readFinderToken();
   if (!token) return <NoRun />;
 
   // Service client: an anonymous caller has no RLS identity, and the
   // authenticated policy is scoped to user_id — the column that is null here.
   // The token is the capability, and it is httpOnly so a page cannot forge one.
-  const { data, error } = await getServiceClient()
-    .from('finder_requests')
-    .select('role')
-    .eq('token', token)
-    .maybeSingle();
-  if (error) console.error('[find/results] run read failed:', error.message);
-  if (!data) return <NoRun />;
+  const service = getServiceClient();
 
-  redirect(signupToSeeMatches((data as { role?: string }).role === 'parent' ? 'parent' : 'student', query));
+  let row: FinderRequestRow | null = null;
+  for (const columns of SELECT_TIERS) {
+    const { data, error } = await service
+      .from('finder_requests')
+      .select(columns)
+      .eq('token', token)
+      .maybeSingle();
+
+    if (!error) {
+      row = (data ?? null) as unknown as FinderRequestRow | null;
+      break;
+    }
+    if (!isSchemaMismatch(error)) {
+      console.error('[find/results] run read failed:', error.message);
+      return <NoRun />;
+    }
+  }
+
+  if (!row) return <NoRun />;
+
+  const role = ((row as unknown as { role?: string }).role === 'parent'
+    ? 'parent'
+    : 'student') as 'student' | 'parent';
+
+  // Inside the marketplace's own chrome, collapsed. See PublicFinderShell for
+  // why this is StudentShell rather than a second layout, and the header
+  // comment above for what used to make that impossible.
+  return (
+    <PublicFinderShell role={role} returnTo="/find/results">
+      <MatchResults row={row} notify={notify} mode="anonymous" role={role} />
+    </PublicFinderShell>
+  );
 }
 
 /**
@@ -87,7 +138,7 @@ function NoRun() {
         <div className="mx-auto flex w-full max-w-[440px] flex-col gap-ds-3 pt-ds-8">
           <h1 className="font-display text-[30px] font-extrabold leading-[1.08] text-ink">Let&rsquo;s find your iTutor</h1>
           <p className="text-[15px] leading-[1.45] text-ink-muted">
-            Answer a few quick questions, then make an account to see the classes that fit.
+            Answer a few quick questions and we&rsquo;ll show you the classes that fit. No account needed.
           </p>
           <FinderButton tone="student" href="/start">
             Start
@@ -102,8 +153,8 @@ function NoRun() {
         Let&rsquo;s find your iTutor
       </h1>
       <p className="mt-2 text-[15px] leading-relaxed text-ink-muted">
-        Answer a few quick questions, then make an account to see the classes
-        that fit.
+        Answer a few quick questions and we&rsquo;ll show you the classes that fit
+        — no account needed.
       </p>
       <Link
         href="/start"

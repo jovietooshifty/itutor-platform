@@ -23,7 +23,6 @@ import { isNativeApp } from '@/lib/native/platform';
 import { setUserSubjects } from '@/lib/supabase/userSubjects';
 import { ensureSchoolCommunityAndMembership } from '@/lib/actions/community';
 import { safeRedirectOr } from '@/lib/utils/safeRedirect';
-import { isFinderResultsPath } from '@/lib/finder/links';
 import { saveLearnerSubjects } from '@/lib/auth/saveLearnerSubjects';
 
 export type UserRole = 'student' | 'tutor' | 'parent';
@@ -496,9 +495,7 @@ export function useSignupFlow({
         // In the app a parent is offered to add their child next (Figma PO07),
         // then carried on to where they were headed.
         const dest = safeRedirectOr(redirectParam, learnerHome('parent'));
-        // Not for someone waiting on their Finder matches: those come first.
-        const offerAddChild = isNativeApp() && !isFinderResultsPath(redirectParam);
-        router.push(offerAddChild ? `/app/parent/add-child?next=${encodeURIComponent(dest)}` : dest);
+        router.push(isNativeApp() ? `/app/parent/add-child?next=${encodeURIComponent(dest)}` : dest);
       }
     }, 1400);
   };

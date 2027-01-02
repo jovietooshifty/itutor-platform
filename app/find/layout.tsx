@@ -16,7 +16,7 @@
  *
  * Focused chrome for the WIZARD — no sidebar. During the questionnaire itself
  * the wizard is the only thing on screen, because a nav rail beside a
- * three-question interstitial invites the family to leave before they have told
+ * five-question interstitial invites the family to leave before they have told
  * us anything.
  *
  * The two screens AFTER it are the opposite case. /find/results and

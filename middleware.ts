@@ -216,15 +216,6 @@ export async function middleware(request: NextRequest) {
 
   const attributionCookies = collectAttributionCookies(request);
 
-  // /start is the first of the three questions, "who are you looking for?". An
-  // account already answers that, so a signed-in visitor goes straight on. /find
-  // copes with a stale cookie: with no role it asks the same question itself.
-  if (pathname === '/start' && hasSessionCookie(request)) {
-    const find = new URL('/find', request.url);
-    find.search = request.nextUrl.search;
-    return applyCookies(NextResponse.redirect(find), attributionCookies);
-  }
-
   // Pass the pathname to server components. app/admin/layout.tsx uses it to
   // keep the marketing role on its allowed pages (layouts get no pathname of
   // their own). Always overwritten here, so a client cannot supply it.

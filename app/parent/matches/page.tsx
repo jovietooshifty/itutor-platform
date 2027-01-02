@@ -13,7 +13,6 @@ import { getLatestFinderRequest } from '@/lib/finder/latestRequest';
 import { adoptFinderRunFromCookie } from '@/lib/finder/adoptFromCookie';
 import ParentShell from '@/components/parent/ParentShell';
 import MatchResults from '@/components/finder/MatchResults';
-import FinderResultsScreen from '@/components/finder/FinderResultsScreen';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import { FinderButton } from '@/components/finder/v2/FinderKit';
 import ParentV2Shell from '@/components/parent/v2/ParentV2Shell';
@@ -24,7 +23,7 @@ export const dynamic = 'force-dynamic';
 export default async function ParentMatchesPage({
   searchParams,
 }: {
-  searchParams: { notify?: string; level?: string; sheet?: string };
+  searchParams: { notify?: string };
 }) {
   if (!isFinderEnabled()) redirect('/parent/dashboard');
 
@@ -53,7 +52,8 @@ export default async function ParentMatchesPage({
         <div className="flex max-w-[480px] flex-col gap-ds-3">
           <h1 className="font-display text-[30px] font-extrabold leading-[1.08] text-ink">My best matches</h1>
           <p className="text-[15px] leading-[1.45] text-ink-muted">
-            Answer three quick questions and see the classes that fit your level and subjects.
+            Answer a few quick questions and we will line up the classes that fit your subject, your timetable and your
+            budget.
           </p>
           <FinderButton tone="parent" href="/find?trigger=dashboard">
             Find my iTutor
@@ -71,8 +71,8 @@ export default async function ParentMatchesPage({
           My best matches
         </h1>
         <p className="mt-2 text-[15px] leading-relaxed text-ink-muted">
-          Answer three quick questions and see the classes that fit your level
-          and subjects.
+          Answer five quick questions and we will line up the classes that fit
+          your subject, your timetable and your budget.
         </p>
         <Link
           href="/find?trigger=dashboard"
@@ -88,7 +88,7 @@ export default async function ParentMatchesPage({
   if (isNewUiEnabled()) {
     return (
       <ParentV2Shell width="wide">
-        <FinderResultsScreen row={row} role="parent" searchParams={searchParams} />
+        <MatchResults row={row} notify={searchParams?.notify} role="parent" />
       </ParentV2Shell>
     );
   }

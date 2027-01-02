@@ -1,10 +1,11 @@
 /**
- * /start — the front door, and the first of the Finder's three questions.
+ * /start — the front door. "What brings you to iTutor?"
  *
- * The tap decides which product you are in: looking for yourself or for your
- * child. A signed-in visitor never sees it (middleware sends them on).
+ * The Uber equivalent: Ride / Drive / Eats is one tap, and the tap decides which
+ * product you are in. Ours is one product with three relationships to it, so the
+ * labels are first-person about the person rather than nouns about the app.
  *
- * A SERVER COMPONENT WITH NO CLIENT JS OF ITS OWN. Plain links. It works with
+ * A SERVER COMPONENT WITH NO CLIENT JS OF ITS OWN. Three links. It works with
  * JavaScript disabled and on a cold cache, which matters because this is now the
  * first thing a visitor from a landing CTA sees.
  *
@@ -30,14 +31,14 @@ import { isParentAccountsEnabled } from '@/lib/featureFlags/parentAccounts';
 import RolePicker from '@/components/finder/RolePicker';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import FinderRolePickerV2 from '@/components/finder/v2/FinderRolePickerV2';
-import { FinderFrame, FinderLead, FinderLink, FinderTitle, FinderTopBar } from '@/components/finder/v2/FinderKit';
+import { AuthFrame, AuthMain, AuthTitle, AuthTopBar, ULink } from '@/components/auth/v2/AuthKit';
 
 export const revalidate = 3600;
 
 export const metadata = {
   title: 'Find your iTutor',
   description:
-    'Tell us what you need and we will match you with classes that fit.',
+    'Tell us what you need and see the classes that fit — no account required.',
 };
 
 export default function StartPage() {
@@ -54,26 +55,28 @@ export default function StartPage() {
   // parent funnel the product has switched off. Two cards instead.
   const parentAccountsEnabled = isParentAccountsEnabled();
 
-  // New UI: question one of three, on the same frame as the other two.
+  // New UI: the auth set's green role screen (RO01), so /start and /signup
+  // read as one product. Same three destinations as below.
   if (isNewUiEnabled()) {
     return (
-      <FinderFrame>
-        <FinderTopBar tone="student" backHref="/" progress={{ index: 0, total: 3 }} />
-        <main className="flex flex-1 flex-col gap-[14px] px-5 pb-6 pt-1">
-          <FinderTitle>Who are you looking for?</FinderTitle>
-          <FinderLead>Three questions, then the classes that are open.</FinderLead>
+      <AuthFrame tone="brand">
+        <AuthTopBar backHref="/" />
+        <AuthMain>
+          <AuthTitle size={34}>
+            What brings you
+            <br />
+            to iTutor?
+          </AuthTitle>
+          <p className="-mt-1 text-[16px] font-extrabold leading-[1.35] text-ink">
+            See the classes that fit before you sign up.
+          </p>
           <FinderRolePickerV2 parentAccountsEnabled={parentAccountsEnabled} />
           <div className="flex-1" />
-          <div className="flex flex-col items-center gap-ds-1">
-            <FinderLink href="/find/browse" className="text-[14px]">
-              Skip and see all classes
-            </FinderLink>
-            <FinderLink href="/login" className="text-[14px]">
-              I already have an account
-            </FinderLink>
+          <div className="flex justify-center">
+            <ULink href="/login">I already have an account</ULink>
           </div>
-        </main>
-      </FinderFrame>
+        </AuthMain>
+      </AuthFrame>
     );
   }
 
@@ -100,7 +103,7 @@ export default function StartPage() {
         {/* The promise, stated before the questions rather than after them. It is
             the whole reason this screen exists instead of a signup form. */}
         <p className="mt-8 text-center text-[14px] text-ink-muted">
-          Three questions, then the classes that are open.
+          See your matches before you sign up.
         </p>
         <p className="mt-2 text-center text-[14px] text-ink-muted">
           Already have an account?{' '}
