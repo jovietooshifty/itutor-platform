@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, GraduationCap, Lightbulb, Loader2, UserRound, Users, X as XIcon } from 'lucide-react';
@@ -17,7 +17,10 @@ import CompleteRoleV2 from '@/components/auth/v2/CompleteRoleV2';
 import { parsePhone } from '@/lib/welcome/answers';
 import AppleNameGate from '@/components/auth/AppleNameGate';
 import { takeSignupRole } from '@/lib/auth/signupRoleHint';
-import { FINDER_RESULTS_PATH } from '@/lib/finder/links';
+import { newLearnerHome } from '@/lib/finder/links';
+import { isNativeApp } from '@/lib/native/platform';
+import { intakeToProfile, readTeachIntake } from '@/lib/native/teachIntake';
+import { levelsForTutorSubject } from '@/components/auth/useSignupFlow';
 
 type UserRole = 'student' | 'tutor' | 'parent';
 
@@ -99,8 +102,10 @@ function CompleteRole() {
   // student profile so the Google path keeps them too.
   const [finderSubjects, setFinderSubjects] = useState<string[]>([]);
   // Answered the Finder in this browser: with nowhere else asked for, a new
-  // learner lands on those matches, as email sign-up does.
+  // learner lands on those matches, and one who has not lands on the questions,
+  // as email sign-up does.
   const [hasFinderRun, setHasFinderRun] = useState(false);
+  const [finderEnabled, setFinderEnabled] = useState(false);
 
   /**
    * Pick up the year level from a Finder run answered before this account
@@ -117,7 +122,8 @@ function CompleteRole() {
       try {
         const res = await fetch('/api/finder/prefill', { cache: 'no-store' });
         if (!res.ok) return;
-        const data = (await res.json()) as { has_run?: boolean; form_level_label?: string | null; subjects?: string[] };
+        const data = (await res.json()) as { enabled?: boolean; has_run?: boolean; form_level_label?: string | null; subjects?: string[] };
+        if (!cancelled && data?.enabled) setFinderEnabled(true);
         if (!cancelled && data?.has_run) setHasFinderRun(true);
         if (!cancelled && Array.isArray(data?.subjects)) setFinderSubjects(data.subjects);
         const label = data?.form_level_label ?? null;
@@ -138,6 +144,18 @@ function CompleteRole() {
   const [tSubjects, setTSubjects] = useState<string[]>([]);
   const [tQuery, setTQuery] = useState('');
   const [tPhone, setTPhone] = useState('');
+
+  // A teacher who answered the app's questions before tapping Google or Apple
+  // starts with those answers ticked, as email sign-up does (useSignupFlow).
+  const teachIntakeApplied = useRef(false);
+  useEffect(() => {
+    if (step !== 'profile' || role !== 'tutor' || teachIntakeApplied.current) return;
+    teachIntakeApplied.current = true;
+    const { subjects, levels } = intakeToProfile(readTeachIntake());
+    if (subjects.length > 0) setTSubjects(subjects);
+    const all = Array.from(new Set([...levels, ...subjects.flatMap(levelsForTutorSubject)]));
+    if (all.length > 0) setTLevels(all);
+  }, [step, role]);
 
   useEffect(() => {
     const init = async () => {
@@ -214,7 +232,12 @@ function CompleteRole() {
     setLoading(true);
     try {
       await saveProfile({ role: 'set-role', newRole: role, referral_code: referralCode.trim() || undefined });
-      if (role === 'parent') { router.push(returnTo ?? (hasFinderRun ? FINDER_RESULTS_PATH : '/parent/dashboard')); return; }
+      if (role === 'parent') {
+        const home = newLearnerHome({ returnTo, hasFinderRun, finderEnabled, dashboard: '/parent/dashboard' });
+        // In the app a new parent is offered to add their child first, as after email sign-up.
+        router.push(isNativeApp() ? `/app/parent/add-child?next=${encodeURIComponent(home)}` : home);
+        return;
+      }
       setStep('profile');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save role. Please try again.');
@@ -240,7 +263,7 @@ function CompleteRole() {
       // the page the visitor was trying to reach before role selection cut in;
       // overwriting it here dropped it at the last step, after the callback had
       // carried it all this way.
-      setDestination(returnTo ?? (hasFinderRun ? FINDER_RESULTS_PATH : '/student/dashboard'));
+      setDestination(newLearnerHome({ returnTo, hasFinderRun, finderEnabled, dashboard: '/student/dashboard' }));
       setStep('photo');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred.');
@@ -272,7 +295,8 @@ function CompleteRole() {
       // and landing them on the generic dashboard loses the campaign they came
       // for — the Google button cannot preset role=tutor, so role selection is
       // unavoidable here and dropping the destination is the only real break.
-      setDestination(returnTo ?? '/tutor/dashboard');
+      // In the app a new teacher goes on to get verified, as after email sign-up.
+      setDestination(returnTo ?? (isNativeApp() ? '/app/teach/verify' : '/tutor/dashboard'));
       setStep('photo');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred.');

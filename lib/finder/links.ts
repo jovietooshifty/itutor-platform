@@ -21,6 +21,22 @@ export type FinderRole = 'student' | 'parent';
 export const FINDER_RESULTS_PATH = '/find/results';
 
 /**
+ * Where a learner goes once a Google or Apple account is set up (email sign-up
+ * decides the same in useSignupFlow): wherever they were headed, else their
+ * matches, else the questions, which they have not answered yet.
+ */
+export function newLearnerHome(p: {
+  returnTo: string | null;
+  hasFinderRun: boolean;
+  finderEnabled: boolean;
+  dashboard: string;
+}): string {
+  if (p.returnTo) return p.returnTo;
+  if (!p.finderEnabled) return p.dashboard;
+  return p.hasFinderRun ? FINDER_RESULTS_PATH : '/find?trigger=signup';
+}
+
+/**
  * Where a visitor with no account goes when they finish the questionnaire: the
  * matches are behind an account (owner, 31 Dec 2026), so sign up first and come
  * straight back to them.
