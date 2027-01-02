@@ -126,7 +126,7 @@ export default function AdminClassActivityPage() {
   if (authLoading) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="flex items-center justify-center py-20 text-gray-400">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-400"></div>
       </DashboardLayout>
     );
   }
@@ -171,7 +171,7 @@ export default function AdminClassActivityPage() {
         {error ? <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div> : null}
 
         {!data ? (
-          <div className="py-10 text-center text-gray-400">Loading…</div>
+          <div className="py-10 text-center text-gray-400"></div>
         ) : (
           <div className="flex flex-col gap-8">
             <section>

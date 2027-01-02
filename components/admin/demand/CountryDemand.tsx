@@ -88,7 +88,7 @@ export default function CountryDemand({ days }: { days: '7' | '30' | '90' | 'all
     );
   }
   if (state === 'failed') return <p className="text-sm text-red-600">Could not load country demand.</p>;
-  if (!rows) return <p className="py-16 text-center text-gray-500">Loading…</p>;
+  if (!rows) return <p className="py-16 text-center text-gray-500"></p>;
 
   const th = (key: SortKey, label: string) => (
     <th className="py-2 pr-3 text-right">

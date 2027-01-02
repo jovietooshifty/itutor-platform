@@ -175,7 +175,7 @@ export default function AdminPayoutsPage() {
   if (authLoading) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="p-8 text-sm text-muted-foreground">Loading…</div>
+        <div className="p-8 text-sm text-muted-foreground"></div>
       </DashboardLayout>
     );
   }

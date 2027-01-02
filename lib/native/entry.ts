@@ -24,11 +24,14 @@ export const NATIVE_UA_MARKER = 'iTutorApp';
 /** The app's front door. */
 export const NATIVE_HOME = '/app';
 
+/** Marks the page as running in the app before it is drawn, for the styles. */
+export const APP_MARKS_PAGE = `if(navigator.userAgent.indexOf('${NATIVE_UA_MARKER}')>-1){document.documentElement.classList.add('itutor-app')}`;
+
 /**
  * Run from the root layout's HTML. The Capacitor bridge objects exist before any
  * page script, so an app build without the user-agent marker leaves `/` while the
  * HTML is still being read, without loading the landing page at all. It cannot
- * sit in the page itself: AuthProvider shows a spinner until the session is
+ * sit in the page itself: AuthProvider holds the page back until the session is
  * checked, so page content is not in the server's HTML.
  */
 export const APP_LEAVES_LANDING = `if(location.pathname==='/'&&(window.androidBridge||(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.bridge))){document.documentElement.style.visibility='hidden';location.replace('${NATIVE_HOME}')}`;

@@ -27,7 +27,6 @@ export default function GroupList({
 
       {loading ? (
         <div className="flex-1 flex items-center justify-center py-12">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600" />
         </div>
       ) : groups.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center py-12 px-6 text-center">

@@ -1,7 +1,5 @@
 'use client';
 
-import { startNativeOAuth } from '@/lib/native/oauth';
-import { isNativeApp } from '@/lib/native/platform';
 import { useRef, useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -14,7 +12,8 @@ import { supabase } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { SIGNUP_COUNTRIES } from '@/lib/auth/signupCountries';
 import { STEPS, TUTOR_LEVELS, YEAR_LEVELS, useSignupFlow, type Step, type UserRole } from './useSignupFlow';
-import AppleButton from '@/components/auth/AppleButton';
+import { SignupMethodsBody } from '@/components/auth/v2/SignupMethods';
+import { DS_ROOT_CLASS } from '@/components/ui';
 
 /**
  * The account-creation card — the whole of it: state, steps, validation, the
@@ -51,6 +50,8 @@ export type SignupCardProps = {
    * guess would record a fact about a person that they never gave. They pick.
    */
   prefillFormLevel?: string | null;
+  /** Replaces the first screen's headline, e.g. in a campaign pop-up. */
+  headline?: string;
 };
 
 export default function SignupCard({
@@ -59,7 +60,10 @@ export default function SignupCard({
   redirectTo,
   role: roleOverride,
   prefillFormLevel,
+  headline,
 }: SignupCardProps) {
+  // The first screen offers email, Google or Apple; the form is behind email.
+  const [byEmail, setByEmail] = useState(false);
   // All state and handlers live in useSignupFlow, shared with the new-UI
   // screens (components/auth/v2/SignupV2). This card is presentation only.
   const {
@@ -105,7 +109,7 @@ export default function SignupCard({
 
       {/* Progress */}
       <div className="px-6 pt-6 sm:px-8">
-        <StepProgress current={step} />
+        {step === 'details' && !byEmail ? null : <StepProgress current={step} />}
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 pb-8 pt-6 sm:px-8">
@@ -118,36 +122,36 @@ export default function SignupCard({
 
         <AnimatePresence mode="wait">
                 {/* ===== STEP: DETAILS ===== */}
-                {step === 'details' && (
-                  <StepWrap key="details">
-                    <StepHeader title="Create your account" sub="A few details to get started — you can change them later." />
-
-                    {/* Google sits above the fields: most people arriving here
-                        already have an account they can reuse, so the one-tap
-                        route should be the first thing they see rather than
-                        something found below the form. */}
-                    {/* The callback decides where to land; pass the visitor's
-                        destination so it can honour it instead of defaulting
-                        to a dashboard. */}
-                    <div className="mt-6">
-                      <GoogleButton
-                        redirectTo={`${typeof window !== 'undefined' ? window.location.origin : ''}/auth/callback${
-                          redirectParam ? `?redirect=${encodeURIComponent(redirectParam)}` : ''
-                        }`}
-                        label="Continue with Google"
+                {step === 'details' && !byEmail && (
+                  <StepWrap key="methods">
+                    <div className={cn(DS_ROOT_CLASS, 'ds-root--portal flex flex-col gap-[14px] font-body text-ink')}>
+                      <SignupMethodsBody
+                        role={role}
+                        redirect={redirectParam}
+                        title={headline}
+                        onEmail={() => setByEmail(true)}
                       />
+                      <p className="text-center text-[15px] text-ink">
+                        Already have an account?{' '}
+                        <Link
+                          href={redirectParam ? `/login?redirect=${encodeURIComponent(redirectParam)}` : '/login'}
+                          className="font-extrabold underline underline-offset-2"
+                        >
+                          Log in
+                        </Link>
+                      </p>
                     </div>
+                  </StepWrap>
+                )}
 
-                    <div className="relative py-4">
-                      <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-gray-200" /></div>
-                      <div className="relative flex justify-center text-xs uppercase">
-                        <span className="bg-white px-2 text-gray-400">or</span>
-                      </div>
-                    </div>
+                {step === 'details' && byEmail && (
+                  <StepWrap key="details">
+                    <BackBtn onClick={() => setByEmail(false)} />
+                    <StepHeader title="Create your account" sub="A few details to get started — you can change them later." />
 
                     <form onSubmit={handleStep1} className="space-y-4">
                       <Field label="Username" hint={username && usernameError ? usernameError : undefined}
-                        suffix={usernameChecking ? <Loader2 className="h-4 w-4 animate-spin text-gray-400" /> : usernameAvailable && username ? <Check className="h-4 w-4 text-itutor-green" /> : undefined}>
+                        suffix={usernameChecking ? null : usernameAvailable && username ? <Check className="h-4 w-4 text-itutor-green" /> : undefined}>
                         <input
                           type="text" value={username} onChange={(e) => setUsername(e.target.value)}
                           placeholder="e.g. ramdeen_phys" autoComplete="username"
@@ -315,7 +319,6 @@ export default function SignupCard({
                         </p>
                       )}
                       <div className="mt-6 flex items-center gap-2 text-xs text-gray-400">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         Redirecting…
                       </div>
                     </div>
@@ -617,49 +620,6 @@ function CountryPicker({ value, onChange }: { value: string; onChange: (v: strin
           </ul>
         </div>
       )}
-    </div>
-  );
-}
-
-function GoogleButton({ redirectTo, label }: { redirectTo: string; label: string }) {
-  const [oauthLoading, setOauthLoading] = useState(false);
-  const [oauthError, setOauthError] = useState('');
-
-  const handleClick = async () => {
-    setOauthLoading(true);
-    setOauthError('');
-    if (isNativeApp()) {
-      try {
-        await startNativeOAuth('google', new URL(redirectTo).searchParams.get('redirect') ?? undefined);
-      } catch {
-        setOauthError('Failed to connect with Google. Please try again.');
-      }
-      setOauthLoading(false);
-      return;
-    }
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo, queryParams: { access_type: 'offline', prompt: 'consent' } },
-    });
-    if (error) { setOauthError('Failed to connect with Google. Please try again.'); setOauthLoading(false); }
-  };
-
-  return (
-    <div>
-      <button type="button" onClick={handleClick} disabled={oauthLoading}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:opacity-50">
-        {oauthLoading
-          ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-gray-700" />
-          : <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden>
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.99.66-2.25 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
-              <path fill="#FBBC05" d="M5.84 14.1A6.6 6.6 0 0 1 5.49 12c0-.73.13-1.44.35-2.1V7.07H2.18a11 11 0 0 0 0 9.87l3.66-2.84z" />
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
-            </svg>}
-        {oauthLoading ? 'Connecting…' : label}
-      </button>
-      {oauthError && <p className="mt-1.5 text-center text-xs text-red-500">{oauthError}</p>}
-      <AppleButton redirect={new URL(redirectTo, 'https://x.invalid').searchParams.get('redirect')} />
     </div>
   );
 }

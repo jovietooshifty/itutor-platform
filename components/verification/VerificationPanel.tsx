@@ -131,7 +131,6 @@ export default function VerificationPanel({ tutorId, onClose }: { tutorId: strin
 
   return createPortal(
     <PanelFrame onClose={onClose}>
-      {state === 'loading' && <p className="text-sm text-gray-500">Loading…</p>}
       {state === 'error' && <p className="text-sm text-gray-600">Verification details are not available.</p>}
       {state === 'ready' && detail && <PanelBody detail={detail} />}
     </PanelFrame>,

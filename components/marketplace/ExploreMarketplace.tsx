@@ -22,6 +22,7 @@ import { useProfile } from '@/lib/hooks/useProfile';
 import { supabase } from '@/lib/supabase/client';
 import { CLASS_WIDE_KINDS, isPromotionLive } from '@/lib/promotions/pricing';
 import { getDisplayName } from '@/lib/utils/displayName';
+import { matchesSearch } from '@/lib/matching/exploreSearch';
 import VerifiedBadge from '@/components/VerifiedBadge';
 import UserAvatar from '@/components/UserAvatar';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
@@ -1094,18 +1095,17 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
   const filteredTutors = useMemo(() => {
     let filtered = [...tutors];
 
-    // Search by name (display name, username, or full name)
+    // Search by tutor name, a subject they teach, or the name of a class of theirs
     if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      filtered = filtered.filter(tutor => {
-        const displayName = getDisplayName(tutor).toLowerCase();
-        const username = tutor.username?.toLowerCase() || '';
-        const fullName = tutor.full_name?.toLowerCase() || '';
-        
-        return displayName.includes(query) || 
-               username.includes(query) || 
-               fullName.includes(query);
-      });
+      filtered = filtered.filter(tutor =>
+        matchesSearch(searchQuery, [
+          getDisplayName(tutor),
+          tutor.username,
+          tutor.full_name,
+          ...tutor.subjects.map(s => s.name),
+          ...groupLessons.filter(l => l.tutorId === tutor.id).map(l => l.title),
+        ])
+      );
     }
 
     // Filter by subject
@@ -1171,7 +1171,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     // higher-scored one).
 
     return filtered;
-  }, [tutors, institutions, searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, profile, sortOrder]);
+  }, [tutors, groupLessons, institutions, searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, profile, sortOrder]);
 
   // Reset to page 1 whenever filters change
   useEffect(() => { setCurrentPage(1); setLessonPages(1); }, [searchQuery, selectedSubjects, selectedRating, priceBand, selectedSchool, selectedDays, selectedBands, sortOrder]);
@@ -1182,7 +1182,6 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
   if (loading || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
       </div>
     );
   }
@@ -1267,7 +1266,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
     .filter((l) => selectedRating === null || (l.tutorRating !== null && l.tutorRating >= selectedRating))
     .filter((l) => !selectedSchool || resolveSchoolId(l.tutorInstitutionId, l.tutorSchool) === selectedSchool)
     .filter((l) => matchesLocation({ classFormat: l.classFormat, venueRegionId: l.venueRegionId }, locationFilter))
-    .filter((l) => !searchQuery || l.title.toLowerCase().includes(searchQuery.toLowerCase()) || l.tutor.toLowerCase().includes(searchQuery.toLowerCase()) || l.subject.toLowerCase().includes(searchQuery.toLowerCase()));
+    .filter((l) => matchesSearch(searchQuery, [l.title, l.subject, l.tutor]));
 
   // Still used by the empty state. The day/time toggles now edit the DRAFT
   // inside their popover (toggleDraftDay / toggleDraftBand) rather than
@@ -1458,7 +1457,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={tab === 'lessons' ? 'Search lessons, subjects, tutors…' : 'Search tutors by subject or name…'}
+              placeholder="Search by tutor, subject or class…"
               className="flex-1 bg-transparent outline-none text-sm py-2 min-w-0"
             />
           </div>
@@ -1670,7 +1669,7 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
         {tab === 'lessons' && (
           <>
             <div className="text-sm text-muted-foreground">
-              {loadingGroupLessons ? 'Loading lessons…' : (() => {
+              {loadingGroupLessons ? '' : (() => {
                 const enrolledCount = filteredGroupLessons.filter(l => enrolledLessonIds.has(l.id)).length;
                 return (
                   <>
@@ -1684,7 +1683,6 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
 
             {loadingGroupLessons ? (
               <div className="flex justify-center py-16">
-                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" />
               </div>
             ) : filteredGroupLessons.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground text-sm">
@@ -1745,12 +1743,11 @@ export default function ExploreMarketplace({ variant = 'student' }: { variant?: 
             <div className="text-sm text-muted-foreground">
               {/* The full match count, not the page's — `pagedTutors.length`
                   read "12 tutors" on every page of a longer list. */}
-              {loadingTutors ? 'Loading tutors…' : `${filteredTutors.length} tutor${filteredTutors.length === 1 ? '' : 's'} for 1:1 sessions`}
+              {loadingTutors ? '' : `${filteredTutors.length} tutor${filteredTutors.length === 1 ? '' : 's'} for 1:1 sessions`}
             </div>
 
             {loadingTutors ? (
               <div className="flex justify-center py-16">
-                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" />
               </div>
             ) : pagedTutors.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground text-sm">

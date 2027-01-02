@@ -193,7 +193,7 @@ export default function MarketingDashboardPage() {
   if (!ready) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="flex items-center justify-center py-20 text-gray-500">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-500"></div>
       </DashboardLayout>
     );
   }
@@ -253,7 +253,7 @@ export default function MarketingDashboardPage() {
             <button type="button" className="underline" onClick={() => void load(range)}>Try again</button>
           </p>
         ) : !data || !s || !r ? (
-          <p className="mt-10 text-center text-gray-500">Loading…</p>
+          <p className="mt-10 text-center text-gray-500"></p>
         ) : (
           <div className={`mt-6 space-y-6 ${state === 'loading' ? 'opacity-60' : ''}`}>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -1,4 +1,5 @@
 import type { CapacitorConfig } from '@capacitor/cli';
+import { KeyboardResize } from '@capacitor/keyboard';
 import { NATIVE_UA_MARKER } from './lib/native/entry';
 
 /**
@@ -55,7 +56,10 @@ const config: CapacitorConfig = {
   ios: {
     // The web app paints its own background; stop the white flash on rotate.
     backgroundColor: '#ffffff',
-    contentInset: 'always',
+    // The pages pad for the safe areas themselves. Insetting here as well added
+    // the bottom one twice, so every screen scrolled into a blank strip. (The
+    // status bar plugin already keeps the top clear.)
+    contentInset: 'never',
     limitsNavigationsToAppBoundDomains: false,
   },
 
@@ -67,10 +71,18 @@ const config: CapacitorConfig = {
   },
 
   plugins: {
+    // iOS: shrink the page to the space above the keyboard. Without this it
+    // scrolled the whole page up instead, taking a chat's header and messages
+    // off the screen.
+    Keyboard: {
+      resize: KeyboardResize.Native,
+    },
     SplashScreen: {
-      launchShowDuration: 1500,
+      // The page hides this as soon as it has drawn the same screen itself
+      // (NativeAppBridge). The time here only matters on a slow connection.
+      launchShowDuration: 5000,
       launchAutoHide: true,
-      backgroundColor: '#ffffff',
+      backgroundColor: '#123217',
       androidSplashResourceName: 'splash',
       androidScaleType: 'CENTER_CROP',
       showSpinner: false,

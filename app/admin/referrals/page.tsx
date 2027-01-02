@@ -586,7 +586,7 @@ export default function AdminReferralsPage() {
   if (authLoading) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="flex items-center justify-center py-20 text-gray-500">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-500"></div>
       </DashboardLayout>
     );
   }
@@ -620,7 +620,7 @@ export default function AdminReferralsPage() {
               </button>
             </div>
           ) : loading || !report ? (
-            <div className="py-12 text-center text-gray-500">Loading…</div>
+            <div className="py-12 text-center text-gray-500"></div>
           ) : (
             <>
               <SettingsForm

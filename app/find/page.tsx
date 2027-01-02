@@ -18,7 +18,9 @@
  * itself. That sequencing belongs on the login path, which does it correctly.
  */
 
+import { redirect } from 'next/navigation';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
+import { resultsForRemovedStep } from '@/lib/finder/links';
 import { normaliseLearnerLevel, type CanonicalLevel } from '@/lib/matching/levels';
 import FinderWizard from '@/components/finder/FinderWizard';
 import type { FinderEntryRoute, FinderTrigger } from '@/lib/analytics/events';
@@ -42,6 +44,9 @@ export default async function FindPage({
 }: {
   searchParams: { trigger?: string; subject?: string; step?: string; role?: string };
 }) {
+  const moved = resultsForRemovedStep(searchParams?.step);
+  if (moved) redirect(moved);
+
   const supabase = await getServerClient();
   const {
     data: { user },

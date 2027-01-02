@@ -32,7 +32,7 @@
  * occurrence generator ignores it and hard-codes Trinidad. Never read it.
  */
 
-import { timeBandOf, type ScheduleEntry } from '@/lib/utils/scheduleFormat';
+import { timeBandOf, type ScheduleEntry, type TimeBand } from '@/lib/utils/scheduleFormat';
 
 /**
  * The seven availability blocks a family chooses from.
@@ -78,35 +78,42 @@ export function isAvailabilityBlock(value: unknown): value is AvailabilityBlock 
 }
 
 /**
+ * The block a day and time of day fall in, or null where none covers them
+ * (Saturday and Sunday evenings). `day` is Postgres/JS day-of-week, 0 = Sunday.
+ */
+export function blockFor(day: number, band: TimeBand): AvailabilityBlock | null {
+  if (day >= 1 && day <= 5) {
+    if (band === 'afternoon') return 'weekday_afternoon';
+    if (band === 'evening') return 'weekday_evening';
+    if (band === 'morning') return 'weekday_morning';
+    return null;
+  }
+  if (day === 6) {
+    if (band === 'morning') return 'saturday_morning';
+    if (band === 'afternoon') return 'saturday_afternoon';
+    return null; // Saturday evening: no supply, so no block
+  }
+  if (day === 0) {
+    if (band === 'morning') return 'sunday_morning';
+    if (band === 'afternoon') return 'sunday_afternoon';
+    return null; // Sunday evening: no supply, so no block
+  }
+  return null;
+}
+
+/**
  * Which block a single weekly meeting falls into.
  *
- * `day` is Postgres/JS day-of-week, 0 = Sunday. Returns `[]` for a meeting no
- * block covers — a weekday morning, a Saturday 10 PM — which then simply never
- * matches a family's selection. It is an array rather than a single value so a
- * seventh block spanning two cells could be added without changing callers.
+ * Returns `[]` for a meeting no block covers — a Saturday 10 PM — which then
+ * simply never matches a family's selection. It is an array rather than a
+ * single value so a block spanning two cells could be added without changing
+ * callers.
  */
 export function availabilityBlocksOf(entry: ScheduleEntry): AvailabilityBlock[] {
   const band = timeBandOf(entry.time);
   if (!band) return [];
-
-  const day = entry.day;
-  if (day >= 1 && day <= 5) {
-    if (band === 'afternoon') return ['weekday_afternoon'];
-    if (band === 'evening') return ['weekday_evening'];
-    if (band === 'morning') return ['weekday_morning'];
-    return [];
-  }
-  if (day === 6) {
-    if (band === 'morning') return ['saturday_morning'];
-    if (band === 'afternoon') return ['saturday_afternoon'];
-    return []; // Saturday evening: no supply, so no block
-  }
-  if (day === 0) {
-    if (band === 'morning') return ['sunday_morning'];
-    if (band === 'afternoon') return ['sunday_afternoon'];
-    return []; // Sunday evening: no supply, so no block
-  }
-  return [];
+  const block = blockFor(entry.day, band);
+  return block ? [block] : [];
 }
 
 /**

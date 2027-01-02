@@ -172,7 +172,6 @@ export default function AdminPayoutCasesPage() {
     return (
       <DashboardLayout role="admin" userName="Admin">
         <div className="flex items-center justify-center py-20">
-          <Loader2 className="size-6 animate-spin text-gray-400" />
         </div>
       </DashboardLayout>
     );
@@ -228,8 +227,6 @@ export default function AdminPayoutCasesPage() {
         {/* Cases list */}
         {loading ? (
           <div className="flex items-center justify-center py-16 gap-2 text-gray-400">
-            <Loader2 className="size-5 animate-spin" />
-            <span className="text-sm">Loading cases…</span>
           </div>
         ) : cases.length === 0 ? (
           <div className="rounded-xl border-2 border-dashed border-gray-200 p-12 text-center">
@@ -448,9 +445,7 @@ function CaseRow({ payoutCase: c, onResolved }: { payoutCase: PayoutCase; onReso
               <Clock className="size-3.5" /> Timeline
             </div>
             {eventsLoading ? (
-              <div className="text-xs text-gray-400 flex items-center gap-1.5 py-2">
-                <Loader2 className="size-3 animate-spin" /> Loading events…
-              </div>
+              <div className="text-xs text-gray-400 flex items-center gap-1.5 py-2"></div>
             ) : events.length === 0 ? (
               <div className="text-xs text-gray-400 py-2 italic">No audit events recorded yet.</div>
             ) : (

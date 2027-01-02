@@ -20,6 +20,7 @@ import { scheduleToCompact } from '@/lib/utils/scheduleFormat';
 import { formatLevel } from '@/lib/utils/formatLevel';
 import type { ClassCardData } from '@/components/marketplace/ClassCard';
 import type { SupplyRow } from '@/lib/finder/supply';
+import type { FinderMatchCardData } from '@/components/finder/v2/FinderKit';
 
 /**
  * The gradient behind a class with no banner. Same palette and same
@@ -47,6 +48,25 @@ function gradientFor(...candidates: Array<string | null | undefined>): string {
     if (hay.includes(key)) return gradient;
   }
   return 'from-brand to-brand-deep';
+}
+
+/** The same class in the new UI's Finder card shape. */
+export function toFinderCard(row: SupplyRow): FinderMatchCardData {
+  const c = supplyRowToCard(row);
+  return {
+    id: row.groupId,
+    title: row.name,
+    tutor: row.tutorName ?? 'an iTutor',
+    tutorAvatar: row.tutorAvatarUrl,
+    subject: row.subject ?? '',
+    level: c.level,
+    schedule: c.day || 'Times to be confirmed',
+    format: c.classFormat ?? 'online',
+    venueArea: row.regionName,
+    monthlyPrice: row.monthlyPrice ?? 0,
+    verified: row.tutorVerified,
+    seatsLeft: row.seatsRemaining,
+  };
 }
 
 export function supplyRowToCard(row: SupplyRow): ClassCardData {

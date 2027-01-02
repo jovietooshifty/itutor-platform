@@ -476,7 +476,7 @@ function WalletContent() {
             <h3 className="font-semibold text-ink">Recent activity</h3>
             <div className="mt-4 space-y-1">
               {dataLoading ? (
-                <p className="text-sm text-muted-foreground">Loading…</p>
+                <p className="text-sm text-muted-foreground"></p>
               ) : history.slice(0, 5).length === 0 ? (
                 <p className="text-sm text-muted-foreground">No transactions yet.</p>
               ) : (
@@ -549,7 +549,7 @@ function StudentBreakdown({
           <div className="font-semibold text-ink">Student breakdown</div>
           <div className="text-xs text-muted-foreground">
             {loading
-              ? 'Loading…'
+              ? ''
               : !hasRows
                 ? 'No students yet'
                 : `${breakdown.length} student${breakdown.length === 1 ? '' : 's'} · ${oneOnOneCount} 1:1 sessions · ${totalGroups} group subscription${totalGroups === 1 ? '' : 's'} · ${upcomingCount} upcoming`}
@@ -645,7 +645,7 @@ function TransactionsTab({ history, loading }: { history: WalletHistoryRow[]; lo
       </div>
       <div className="rounded-2xl border border-border bg-card divide-y divide-border overflow-hidden">
         {loading ? (
-          <div className="p-10 text-center text-sm text-muted-foreground">Loading…</div>
+          <div className="p-10 text-center text-sm text-muted-foreground"></div>
         ) : filtered.length === 0 ? (
           <div className="p-10 text-center text-sm text-muted-foreground">No transactions match your filters.</div>
         ) : (

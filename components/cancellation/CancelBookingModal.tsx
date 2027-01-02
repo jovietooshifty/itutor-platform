@@ -147,7 +147,7 @@ export default function CancelBookingModal({ open, bookingId, role, onClose, onC
         </div>
 
         <div className="px-6 py-4 space-y-4">
-          {loadingPreview && <div className="text-sm text-gray-500">Loading preview…</div>}
+          {loadingPreview && <div className="text-sm text-gray-500"></div>}
 
           {preview && (
             <>

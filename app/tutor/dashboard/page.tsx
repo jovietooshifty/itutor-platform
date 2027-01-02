@@ -332,7 +332,7 @@ function DashboardContent() {
             </Link>
           </div>
           {dataLoading ? (
-            <div className="px-5 py-8 text-center text-sm text-muted-foreground">Loading…</div>
+            <div className="px-5 py-8 text-center text-sm text-muted-foreground"></div>
           ) : upcoming.length === 0 ? (
             <div className="px-5 py-12 text-center">
               <CalendarDays className="size-8 mx-auto text-muted-foreground/40" />

@@ -139,7 +139,7 @@ function AnalyticsContent() {
   }
 
   if (completion.loading) {
-    return <div className="min-h-[400px] flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" /></div>;
+    return <div className="min-h-[400px] flex items-center justify-center"></div>;
   }
 
   if (!completion.listed) {
@@ -158,7 +158,7 @@ function AnalyticsContent() {
   }
 
   if (!stats) {
-    return <div className="min-h-[400px] flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" /></div>;
+    return <div className="min-h-[400px] flex items-center justify-center"></div>;
   }
 
   // Earnings here come from sessions.payout_amount_ttd, which has no frozen

@@ -61,6 +61,7 @@ import MatchResultsV2 from './v2/MatchResultsV2';
 export interface FinderRequestRow {
   id: string;
   level: string | null;
+  subject_id?: string | null;
   availability_blocks: string[] | null;
   lesson_type: string | null;
   delivery_pref: string | null;

@@ -160,9 +160,7 @@ export default function PaymentsGrid({ groupId }: { groupId: string }) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading payments…
-      </div>
+      <div className="flex items-center justify-center py-16 text-sm text-muted-foreground"></div>
     );
   }
 

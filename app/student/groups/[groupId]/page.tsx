@@ -451,7 +451,6 @@ export default function StudentGroupPage({ params }: { params: { groupId: string
   if (loading || profileLoading) {
     return (
       <div className="flex justify-center items-center py-32">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" />
       </div>
     );
   }
@@ -546,7 +545,6 @@ export default function StudentGroupPage({ params }: { params: { groupId: string
         {isPending && (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 flex items-center gap-3">
             <div className="size-9 rounded-full bg-amber-500 grid place-items-center shrink-0">
-              <Loader2 className="size-4 text-white animate-spin" />
             </div>
             <div>
               <div className="font-semibold text-amber-900 text-sm">Join request sent</div>
@@ -978,7 +976,6 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
 
         {loading && (
           <div className="flex justify-center py-10">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand" />
           </div>
         )}
 
@@ -1090,7 +1087,7 @@ function SessionsTab({ groupId, meetingLink }: { groupId: string; meetingLink: s
       .finally(() => setLoading(false));
   }, [groupId]);
 
-  if (loading) return <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand" /></div>;
+  if (loading) return <div className="flex justify-center py-10"></div>;
 
   if (sessions.length === 0) {
     return (
@@ -1178,7 +1175,7 @@ function MembersTab({ groupId, userId }: { groupId: string; userId: string }) {
       .finally(() => setLoading(false));
   }, [groupId, userId]);
 
-  if (loading) return <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand" /></div>;
+  if (loading) return <div className="flex justify-center py-10"></div>;
 
   if (members.length === 0) {
     return (

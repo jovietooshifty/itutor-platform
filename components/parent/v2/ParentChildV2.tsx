@@ -452,7 +452,7 @@ function ChildThreadV2({ thread, childId, first }: { thread: Thread; childId: st
             void loadOlder();
           }}
         >
-          {loadingOlder ? 'Loading…' : 'Load older messages'}
+          {'Load older messages'}
         </Button>
       ) : null}
       <div ref={threadRef} className="flex flex-col">

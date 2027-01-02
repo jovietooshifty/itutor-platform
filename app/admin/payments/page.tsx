@@ -8,7 +8,7 @@ import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
 import {
   DollarSign, TrendingUp, Clock, ShieldAlert,
-  CheckCircle, RotateCcw, Loader2, ArrowRight, AlertCircle,
+  CheckCircle, RotateCcw, ArrowRight, AlertCircle,
   Banknote,
 } from 'lucide-react';
 
@@ -160,7 +160,6 @@ export default function AdminPaymentsPage() {
     return (
       <DashboardLayout role="admin" userName="Admin">
         <div className="flex items-center justify-center py-20">
-          <Loader2 className="size-6 animate-spin text-gray-400" />
         </div>
       </DashboardLayout>
     );
@@ -186,7 +185,6 @@ export default function AdminPaymentsPage() {
 
         {loading || !stats ? (
           <div className="flex items-center justify-center py-20 gap-2 text-gray-400">
-            <Loader2 className="size-5 animate-spin" /> <span className="text-sm">Loading stats…</span>
           </div>
         ) : (
           <>

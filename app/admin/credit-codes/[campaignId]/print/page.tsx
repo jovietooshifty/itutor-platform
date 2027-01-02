@@ -21,7 +21,7 @@ export default function PrintCodesPage() {
   const link = (useSearchParams().get('link') ?? '').trim().toLowerCase();
   const [campaign, setCampaign] = useState<{ name: string; value_ttd: number; ends_at: string | null } | null>(null);
   const [cards, setCards] = useState<Array<{ code: string; png: string | null }>>([]);
-  const [status, setStatus] = useState('Loading codes…');
+  const [status, setStatus] = useState('');
 
   useEffect(() => {
     (async () => {

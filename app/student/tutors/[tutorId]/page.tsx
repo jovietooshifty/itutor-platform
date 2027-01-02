@@ -536,7 +536,6 @@ export default function TutorProfilePage() {
     }
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green" />
       </div>
     );
   }
@@ -847,7 +846,6 @@ export default function TutorProfilePage() {
           <aside className="hidden lg:block lg:sticky lg:top-20 self-start">
             {calendarLoading ? (
               <div className="rounded-2xl border border-border bg-background p-8 flex items-center justify-center min-h-[200px]">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand" />
               </div>
             ) : (
               <BookingCard
@@ -914,7 +912,6 @@ export default function TutorProfilePage() {
               {bookingStep === 2 && (
                 calendarLoading ? (
                   <div className="flex items-center justify-center py-12">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand" />
                   </div>
                 ) : (
                 <BookingCard
@@ -994,7 +991,7 @@ export default function TutorProfilePage() {
                     }}
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-brand text-white font-semibold hover:bg-brand-deep disabled:opacity-60"
                   >
-                    {confirmLoading ? <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" /> : <Check className="size-4" />}
+                    {confirmLoading ? <span className="inline-block animate-spin rounded-full h-4 w-4 border-b-2 border-white" /> : <Check className="size-4" />}
                     {confirmLoading ? 'Booking…' : 'Book session'}
                   </button>
                 </div>

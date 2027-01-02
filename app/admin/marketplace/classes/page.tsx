@@ -310,7 +310,6 @@ export default function AdminClassPromotionPage() {
   if (authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <Loader2 className="h-8 w-8 animate-spin text-green-600" />
       </div>
     );
   }
@@ -368,7 +367,7 @@ export default function AdminClassPromotionPage() {
           )}
 
           {loading ? (
-            <div className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
+            <div className="flex items-center gap-2 p-6 text-sm text-gray-500"></div>
           ) : visible.length === 0 ? (
             <div className="p-8 text-center text-sm text-gray-500">No classes found</div>
           ) : (

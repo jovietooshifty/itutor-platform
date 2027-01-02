@@ -667,7 +667,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
         {hasMore ? (
           <div className="mb-ds-3 flex justify-center">
             <Button size="sm" variant="outline" disabled={loadingOlder} onClick={() => void loadOlder()}>
-              {loadingOlder ? 'Loading…' : 'Load older messages'}
+              {'Load older messages'}
             </Button>
           </div>
         ) : null}
@@ -927,7 +927,7 @@ export default function TutorMessagesV2({ initialConversationId }: { initialConv
 
   const bottomBar =
     threadOnly && (composer || sendError) ? (
-      <div className="bw-t-hair border-line-soft bg-surface-card pb-[env(safe-area-inset-bottom)]">
+      <div className="kbd-flush bw-t-hair border-line-soft bg-surface-card pb-[env(safe-area-inset-bottom)]">
         {sendErrorLine}
         {composer}
       </div>

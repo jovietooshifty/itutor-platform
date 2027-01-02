@@ -18,7 +18,7 @@ export default function MembersTab({ communityId }: MembersTabProps) {
     getCommunityMembers(communityId, { limit: 100 }).then(setMembers).finally(() => setLoading(false));
   }, [communityId]);
 
-  if (loading) return <p className="text-gray-500">Loading members...</p>;
+  if (loading) return null;
   if (members.length === 0) return <p className="text-gray-500">No members.</p>;
 
   return (

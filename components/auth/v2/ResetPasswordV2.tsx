@@ -24,7 +24,6 @@ import {
   AuthTitle,
   AuthTopBar,
   PasswordInput,
-  Spinner,
   ULink,
   Wordmark,
 } from './AuthKit';
@@ -78,9 +77,6 @@ export default function ResetPasswordV2() {
         {state === 'checking' ? (
           <>
             <AuthTitle>Checking your link</AuthTitle>
-            <span className="text-ink-muted">
-              <Spinner />
-            </span>
           </>
         ) : state === 'invalid' ? (
           <>

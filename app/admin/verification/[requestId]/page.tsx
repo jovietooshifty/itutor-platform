@@ -225,7 +225,6 @@ export default function VerificationDetailPage({ params }: { params: { requestId
   if (profileLoading || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
       </div>
     );
   }
@@ -264,7 +263,6 @@ export default function VerificationDetailPage({ params }: { params: { requestId
 
         {loading ? (
           <div className="flex items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-itutor-green"></div>
           </div>
         ) : !request ? (
           <div className="text-center py-12">

@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
-import { ArrowLeft, Calendar, Clock, Check, X, BookOpen, Eye, Loader2, MessageSquare, Users, Pin, Ban } from 'lucide-react';
+import { ArrowLeft, Calendar, Clock, Check, X, BookOpen, Eye, MessageSquare, Users, Pin, Ban } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /** Same vocabulary as the child attendance tab — §6 keeps it identical across
@@ -89,7 +89,7 @@ function Content() {
       </Link>
 
       {loading ? (
-        <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading…</div>
+        <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground"></div>
       ) : error ? (
         <div className="rounded-2xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">{error}</div>
       ) : data ? (

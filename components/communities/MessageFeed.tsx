@@ -145,7 +145,7 @@ export default function MessageFeed({
     load();
   };
 
-  if (loading) return <p className="text-gray-500 p-4">Loading feed…</p>;
+  if (loading) return <p className="text-gray-500 p-4"></p>;
   if (filtered.length === 0)
     return (
       <div className="p-4 text-gray-500">

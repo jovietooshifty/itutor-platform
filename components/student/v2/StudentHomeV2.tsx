@@ -607,7 +607,7 @@ export default function StudentHomeV2() {
             {home ? (
               <NextClassCard next={home.next} subjects={subjects} />
             ) : (
-              <div className="h-[292px] animate-pulse rounded-ds-card bg-ink/90" aria-hidden />
+              <div className="h-[292px] animate-pulse rounded-ds-card bg-surface-sunken" aria-hidden />
             )}
           </div>
           {/* empty:hidden — once every quest is done the card renders nothing,

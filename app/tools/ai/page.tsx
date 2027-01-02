@@ -460,7 +460,6 @@ function ToolsAiPageContent() {
   if (loading || !profile) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-itutor-green" />
       </div>
     );
   }
@@ -481,7 +480,6 @@ function ToolsAiPageContent() {
       <TutorShell>
         <div className="flex items-center justify-center min-h-[70vh]">
           <div className="w-full max-w-lg text-center">
-            <div className="mx-auto mb-6 w-16 h-16 border-[3px] border-gray-200 border-t-itutor-green rounded-full animate-spin" />
             <h2 className="text-xl font-semibold text-gray-900 mb-1">Grading in progress...</h2>
             <p className="text-sm text-gray-500 mb-1">Do not close this page</p>
             <p className="text-xs text-gray-400 mb-6">{estText}</p>
@@ -501,9 +499,6 @@ function ToolsAiPageContent() {
                 .filter((s) => readyStudents.some((r) => r.id === s.id))
                 .map((s) => (
                   <div key={s.id} className="flex items-center gap-3 py-1.5 px-2 rounded-lg">
-                    {s.status === 'marking' && (
-                      <div className="w-4 h-4 border-2 border-gray-200 border-t-itutor-green rounded-full animate-spin flex-shrink-0" />
-                    )}
                     {s.status === 'done' && <span className="text-itutor-green text-sm flex-shrink-0">✓</span>}
                     {s.status === 'failed' && <span className="text-red-500 text-sm flex-shrink-0">⚠</span>}
                     {s.status === 'pending' && <span className="w-4 h-4 rounded-full bg-gray-100 flex-shrink-0" />}
@@ -539,7 +534,6 @@ function ToolsAiPageContent() {
         <div className="space-y-6">
           {writingBack && (
             <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-700">
-              <div className="w-4 h-4 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin flex-shrink-0" />
               Saving grades to lesson stream…
             </div>
           )}

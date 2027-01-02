@@ -100,7 +100,6 @@ export default function GroupAnalyticsTab({
         </p>
         {loadingRetention ? (
           <div className="py-16 flex justify-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600" />
           </div>
         ) : !hasData ? (
           <p className="text-sm text-slate-500 py-8 text-center">No subscription enrollment data yet.</p>
@@ -189,7 +188,6 @@ export default function GroupAnalyticsTab({
         </p>
         {loadingRetention ? (
           <div className="py-16 flex justify-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600" />
           </div>
         ) : !hasData ? (
           <p className="text-sm text-slate-500 py-8 text-center">No data to chart.</p>
@@ -276,7 +274,6 @@ export default function GroupAnalyticsTab({
         <p className="text-[12px] text-slate-500 mt-1 mb-3">Same data as the charts, in table form.</p>
         {loadingRetention ? (
           <div className="py-8 flex justify-center">
-            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-emerald-600" />
           </div>
         ) : !hasData ? (
           <p className="text-sm text-slate-500">No rows yet.</p>

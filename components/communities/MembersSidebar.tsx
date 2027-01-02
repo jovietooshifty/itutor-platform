@@ -127,7 +127,7 @@ export default function MembersSidebar({
     <aside className={asideClass}>
       <h3 className="text-sm font-semibold text-gray-700 mb-2 flex-shrink-0">Members</h3>
       {loading ? (
-        <p className="text-xs text-gray-500">Loading…</p>
+        <p className="text-xs text-gray-500"></p>
       ) : (
         <div className="overflow-y-auto min-h-0 flex-1 pr-1 space-y-3">
           {students.length > 0 && (

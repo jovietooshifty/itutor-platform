@@ -6,6 +6,7 @@ import { isParentAccountsEnabled, PARENT_ACCOUNTS_DISABLED_MESSAGE } from '@/lib
 import { getRequestAttribution, track } from '@/lib/analytics/track';
 import { PRODUCT_EVENTS } from '@/lib/analytics/events';
 import { attachReferralFromCookie } from '@/lib/credits/attachReferral';
+import { adoptFinderRunFromCookie } from '@/lib/finder/adoptFromCookie';
 import { syncProfileNow } from '@/lib/customerio/sync';
 
 export const dynamic = 'force-dynamic';
@@ -172,6 +173,11 @@ export async function POST(req: Request) {
 
     // Clean up verification code
     await supabase.from('verification_codes').delete().eq('id', codeRow.id);
+
+    // A learner who answered the Finder in this browser gets those answers on
+    // the account now, not on a later page: closing the app part way through
+    // sign-up must not lose their matches. Never throws.
+    if (role !== 'tutor') await adoptFinderRunFromCookie(authData.user.id);
 
     // A link code typed at signup (app installs carry no cookie). Only fills
     // a first touch with no link in it, and only from an active link. Never

@@ -328,7 +328,7 @@ function EnrolledClassPageOld({ params }: { params: { groupId: string } }) {
   }
 
   if (loading || profileLoading) {
-    return <div className="flex justify-center py-32"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand" /></div>;
+    return <div className="flex justify-center py-32"></div>;
   }
 
   if (!group) {
@@ -792,7 +792,7 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
           The stream is read-only — your tutor posts here. Use Messages to reply.
         </div>
 
-        {loading && <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand" /></div>}
+        {loading && <div className="flex justify-center py-10"></div>}
 
         {!loading && sorted.length === 0 && (
           <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
@@ -967,7 +967,7 @@ function SessionsTab({ groupId, userId, group, meetingLink }: {
     load();
   }, [groupId, userId]);
 
-  if (loading) return <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand" /></div>;
+  if (loading) return <div className="flex justify-center py-10"></div>;
 
   if (!sessions.length) {
     return (
@@ -1127,7 +1127,7 @@ function MembersTab({ groupId, userId }: { groupId: string; userId: string }) {
       .finally(() => setLoading(false));
   }, [groupId, userId]);
 
-  if (loading) return <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand" /></div>;
+  if (loading) return <div className="flex justify-center py-10"></div>;
 
   if (!members.length) {
     return (

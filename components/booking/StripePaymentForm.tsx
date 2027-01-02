@@ -243,7 +243,6 @@ function InnerForm({
   if (awaitingWebhook && ds) {
     return (
       <div className="py-ds-8 text-center" role="status">
-        <div className="mx-auto h-10 w-10 animate-spin rounded-ds-full bw-bold border-surface-sunken border-t-ink" />
         <p className="mt-ds-4 font-display text-[16px] font-extrabold text-ink">Confirming your payment…</p>
         <p className="mt-ds-1 text-[14px] text-ink-muted">Please don&apos;t close this page.</p>
         {slowWarning && (
@@ -281,7 +280,6 @@ function InnerForm({
   if (awaitingWebhook) {
     return (
       <div className="py-10 text-center">
-        <div className="mx-auto h-10 w-10 animate-spin rounded-full border-b-2 border-itutor-green" />
         <p className="mt-4 font-semibold text-gray-900">Confirming your payment…</p>
         <p className="mt-1 text-sm text-gray-600">Please don&apos;t close this page.</p>
         {slowWarning && (

@@ -1,26 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import LoginForm from '@/components/auth/LoginForm';
-import SignupForm from '@/components/auth/SignupForm';
 
-type AuthMode = 'login' | 'signup';
-
+/** The header's log-in pop-up. Signing up happens on /signup. */
 interface AuthModalProps {
   isOpen: boolean;
-  mode: AuthMode;
   onClose: () => void;
   redirectTo?: string;
 }
 
-export default function AuthModal({ isOpen, mode, onClose, redirectTo }: AuthModalProps) {
-  const [currentMode, setCurrentMode] = useState<AuthMode>(mode);
-
-  useEffect(() => {
-    if (isOpen) {
-      setCurrentMode(mode);
-    }
-  }, [isOpen, mode]);
+export default function AuthModal({ isOpen, onClose, redirectTo }: AuthModalProps) {
+  const router = useRouter();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -64,24 +56,17 @@ export default function AuthModal({ isOpen, mode, onClose, redirectTo }: AuthMod
           </button>
 
           <div className="mb-4 pr-8">
-            <h2 className="text-2xl font-bold text-gray-900">
-              {currentMode === 'login' ? 'Log In' : 'Sign Up'}
-            </h2>
+            <h2 className="text-2xl font-bold text-gray-900">Log In</h2>
           </div>
 
-          {currentMode === 'login' ? (
-            <LoginForm
-              redirectTo={redirectTo}
-              onSuccess={onClose}
-              onSwitchMode={() => setCurrentMode('signup')}
-            />
-          ) : (
-            <SignupForm
-              redirectTo={redirectTo}
-              onSuccess={onClose}
-              onSwitchMode={() => setCurrentMode('login')}
-            />
-          )}
+          <LoginForm
+            redirectTo={redirectTo}
+            onSuccess={onClose}
+            onSwitchMode={() => {
+              onClose();
+              router.push(redirectTo ? `/signup?redirect=${encodeURIComponent(redirectTo)}` : '/signup');
+            }}
+          />
         </div>
       </div>
     </div>

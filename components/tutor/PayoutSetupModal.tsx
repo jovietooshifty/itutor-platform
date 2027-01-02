@@ -12,7 +12,7 @@
 // =====================================================
 
 import { useEffect, useState } from 'react';
-import { X, Lock, ArrowDownToLine, Loader2 } from 'lucide-react';
+import { X, Lock, ArrowDownToLine } from 'lucide-react';
 
 export const TT_BANKS: Record<string, { swift: string; code: string; branches: string[] }> = {
   'Republic Bank': {
@@ -217,7 +217,6 @@ export default function PayoutSetupModal({ open, onClose, onSaved }: PayoutSetup
         <div className="px-6 py-5 space-y-5">
           {loadingAccount ? (
             <div className="flex items-center justify-center py-16 gap-2 text-muted-foreground">
-              <Loader2 className="size-5 animate-spin" /> <span className="text-sm">Loading payout details…</span>
             </div>
           ) : (
             <>

@@ -292,7 +292,7 @@ export async function GET(request: NextRequest) {
           // Says WHY they are receiving it. An unexplained email about a class
           // weeks after the fact reads as spam even when it was requested.
           text:
-            'This matches the subject, times and budget you gave us when you used ' +
+            'This matches the subject and level you gave us when you used ' +
             'Find your iTutor. Places are limited and go in the order people join.',
         },
       ],

@@ -12,6 +12,7 @@ import { getServerClient } from '@/lib/supabase/server';
 import { getLatestFinderRequest } from '@/lib/finder/latestRequest';
 import { adoptFinderRunFromCookie } from '@/lib/finder/adoptFromCookie';
 import MatchResults from '@/components/finder/MatchResults';
+import FinderResultsScreen from '@/components/finder/FinderResultsScreen';
 import { isFinderEnabled } from '@/lib/featureFlags/finder';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import { FinderButton } from '@/components/finder/v2/FinderKit';
@@ -21,7 +22,7 @@ export const dynamic = 'force-dynamic';
 export default async function StudentMatchesPage({
   searchParams,
 }: {
-  searchParams: { notify?: string };
+  searchParams: { notify?: string; level?: string; sheet?: string };
 }) {
   if (!isFinderEnabled()) redirect('/student/dashboard');
 
@@ -50,8 +51,7 @@ export default async function StudentMatchesPage({
         <div className="flex max-w-[480px] flex-col gap-ds-3">
           <h1 className="font-display text-[30px] font-extrabold leading-[1.08] text-ink">My best matches</h1>
           <p className="text-[15px] leading-[1.45] text-ink-muted">
-            Answer a few quick questions and we will line up the classes that fit your subject, your timetable and your
-            budget.
+            Answer three quick questions and see the classes that fit your level and subjects.
           </p>
           <FinderButton tone="student" href="/find?trigger=dashboard">
             Find my iTutor
@@ -68,8 +68,8 @@ export default async function StudentMatchesPage({
           My best matches
         </h1>
         <p className="mt-2 text-[15px] leading-relaxed text-ink-muted">
-          Answer five quick questions and we will line up the classes that fit
-          your subject, your timetable and your budget.
+          Answer three quick questions and see the classes that fit your level
+          and subjects.
         </p>
         <Link
           href="/find?trigger=dashboard"
@@ -79,6 +79,10 @@ export default async function StudentMatchesPage({
         </Link>
       </div>
     );
+  }
+
+  if (isNewUiEnabled()) {
+    return <FinderResultsScreen row={row} role="student" searchParams={searchParams} />;
   }
 
   return <MatchResults row={row} notify={searchParams?.notify} />;

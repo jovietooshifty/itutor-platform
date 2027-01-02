@@ -123,7 +123,7 @@ export default function AdminMessageReportsPage() {
   if (authLoading) {
     return (
       <DashboardLayout role="admin" userName="Admin">
-        <div className="flex items-center justify-center py-20 text-gray-400">Loading…</div>
+        <div className="flex items-center justify-center py-20 text-gray-400"></div>
       </DashboardLayout>
     );
   }
@@ -163,7 +163,7 @@ export default function AdminMessageReportsPage() {
         {error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
         {loading ? (
-          <div className="py-16 text-center text-gray-400">Loading reports…</div>
+          <div className="py-16 text-center text-gray-400"></div>
         ) : reports.length === 0 ? (
           <div className="rounded-2xl border border-gray-200 bg-white py-16 text-center text-gray-500">No {status === 'all' ? '' : status} reports.</div>
         ) : (
@@ -223,7 +223,6 @@ export default function AdminMessageReportsPage() {
                       {ctx ? 'Hide conversation' : 'Show conversation (audited)'}
                     </button>
                   )}
-                  {ctx === 'loading' && <p className="mt-2 text-sm text-gray-400">Loading…</p>}
                   {Array.isArray(ctx) && (
                     <ol className="mt-2 flex flex-col gap-1 rounded-lg border border-gray-100 bg-gray-50 p-3 text-sm">
                       {ctx.length === 0 && <li className="text-gray-400">No messages.</li>}

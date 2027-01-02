@@ -1999,7 +1999,7 @@ export function JoinedScreen({ group, kind }: { group: GroupData; kind: 'enrolle
       href: `/student/classes/${group.id}`,
     },
     'awaiting-approval': {
-      icon: <Loader2 className="size-6 text-white animate-spin" />,
+      icon: <Clock className="size-6 text-white" />,
       tone: 'bg-amber-500',
       title: 'Request sent!',
       body: `${group.tutor?.display_name || group.tutor?.full_name || 'The tutor'} typically responds within 48 hours. You'll get a notification when they approve.`,
@@ -2021,7 +2021,7 @@ export function JoinedScreen({ group, kind }: { group: GroupData; kind: 'enrolle
     // The parent's gate, not the tutor's. Said plainly, because a student who
     // thinks they are enrolled will turn up to a class they have no place in.
     'awaiting-parent': {
-      icon: <Loader2 className="size-6 text-white animate-spin" />,
+      icon: <Clock className="size-6 text-white" />,
       tone: 'bg-amber-500',
       title: 'Sent to your parent',
       body: 'Your parent has to approve this before you can join. They have been emailed, and you will hear as soon as they answer. Your place is not being held in the meantime.',

@@ -221,8 +221,8 @@ function SearchRow({
           type="search"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Subject or tutor"
-          aria-label="Search by subject or tutor"
+          placeholder="Tutor, subject or class"
+          aria-label="Search by tutor, subject or class"
           className={cn(
             'h-[44px] w-full rounded-ds-card bw-hair border-border bg-surface-card',
             'pl-[38px] pr-ds-3 font-body text-[14px] text-ink placeholder:text-ink-muted',

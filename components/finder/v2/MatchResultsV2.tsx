@@ -16,7 +16,7 @@
 import Link from 'next/link';
 import { Eye, Info } from 'lucide-react';
 import type { SupplyRow } from '@/lib/finder/supply';
-import { supplyRowToCard } from '@/lib/finder/cardData';
+import { toFinderCard } from '@/lib/finder/cardData';
 import { classHref, exploreHref, signupThen } from '@/lib/finder/links';
 import {
   AnswerChip,
@@ -24,28 +24,9 @@ import {
   FinderLink,
   FinderMatchCard,
   FinderNote,
-  type FinderMatchCardData,
   type FinderTone,
 } from './FinderKit';
 import ZeroStateCard from './ZeroStateCard';
-
-export function toFinderCard(row: SupplyRow): FinderMatchCardData {
-  const c = supplyRowToCard(row);
-  return {
-    id: row.groupId,
-    title: row.name,
-    tutor: row.tutorName ?? 'an iTutor',
-    tutorAvatar: row.tutorAvatarUrl,
-    subject: row.subject ?? '',
-    level: c.level,
-    schedule: c.day,
-    format: c.classFormat ?? 'online',
-    venueArea: row.regionName,
-    monthlyPrice: row.monthlyPrice ?? 0,
-    verified: row.tutorVerified,
-    seatsLeft: row.seatsRemaining,
-  };
-}
 
 export interface MatchResultsV2Props {
   role: 'student' | 'parent';

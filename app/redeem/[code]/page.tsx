@@ -176,7 +176,6 @@ export default function RedeemPage() {
 
           {phase === 'loading' ? (
             <div className="mt-6 flex justify-center text-muted-foreground">
-              <Loader2 className="size-5 animate-spin" />
             </div>
           ) : phase === 'signed_out' ? (
             <>

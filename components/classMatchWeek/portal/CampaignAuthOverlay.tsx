@@ -121,7 +121,13 @@ export default function CampaignAuthOverlay({
         {/* Both forms read useSearchParams; the boundary keeps that legal. */}
         <Suspense fallback={null}>
           {mode === 'signup' ? (
-            <SignupCard variant="modal" role={role} redirectTo={redirectTo} onClose={close} />
+            <SignupCard
+                  variant="modal"
+                  role={role}
+                  redirectTo={redirectTo}
+                  onClose={close}
+                  headline="Sign up to see your matches"
+                />
           ) : (
             <div className="rounded-3xl border border-border bg-background p-6 shadow-2xl">
               <h2 className="font-display text-xl font-bold tracking-tight text-ink">

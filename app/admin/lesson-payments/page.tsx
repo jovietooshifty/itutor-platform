@@ -527,7 +527,6 @@ export default function LessonPaymentsPage() {
     return (
       <DashboardLayout role="admin" userName="Admin">
         <div className="flex items-center justify-center py-20">
-          <Loader2 className="size-6 animate-spin text-gray-400" />
         </div>
       </DashboardLayout>
     );
@@ -591,7 +590,6 @@ export default function LessonPaymentsPage() {
 
         {loading ? (
           <div className="flex items-center justify-center py-20 gap-2 text-gray-400">
-            <Loader2 className="size-5 animate-spin" /><span className="text-sm">Loading…</span>
           </div>
         ) : (
           <>
@@ -754,7 +752,6 @@ export default function LessonPaymentsPage() {
                 <p className="text-sm text-gray-500">Exported &amp; paid group payout batches, grouped by week. Expand a week to download its CSVs or mark a downloaded batch paid.</p>
                 {historyLoading ? (
                   <div className="flex items-center justify-center py-16 gap-2 text-gray-400">
-                    <Loader2 className="size-5 animate-spin" /><span className="text-sm">Loading…</span>
                   </div>
                 ) : csvHistory.length === 0 ? (
                   <EmptyState message="No exported batches yet. Transfer payouts to a CSV batch to see them here." />

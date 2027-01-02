@@ -178,7 +178,7 @@ function NotificationsContent() {
 
           <ul className="rounded-2xl border border-border bg-card divide-y divide-border overflow-hidden">
             {loading ? (
-              <li className="p-10 text-center text-sm text-muted-foreground">Loading…</li>
+              <li className="p-10 text-center text-sm text-muted-foreground"></li>
             ) : filtered.length === 0 ? (
               <li className="p-10 text-center text-sm text-muted-foreground">
                 {items.length === 0 ? "You're all caught up!" : 'No notifications match this filter.'}

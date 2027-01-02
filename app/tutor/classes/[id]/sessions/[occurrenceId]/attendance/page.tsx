@@ -172,9 +172,7 @@ function LegacyAttendancePage() {
   if (loading) {
     return (
       <TutorShell>
-        <div className="flex items-center justify-center py-20 text-sm text-gray-400">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading register…
-        </div>
+        <div className="flex items-center justify-center py-20 text-sm text-gray-400"></div>
       </TutorShell>
     );
   }

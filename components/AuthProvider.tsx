@@ -10,6 +10,17 @@ import {
   isMarketingRole,
 } from '@/lib/auth/adminAccess';
 import { fetchWelcomePending, shouldAskWelcomeRoute, welcomeFlowUrl } from '@/lib/welcome/gate';
+import LaunchScreen from '@/components/native/LaunchScreen';
+
+/** Pages a signed-in person is moved on from (see the redirects below). */
+const isEntryPage = (pathname: string) =>
+  pathname === '/' || pathname === '/login' || pathname === '/forgot-password' || pathname.startsWith('/verify-');
+
+/** The session cookie, matched as middleware.ts does: sb-<ref>-auth-token or its chunks. */
+const hasSessionCookie = () => /(?:^|;\s*)sb-[^=;]+-auth-token(?:\.\d+)?=/.test(document.cookie);
+
+/** If a redirect never lands or the check hangs, draw the page anyway. */
+const GIVE_UP_MS = 10_000;
 
 /**
  * Auth provider that checks for existing session on mount
@@ -17,10 +28,19 @@ import { fetchWelcomePending, shouldAskWelcomeRoute, welcomeFlowUrl } from '@/li
  */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
+  // The page the check last decided to leave the person on.
+  const [stayedOn, setStayedOn] = useState<string | null>(null);
   const router = useRouter();
   const pathname = usePathname();
 
   useEffect(() => {
+    let superseded = false;
+    const stay = () => {
+      setLoading(false);
+      if (!superseded) setStayedOn(pathname);
+    };
+    const giveUp = window.setTimeout(stay, GIVE_UP_MS);
+
     // Check for existing session on mount
     const checkSession = async () => {
       try {
@@ -65,7 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           
           // Keep users on reset-password so they can complete recovery flow.
           if (isResetPasswordPage || isSignupFlow) {
-            setLoading(false);
+            stay();
             return;
           }
 
@@ -86,9 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 router.replace('/student/dashboard');
                 return;
               } else if (profile.role === 'parent') {
-                // Parent accounts not yet live — let them stay on home/public pages
-                // The middleware handles /parent/* routes. No forced redirect here.
-                setLoading(false);
+                router.replace('/parent/dashboard');
                 return;
               }
             }
@@ -96,8 +114,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Otherwise, user is already on an authenticated page, let them stay
         }
         
-        // Only set loading to false if we didn't redirect
-        setLoading(false);
+        // Only reached if we didn't redirect
+        stay();
       } catch (error) {
         const isAbort =
           error instanceof Error &&
@@ -105,7 +123,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!isAbort) {
           console.error('Error checking session:', error);
         }
-        setLoading(false);
+        stay();
       }
     };
 
@@ -121,21 +139,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => {
+      superseded = true;
+      window.clearTimeout(giveUp);
       subscription.unsubscribe();
     };
   }, [pathname, router]);
 
-  // Show loading spinner while checking session (prevents flash of landing page)
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
-          <p className="mt-4 text-gray-600">Loading...</p>
-        </div>
-      </div>
-    );
-  }
+  // While the session is checked the app shows its launch screen and the
+  // website draws nothing.
+  if (loading) return <LaunchScreen />;
+
+  // The sign-in event above can end `loading` before the check has finished, so
+  // an entry page also waits for the check itself before it is shown to someone
+  // signed in: they may be about to be sent elsewhere.
+  if (isEntryPage(pathname) && stayedOn !== pathname && hasSessionCookie()) return <LaunchScreen />;
 
   return <>{children}</>;
 }

@@ -16,6 +16,8 @@ import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import CompleteRoleV2 from '@/components/auth/v2/CompleteRoleV2';
 import { parsePhone } from '@/lib/welcome/answers';
 import AppleNameGate from '@/components/auth/AppleNameGate';
+import { takeSignupRole } from '@/lib/auth/signupRoleHint';
+import { FINDER_RESULTS_PATH } from '@/lib/finder/links';
 
 type UserRole = 'student' | 'tutor' | 'parent';
 
@@ -93,6 +95,9 @@ function CompleteRole() {
   // Subjects picked in the Finder before this account existed; saved with the
   // student profile so the Google path keeps them too.
   const [finderSubjects, setFinderSubjects] = useState<string[]>([]);
+  // Answered the Finder in this browser: with nowhere else asked for, a new
+  // learner lands on those matches, as email sign-up does.
+  const [hasFinderRun, setHasFinderRun] = useState(false);
 
   /**
    * Pick up the year level from a Finder run answered before this account
@@ -109,7 +114,8 @@ function CompleteRole() {
       try {
         const res = await fetch('/api/finder/prefill', { cache: 'no-store' });
         if (!res.ok) return;
-        const data = (await res.json()) as { form_level_label?: string | null; subjects?: string[] };
+        const data = (await res.json()) as { has_run?: boolean; form_level_label?: string | null; subjects?: string[] };
+        if (!cancelled && data?.has_run) setHasFinderRun(true);
         if (!cancelled && Array.isArray(data?.subjects)) setFinderSubjects(data.subjects);
         const label = data?.form_level_label ?? null;
         if (cancelled || !label) return;
@@ -169,7 +175,11 @@ function CompleteRole() {
         }
       } catch { /* continue to show role picker */ }
 
-      setParentAccountsEnabled(await parentFlag);
+      const parents = await parentFlag;
+      setParentAccountsEnabled(parents);
+      // Chosen before the trip to Google or Apple: tick it, but let them confirm.
+      const chosen = takeSignupRole();
+      if (chosen && (chosen !== 'parent' || parents)) setRole((current) => current ?? chosen);
       setCheckingSession(false);
     };
     init();
@@ -200,7 +210,7 @@ function CompleteRole() {
     setLoading(true);
     try {
       await saveProfile({ role: 'set-role', newRole: role, referral_code: referralCode.trim() || undefined });
-      if (role === 'parent') { router.push(returnTo ?? '/parent/dashboard'); return; }
+      if (role === 'parent') { router.push(returnTo ?? (hasFinderRun ? FINDER_RESULTS_PATH : '/parent/dashboard')); return; }
       setStep('profile');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save role. Please try again.');
@@ -226,7 +236,7 @@ function CompleteRole() {
       // the page the visitor was trying to reach before role selection cut in;
       // overwriting it here dropped it at the last step, after the callback had
       // carried it all this way.
-      setDestination(returnTo ?? '/student/dashboard');
+      setDestination(returnTo ?? (hasFinderRun ? FINDER_RESULTS_PATH : '/student/dashboard'));
       setStep('photo');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred.');
@@ -308,7 +318,6 @@ function CompleteRole() {
   if (checkingSession) {
     return (
       <div className="flex min-h-screen items-center justify-center" style={{ background: 'linear-gradient(135deg, #071a0e 0%, #0d2318 50%, #0a1e14 100%)' }}>
-        <Loader2 className="h-8 w-8 animate-spin text-white" />
       </div>
     );
   }

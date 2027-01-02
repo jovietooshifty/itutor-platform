@@ -69,7 +69,6 @@ export default function CommunityDetailPage() {
   if (profileLoading || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green" />
       </div>
     );
   }
@@ -92,7 +91,6 @@ export default function CommunityDetailPage() {
     return (
       <DashboardLayout role={profile.role as 'student' | 'tutor' | 'parent' | 'reviewer' | 'admin'} userName={getDisplayName(profile)}>
         <div className="px-4 py-6 sm:px-0 max-w-4xl mx-auto flex items-center justify-center min-h-[40vh]">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green" />
         </div>
       </DashboardLayout>
     );

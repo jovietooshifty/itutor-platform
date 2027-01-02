@@ -55,7 +55,7 @@ export default function RolePickerV2({
   const [native, setNative] = useState(false);
   useEffect(() => setNative(isNativeApp()), []);
   return (
-    <AuthFrame tone="brand">
+    <AuthFrame>
       <AuthTopBar backHref="/" />
       <AuthMain>
         <AuthTitle size={34}>

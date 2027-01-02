@@ -108,7 +108,7 @@ export default function GroupMemberView({ group, currentUserId }: GroupMemberVie
           <span className="bg-[#d1fae5] text-[#047857] px-2 py-0.5 rounded-[10px] text-[11px] font-bold">{approvedMembers.length + 1}</span>
         </div>
         {membersLoading ? (
-          <div className="py-6 flex justify-center"><div className="animate-spin rounded-full h-5 w-5 border-b-2 border-emerald-600" /></div>
+          <div className="py-6 flex justify-center"></div>
         ) : (
           <MemberList
             groupId={group.id}

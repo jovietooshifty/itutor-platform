@@ -219,7 +219,6 @@ export default function VerificationQueuePage() {
   if (profileLoading || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-itutor-green"></div>
       </div>
     );
   }
@@ -274,8 +273,6 @@ export default function VerificationQueuePage() {
 
         {loading ? (
           <div className="flex items-center justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-itutor-green"></div>
-            <span className="ml-3 text-gray-600">Loading queue…</span>
           </div>
         ) : rows.length === 0 ? (
           <div className="text-center py-16 bg-gray-50 border-2 border-gray-200 rounded-lg">

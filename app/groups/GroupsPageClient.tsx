@@ -250,7 +250,6 @@ export default function GroupsPageClient({
           </div>
           {pageLoading ? (
             <div className="flex justify-center py-10">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600" />
             </div>
           ) : myGroups.length === 0 ? (
             <div className="rounded-xl border border-dashed border-gray-300 p-5 text-sm text-gray-500">
@@ -343,7 +342,6 @@ export default function GroupsPageClient({
           </div>
           {discoverLoading ? (
             <div className="flex justify-center py-10">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600" />
             </div>
           ) : tutorFilteredGroups.length === 0 ? (
             <div className="rounded-xl border border-dashed border-gray-300 p-5 text-sm text-gray-500">
@@ -453,7 +451,6 @@ export default function GroupsPageClient({
           </div>
           {pageLoading ? (
             <div className="flex justify-center py-6">
-              <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-emerald-600" />
             </div>
           ) : myGroups.length === 0 ? (
             <div className="px-3 py-5 text-center">
@@ -514,7 +511,6 @@ export default function GroupsPageClient({
 
           {discoverLoading ? (
             <div className="flex justify-center py-20">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600" />
             </div>
           ) : discoverGroups.length === 0 ? (
             <div className="flex flex-col items-center py-20 text-center">
