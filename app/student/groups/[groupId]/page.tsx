@@ -14,7 +14,7 @@ import { supabase } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { classCapacityDisplay } from '@/lib/utils/classCapacity';
 import { occurrenceTitle } from '@/lib/utils/scheduleFormat';
-import ReportPost from '@/components/safety/ReportPost';
+import ReportPost, { BlockedNotice } from '@/components/safety/ReportPost';
 
 /* ─── Types ───────────────────────────────────────────────────────── */
 
@@ -50,16 +50,41 @@ type SessionRow = {
 
 type StreamPost = {
   id: string;
+  authorId: string;
   kind: 'announcement' | 'attachment' | 'link';
   title?: string | null;
   body?: string | null;
-  content?: string | null;
   pinned?: boolean;
   created_at?: string;
-  attachment_url?: string | null;
-  attachment_name?: string | null;
+  attachments: { id: string; name: string; url: string }[];
   link_url?: string | null;
 };
+
+const URL_LINE_RE = /^https?:\/\/\S+$/;
+
+// The stream route sends the database's own names. A link has no column of its
+// own (it is a line of the text), and post_type is 'content' for both files and
+// links, so the label comes from what the post holds.
+function toStreamPost(p: any): StreamPost {
+  const lines: string[] = (p.message_body ?? '').split('\n');
+  const link = lines.find((l) => URL_LINE_RE.test(l.trim()))?.trim() ?? null;
+  const attachments = (p.attachments ?? []).map((a: any) => ({
+    id: a.id,
+    name: a.file_name || 'Download attachment',
+    url: a.file_url,
+  }));
+  return {
+    id: p.id,
+    authorId: p.author_id,
+    kind: attachments.length ? 'attachment' : link ? 'link' : 'announcement',
+    title: p.title ?? null,
+    body: lines.filter((l) => !URL_LINE_RE.test(l.trim())).join('\n').trim() || null,
+    pinned: !!p.pinned_at,
+    created_at: p.created_at,
+    attachments,
+    link_url: link,
+  };
+}
 
 type Member = {
   id: string;
@@ -936,24 +961,14 @@ function ClassHomepage({ group, memberStatus, userId, subscriptionAccess }: { gr
 function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Group; tutorName: string }) {
   const [posts, setPosts] = useState<StreamPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [blockedAuthor, setBlockedAuthor] = useState(false);
 
   useEffect(() => {
     fetch(`/api/groups/${groupId}/stream`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         const rawPosts: any[] = d.posts ?? d.data ?? [];
-        const mapped: StreamPost[] = rawPosts.map((p: any) => ({
-          id: p.id,
-          kind: p.kind ?? p.type ?? 'announcement',
-          title: p.title ?? p.heading ?? null,
-          body: p.body ?? p.content ?? null,
-          pinned: p.pinned ?? p.is_pinned ?? false,
-          created_at: p.created_at ?? p.posted_at,
-          attachment_url: p.attachment_url ?? null,
-          attachment_name: p.attachment_name ?? p.file_name ?? null,
-          link_url: p.link_url ?? p.url ?? null,
-        }));
-        setPosts(mapped);
+        setPosts(rawPosts.map(toStreamPost));
       })
       .catch(() => setPosts([]))
       .finally(() => setLoading(false));
@@ -969,7 +984,7 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
   };
 
   return (
-    <div className="grid lg:grid-cols-[1fr_280px] gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-6">
       <div className="space-y-3">
         <div className="rounded-xl border border-dashed border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
           The stream is read-only — your tutor posts here. Use Messages to reply.
@@ -980,7 +995,9 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
           </div>
         )}
 
-        {!loading && sorted.length === 0 && (
+        {blockedAuthor && <BlockedNotice />}
+
+        {!loading && !blockedAuthor && sorted.length === 0 && (
           <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
             <MessageCircle className="size-8 mx-auto mb-3 opacity-30" />
             <p>No posts yet. Your tutor will post here.</p>
@@ -1003,21 +1020,27 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
                   )}
                 </div>
                 {p.title && <div className="mt-1 font-semibold text-ink">{p.title}</div>}
-                {p.body && <p className="text-sm text-muted-foreground mt-1">{p.body}</p>}
-                {p.attachment_url && (
-                  <a href={p.attachment_url} target="_blank" rel="noreferrer"
-                    className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border bg-muted/40 text-xs font-semibold text-ink hover:bg-muted">
-                    <Download className="size-3.5" /> {p.attachment_name || 'Download attachment'}
+                {p.body && <p className="text-sm text-muted-foreground mt-1 whitespace-pre-line break-words">{p.body}</p>}
+                {p.attachments.map((a) => (
+                  <a key={a.id} href={a.url} target="_blank" rel="noreferrer"
+                    className="mt-3 flex w-fit max-w-full items-center gap-2 px-3 py-1.5 rounded-lg border border-border bg-muted/40 text-xs font-semibold text-ink hover:bg-muted">
+                    <Download className="size-3.5 shrink-0" /> <span className="truncate">{a.name}</span>
                   </a>
-                )}
+                ))}
                 {p.link_url && (
                   <a href={p.link_url} target="_blank" rel="noreferrer"
-                    className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border bg-muted/40 text-xs font-semibold text-brand-deep hover:bg-brand-soft">
-                    <ExternalLink className="size-3.5" /> {p.link_url}
+                    className="mt-3 flex w-fit max-w-full items-center gap-2 px-3 py-1.5 rounded-lg border border-border bg-muted/40 text-xs font-semibold text-brand-deep hover:bg-brand-soft">
+                    <ExternalLink className="size-3.5 shrink-0" /> <span className="truncate">{p.link_url}</span>
                   </a>
                 )}
                 {p.created_at && <div className="mt-2 text-[11px] text-muted-foreground">{timeAgo(p.created_at)}</div>}
-                <ReportPost postId={p.id} />
+                <ReportPost
+                  postId={p.id}
+                  onBlocked={() => {
+                    setPosts((list) => list.filter((x) => x.authorId !== p.authorId));
+                    setBlockedAuthor(true);
+                  }}
+                />
               </div>
             </div>
           );
@@ -1048,7 +1071,7 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
               {pinned.map((p) => (
                 <li key={p.id} className="flex items-start gap-2">
                   <Pin className="size-3.5 text-orange-500 mt-0.5 shrink-0" />
-                  <span className="text-ink line-clamp-2">{p.title || p.body}</span>
+                  <span className="text-ink line-clamp-2">{p.title || p.body || p.attachments[0]?.name || p.link_url}</span>
                 </li>
               ))}
             </ul>
