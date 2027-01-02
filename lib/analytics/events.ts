@@ -23,10 +23,6 @@ export const PRODUCT_EVENTS = {
   FINDER_STARTED: 'finder_started',
   FINDER_STEP: 'finder_step',
   FINDER_COMPLETED: 'finder_completed',
-  /** The results screen was reached. With finder_started, the share who get there. */
-  FINDER_RESULTS_VIEWED: 'finder_results_viewed',
-  /** A filter, the group/1:1 switch or the level was changed on the results. */
-  FINDER_FILTER_USED: 'finder_filter_used',
   MATCH_RETURNED: 'match_returned',
   MATCH_VIEWED: 'match_viewed',
   ENROLMENT_STARTED: 'enrolment_started',
@@ -102,8 +98,6 @@ export interface EventProps {
   [PRODUCT_EVENTS.FINDER_STARTED]: { entry_route: FinderEntryRoute };
   [PRODUCT_EVENTS.FINDER_STEP]: { step: number; value: unknown };
   [PRODUCT_EVENTS.FINDER_COMPLETED]: { answers: Record<string, unknown>; run_number: number };
-  [PRODUCT_EVENTS.FINDER_RESULTS_VIEWED]: { classes: number; tutors: number };
-  [PRODUCT_EVENTS.FINDER_FILTER_USED]: { filter: string; value: unknown };
   [PRODUCT_EVENTS.MATCH_RETURNED]: { match_class: MatchClass; count: number };
   [PRODUCT_EVENTS.MATCH_VIEWED]: { group_id: string; rank: number };
   [PRODUCT_EVENTS.ENROLMENT_STARTED]: { group_id: string };
@@ -177,8 +171,6 @@ export const CLIENT_EMITTABLE: ReadonlySet<string> = new Set<string>([
   PRODUCT_EVENTS.FINDER_SKIPPED,
   PRODUCT_EVENTS.FINDER_STARTED,
   PRODUCT_EVENTS.FINDER_STEP,
-  PRODUCT_EVENTS.FINDER_RESULTS_VIEWED,
-  PRODUCT_EVENTS.FINDER_FILTER_USED,
   PRODUCT_EVENTS.MATCH_VIEWED,
   PRODUCT_EVENTS.ENROLMENT_STARTED,
   PRODUCT_EVENTS.NOTIFY_ME_CLICKED,

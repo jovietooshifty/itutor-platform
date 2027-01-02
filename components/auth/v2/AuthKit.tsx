@@ -55,10 +55,18 @@ export const ROLE_PANEL: Record<AuthRole, string> = {
   tutor: 'bg-[#f5a524]',
 };
 
-export function AuthFrame({ children }: { children: ReactNode }) {
+export function AuthFrame({
+  children,
+  tone = 'page',
+}: {
+  children: ReactNode;
+  /** 'brand' paints the whole screen green, as the role picker does. */
+  tone?: 'page' | 'brand';
+}) {
+  const background = tone === 'brand' ? 'bg-brand' : 'bg-surface-page';
   return (
-    <div className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'flex min-h-[100dvh] flex-col bg-surface-page font-body text-ink')}>
-      <SystemBarBackdrop className="bg-surface-page" />
+    <div className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'flex min-h-[100dvh] flex-col font-body text-ink', background)}>
+      <SystemBarBackdrop className={background} />
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col md:pt-8">{children}</div>
     </div>
   );

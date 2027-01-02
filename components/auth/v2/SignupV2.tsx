@@ -133,11 +133,10 @@ function AccountFlow({ role }: { role: AuthRole }) {
     return query ? `/signup?${query}` : '/signup';
   };
 
-  // Straight from the questionnaire: say what is waiting behind the account,
-  // and let Back return to the questions.
+  // Signing up from the matches: Back returns to them.
   const forMatches = learner && isFinderResultsPath(f.redirectParam);
   const firstBackHref = forMatches
-    ? `/find?role=${role}`
+    ? '/find/results'
     : signupHref((q) => {
         q.delete('role');
         q.delete('method');
@@ -154,8 +153,6 @@ function AccountFlow({ role }: { role: AuthRole }) {
       <SignupMethods
         role={role}
         redirect={f.redirectParam}
-        title={forMatches ? 'Sign up to see your matches' : undefined}
-        lead={forMatches ? 'Your answers are saved. Your matches show as soon as your account is ready.' : undefined}
         emailHref={signupHref((q) => q.set('method', 'email'))}
         backHref={firstBackHref}
         loginHref={f.redirectParam ? `/login?redirect=${encodeURIComponent(f.redirectParam)}` : '/login'}

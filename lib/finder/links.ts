@@ -36,40 +36,6 @@ export function newLearnerHome(p: {
   return p.hasFinderRun ? FINDER_RESULTS_PATH : '/find?trigger=signup';
 }
 
-/**
- * Where a visitor with no account goes when they finish the questionnaire: the
- * matches are behind an account (owner, 31 Dec 2026), so sign up first and come
- * straight back to them.
- */
-export function signupToSeeMatches(role: FinderRole, query = ''): string {
-  return `/signup?role=${role}&redirect=${encodeURIComponent(FINDER_RESULTS_PATH + query)}`;
-}
-
-/** The results' filter sheets that an old link can open. */
-export type ResultSheet = 'availability' | 'budget' | 'delivery';
-
-export function asResultSheet(raw: string | null | undefined): ResultSheet | null {
-  return raw === 'availability' || raw === 'budget' || raw === 'delivery' ? raw : null;
-}
-
-/**
- * Where a link to a removed question screen goes now (`/find?step=n`): the
- * results, with that question's filter open. Null when the step still exists.
- * The numbers are the STEP values in lib/finder/wizard.
- */
-export function resultsForRemovedStep(step: string | undefined): string | null {
-  const sheets: Record<string, ResultSheet | null> = {
-    '1': 'availability',
-    '2': null, // group or 1:1 is a switch on the results now
-    '3': 'delivery',
-    '4': 'budget',
-    '5': null,
-  };
-  if (step === undefined || !(step in sheets)) return null;
-  const sheet = sheets[step];
-  return sheet ? `${FINDER_RESULTS_PATH}?sheet=${sheet}` : FINDER_RESULTS_PATH;
-}
-
 /** Is this `?redirect=` value someone on their way back to their matches? */
 export function isFinderResultsPath(redirect: string | null | undefined): boolean {
   return (redirect ?? '').split('?')[0] === FINDER_RESULTS_PATH;
