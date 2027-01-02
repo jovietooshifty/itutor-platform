@@ -14,7 +14,7 @@ import { supabase } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { classCapacityDisplay } from '@/lib/utils/classCapacity';
 import { occurrenceTitle } from '@/lib/utils/scheduleFormat';
-import ReportPost from '@/components/safety/ReportPost';
+import ReportPost, { BlockedNotice } from '@/components/safety/ReportPost';
 
 /* ─── Types ───────────────────────────────────────────────────────── */
 
@@ -50,6 +50,7 @@ type SessionRow = {
 
 type StreamPost = {
   id: string;
+  authorId: string;
   kind: 'announcement' | 'attachment' | 'link';
   title?: string | null;
   body?: string | null;
@@ -936,6 +937,7 @@ function ClassHomepage({ group, memberStatus, userId, subscriptionAccess }: { gr
 function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Group; tutorName: string }) {
   const [posts, setPosts] = useState<StreamPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [blockedAuthor, setBlockedAuthor] = useState(false);
 
   useEffect(() => {
     fetch(`/api/groups/${groupId}/stream`, { cache: 'no-store' })
@@ -944,9 +946,10 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
         const rawPosts: any[] = d.posts ?? d.data ?? [];
         const mapped: StreamPost[] = rawPosts.map((p: any) => ({
           id: p.id,
+          authorId: p.author_id,
           kind: p.kind ?? p.type ?? 'announcement',
           title: p.title ?? p.heading ?? null,
-          body: p.body ?? p.content ?? null,
+          body: p.message_body ?? p.body ?? p.content ?? null,
           pinned: p.pinned ?? p.is_pinned ?? false,
           created_at: p.created_at ?? p.posted_at,
           attachment_url: p.attachment_url ?? null,
@@ -980,7 +983,9 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
           </div>
         )}
 
-        {!loading && sorted.length === 0 && (
+        {blockedAuthor && <BlockedNotice />}
+
+        {!loading && !blockedAuthor && sorted.length === 0 && (
           <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
             <MessageCircle className="size-8 mx-auto mb-3 opacity-30" />
             <p>No posts yet. Your tutor will post here.</p>
@@ -1003,7 +1008,7 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
                   )}
                 </div>
                 {p.title && <div className="mt-1 font-semibold text-ink">{p.title}</div>}
-                {p.body && <p className="text-sm text-muted-foreground mt-1">{p.body}</p>}
+                {p.body && <p className="text-sm text-muted-foreground mt-1 whitespace-pre-line break-words">{p.body}</p>}
                 {p.attachment_url && (
                   <a href={p.attachment_url} target="_blank" rel="noreferrer"
                     className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border bg-muted/40 text-xs font-semibold text-ink hover:bg-muted">
@@ -1017,7 +1022,13 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
                   </a>
                 )}
                 {p.created_at && <div className="mt-2 text-[11px] text-muted-foreground">{timeAgo(p.created_at)}</div>}
-                <ReportPost postId={p.id} />
+                <ReportPost
+                  postId={p.id}
+                  onBlocked={() => {
+                    setPosts((list) => list.filter((x) => x.authorId !== p.authorId));
+                    setBlockedAuthor(true);
+                  }}
+                />
               </div>
             </div>
           );

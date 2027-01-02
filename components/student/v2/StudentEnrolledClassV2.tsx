@@ -37,7 +37,7 @@
  * same wording as the old page).
  */
 
-import ReportPost from '@/components/safety/ReportPost';
+import ReportPost, { BlockedNotice } from '@/components/safety/ReportPost';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -125,6 +125,7 @@ type Occ = {
 };
 type Post = {
   id: string;
+  authorId: string;
   title: string;
   body: string;
   at: string | null;
@@ -1124,6 +1125,7 @@ function SessionsPanel({ occs, now, inPerson, venue, parent = false, childName =
 
 function StreamPanel({ groupId, group, now }: { groupId: string; group: Group; now: number }) {
   const [posts, setPosts] = useState<Post[] | null>(null);
+  const [blockedAuthor, setBlockedAuthor] = useState(false);
 
   useEffect(() => {
     fetch(`/api/groups/${groupId}/stream`, { cache: 'no-store' })
@@ -1143,6 +1145,7 @@ function StreamPanel({ groupId, group, now }: { groupId: string; group: Group; n
             const url = att?.file_url ?? p.attachment_url ?? null;
             return {
               id: p.id,
+              authorId: p.author_id,
               title: explicit ?? '',
               body: text.join('\n'),
               at: p.created_at ?? null,
@@ -1162,8 +1165,9 @@ function StreamPanel({ groupId, group, now }: { groupId: string; group: Group; n
 
   return (
     <div className="flex flex-col gap-ds-3">
+      {blockedAuthor ? <BlockedNotice className="rounded-ds-card bw-hair border-border bg-surface-card p-ds-card text-[15px] text-ink-muted" /> : null}
       {sorted.length === 0 ? (
-        <section className="rounded-ds-card bw-hair border-border bg-surface-card p-ds-card text-[15px] text-ink-muted">
+        blockedAuthor ? null : <section className="rounded-ds-card bw-hair border-border bg-surface-card p-ds-card text-[15px] text-ink-muted">
           No posts yet. {group.tutorName.split(' ')[0]} posts reminders and homework here.
         </section>
       ) : (
@@ -1194,7 +1198,13 @@ function StreamPanel({ groupId, group, now }: { groupId: string; group: Group; n
               </header>
               {p.title ? <h3 className="m-0 text-[17px] font-extrabold text-ink">{p.title}</h3> : null}
               {p.body ? <p className="m-0 whitespace-pre-line text-[16px] leading-[23px] text-ink">{p.body}</p> : null}
-              <ReportPost postId={p.id} />
+              <ReportPost
+                postId={p.id}
+                onBlocked={() => {
+                  setPosts((list) => list?.filter((x) => x.authorId !== p.authorId) ?? null);
+                  setBlockedAuthor(true);
+                }}
+              />
               {p.attachment ? (
                 <a
                   href={p.attachment.url}
