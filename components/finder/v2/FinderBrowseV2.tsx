@@ -1,17 +1,15 @@
 /**
  * /find/browse in the new UI: every open class, for a visitor who skipped the
  * questions. Same rules as the old page: never "no matches" when nothing was
- * asked, the shortlist offer sits ABOVE the list, and each unset chip opens
- * the one question it names.
+ * asked, and the shortlist offer sits ABOVE the list.
  */
 
 import Link from 'next/link';
 import { Sparkles } from 'lucide-react';
 import type { SupplyRow } from '@/lib/finder/supply';
 import { classHref } from '@/lib/finder/links';
-import { STEP } from '@/lib/finder/wizard';
 import { FinderButton, FinderMatchCard, FinderNote } from './FinderKit';
-import { toFinderCard } from './MatchResultsV2';
+import { toFinderCard } from '@/lib/finder/cardData';
 
 const FOCUS =
   'focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
@@ -79,30 +77,13 @@ export default function FinderBrowseV2({
           <div className="min-w-0">
             <h2 className="font-display text-[19px] font-extrabold leading-tight text-ink">Want a shortlist instead?</h2>
             <p className="mt-ds-1 text-[14px] leading-[1.45] text-ink-muted">
-              A few quick questions and we&rsquo;ll narrow this to the classes that fit your level, your timetable and
-              your budget.
+              Three quick questions and we&rsquo;ll narrow this to the classes for your level and subjects.
             </p>
           </div>
         </div>
         <FinderButton tone={tone} href={`/find?role=${role}`}>
           Answer the questions
         </FinderButton>
-        <div className="flex flex-wrap gap-ds-2">
-          {[
-            { label: 'Any level', step: STEP.LEVEL },
-            { label: 'Any time', step: STEP.AVAILABILITY },
-            { label: 'Online or in person', step: STEP.DELIVERY },
-            { label: 'Any budget', step: STEP.BUDGET },
-          ].map((chip) => (
-            <Link
-              key={chip.label}
-              href={`/find?role=${role}&step=${chip.step}`}
-              className={`inline-flex items-center rounded-ds-full bw-hair border-ink bg-surface-card px-3 py-[6px] text-[13px] font-extrabold text-ink hover:bg-surface-sunken ${FOCUS}`}
-            >
-              {chip.label}
-            </Link>
-          ))}
-        </div>
       </section>
 
       {shown.length === 0 ? (

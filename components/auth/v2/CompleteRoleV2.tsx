@@ -228,7 +228,7 @@ export default function CompleteRoleV2(p: CompleteRoleV2Props) {
 
   // step === 'role'
   return (
-    <AuthFrame tone="brand">
+    <AuthFrame>
       <AuthTopBar noBack />
       <AuthMain>
         <AuthTitle size={34}>

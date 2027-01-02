@@ -28,7 +28,7 @@ import '@/components/ui/ds-tokens.css';
 import { DS_ROOT_CLASS } from '@/components/ui';
 import { supabase } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
-import AppleButton from '@/components/auth/AppleButton';
+import AppleButton, { AppleLogo, useAppleSignIn } from '@/components/auth/AppleButton';
 import { SAFE_AREA_PADDING, SystemBarBackdrop } from '@/components/ui/SystemBars';
 
 export type AuthRole = 'student' | 'parent' | 'tutor';
@@ -55,18 +55,10 @@ export const ROLE_PANEL: Record<AuthRole, string> = {
   tutor: 'bg-[#f5a524]',
 };
 
-export function AuthFrame({
-  children,
-  tone = 'page',
-}: {
-  children: ReactNode;
-  /** 'brand' paints the whole screen green, as the role picker does. */
-  tone?: 'page' | 'brand';
-}) {
-  const background = tone === 'brand' ? 'bg-brand' : 'bg-surface-page';
+export function AuthFrame({ children }: { children: ReactNode }) {
   return (
-    <div className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'flex min-h-[100dvh] flex-col font-body text-ink', background)}>
-      <SystemBarBackdrop className={background} />
+    <div className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'flex min-h-[100dvh] flex-col bg-surface-page font-body text-ink')}>
+      <SystemBarBackdrop className="bg-surface-page" />
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col md:pt-8">{children}</div>
     </div>
   );
@@ -400,7 +392,16 @@ export function LegalLine({ role }: { role: AuthRole }) {
  * Google sign-in. Same call as the old pages: the callback decides where to
  * land, and `redirect` rides along so a deep link survives the round trip.
  */
-export function GoogleButton({ redirect, label = 'Continue with Google' }: { redirect: string | null; label?: string }) {
+export function GoogleButton({
+  redirect,
+  label = 'Continue with Google',
+  withApple = true,
+}: {
+  redirect: string | null;
+  label?: string;
+  /** Off where the screen places its own Apple button. */
+  withApple?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const go = async () => {
@@ -436,7 +437,22 @@ export function GoogleButton({ redirect, label = 'Continue with Google' }: { red
         {label}
       </AuthButton>
       {err && <p className="mt-1 text-center text-[14px] font-bold text-danger">{err}</p>}
-      <AppleButton redirect={redirect} />
+      {withApple ? <AppleButton redirect={redirect} /> : null}
+    </div>
+  );
+}
+
+/** Apple sign-in drawn like the other outline buttons. Hidden where Apple is. */
+export function AppleOutlineButton({ redirect, label }: { redirect: string | null; label: string }) {
+  const { show, busy, error, signIn } = useAppleSignIn(redirect);
+  if (!show) return null;
+  return (
+    <div>
+      <AuthButton tone="outline" onClick={signIn} busy={busy}>
+        <AppleLogo />
+        {label}
+      </AuthButton>
+      {error && <p className="mt-1 text-center text-[14px] font-bold text-danger">{error}</p>}
     </div>
   );
 }

@@ -63,6 +63,17 @@ export default function NativeAppBridge() {
         // Not fatal — some Android skins reject the colour call.
       }
 
+      // The keyboard plugin hides the bar with the arrows and the tick unless
+      // told not to; keep it.
+      if (platform === 'ios') {
+        try {
+          const { Keyboard } = await import('@capacitor/keyboard');
+          await Keyboard.setAccessoryBarVisible({ isVisible: true });
+        } catch {
+          // An older build of the app without the Keyboard plugin.
+        }
+      }
+
       // Hand off from the native splash once React has painted.
       try {
         await SplashScreen.hide();

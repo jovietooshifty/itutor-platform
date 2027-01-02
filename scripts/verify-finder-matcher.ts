@@ -37,7 +37,6 @@ import {
 } from '../lib/classes/locationFilter';
 import {
   nearMissStep,
-  questionPosition,
   questionSequence,
   formLevelLabelFor,
   validateAnswers,
@@ -474,42 +473,30 @@ console.log('\nFinder matcher — behavioural checks\n');
 }
 
 // ------------------------------------------- the pre-auth step sequence
-// The wizard's question order is now derived rather than counted, because a
-// TOTAL_STEPS constant could not express "parents get one more question" and the
-// old clamp showed a parent "Question 1 of 6" on two consecutive screens.
+// Three questions at most: who it is for, the level, the subjects. A signed-in
+// person is not asked who, nor the level when their profile has one.
 {
-  const student = questionSequence(false);
-  const parent = questionSequence(true);
+  const anonymous = questionSequence({ askRole: true, askLevel: true });
+  const signedIn = questionSequence({ askRole: false, askLevel: true });
+  const withLevel = questionSequence({ askRole: false, askLevel: false });
 
-  check('a student answers 7 questions', student.length === 7, String(student.length));
-  check('a parent answers 8', parent.length === 8, String(parent.length));
-  check(
-    'the parent sequence starts with the child question',
-    parent[0] === STEP.CHILD,
-    String(parent[0])
-  );
+  check('a visitor answers 3 questions', anonymous.length === 3, String(anonymous.length));
+  check('who it is for comes first', anonymous[0] === STEP.ROLE, String(anonymous[0]));
   check(
     'LEVEL comes before SUBJECT — the subject list is a function of it',
-    student.indexOf(STEP.LEVEL) < student.indexOf(STEP.SUBJECT)
+    anonymous.indexOf(STEP.LEVEL) < anonymous.indexOf(STEP.SUBJECT)
   );
-  check(
-    'the picker is NOT a question',
-    !student.includes(STEP.ROLE) && !parent.includes(STEP.ROLE)
-  );
+  check('nobody is asked the child\'s name', !anonymous.includes(STEP.CHILD));
+  check('signed in skips who it is for', signedIn.length === 2 && signedIn[0] === STEP.LEVEL);
+  check('a saved level leaves only subjects',
+    withLevel.length === 1 && withLevel[0] === STEP.SUBJECT);
 
-  // The reason the new steps took negative indices: these values ARE the ?step=
+  // The reason the added steps took negative indices: these values ARE the ?step=
   // values in the URL, and renumbering would silently change what every
   // existing /find?step=N link means.
   check('SUBJECT is still 0', STEP.SUBJECT === 0);
   check('URGENCY is still 5', STEP.URGENCY === 5);
-  check('the new steps are negative', STEP.ROLE < 0 && STEP.LEVEL < 0);
-
-  const { index, total } = questionPosition(STEP.CHILD, true);
-  check('a parent on the child question is 1 of 8', index === 0 && total === 8);
-  const studentFirst = questionPosition(STEP.LEVEL, false);
-  check('a student on the level question is 1 of 7',
-    studentFirst.index === 0 && studentFirst.total === 7);
-  check('the picker reports no position', questionPosition(STEP.ROLE, false).index === -1);
+  check('the added steps are negative', STEP.ROLE < 0 && STEP.LEVEL < 0);
 }
 
 // --------------------------------------- the level -> profile vocabulary map

@@ -81,7 +81,13 @@ export default function SignupOverlay({
         {/* SignupCard reads useSearchParams; the boundary keeps that legal
             wherever this overlay is mounted. */}
         <Suspense fallback={null}>
-          <SignupCard variant="modal" onClose={onClose} role={role} redirectTo={redirectTo} />
+          <SignupCard
+            variant="modal"
+            onClose={onClose}
+            role={role}
+            redirectTo={redirectTo}
+            headline="Sign up to see your matches"
+          />
         </Suspense>
       </div>
     </div>

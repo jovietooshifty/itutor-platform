@@ -5,6 +5,7 @@
  *
  * /signup with no role shows the role picker (RO01). With ?role= it runs the
  * account flow for that type, coloured by role:
+ *   methods  — email, Google or Apple (SignupMethods); ?method=email moves on
  *   details  — PO06 (parent) / TO04 (teacher); the student form follows the
  *              same frame in student green (the set has no separate one)
  *   verify   — the 6-digit code our backend sends (the frames show a magic
@@ -50,9 +51,7 @@ import {
   AuthSelect,
   AuthTitle,
   AuthTopBar,
-  GoogleButton,
   LegalLine,
-  OrDivider,
   PasswordInput,
   ROLE_TAG,
   ULink,
@@ -60,6 +59,8 @@ import {
 } from './AuthKit';
 import RolePickerV2 from './RolePickerV2';
 import SchoolPickerV2 from './SchoolPickerV2';
+import SignupMethods from './SignupMethods';
+import { isFinderResultsPath } from '@/lib/finder/links';
 import { useParentAccountsFlag } from './useParentAccountsFlag';
 import AgeGate, { useStudentAge } from './AgeGate';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
@@ -83,6 +84,7 @@ export default function SignupV2() {
 
 function AccountFlow({ role }: { role: AuthRole }) {
   const router = useRouter();
+  const params = useSearchParams();
   // Students and parents never see a username field: theirs is not a public
   // address, so it is derived from the full name (see useSignupFlow).
   const f = useSignupFlow({ role, autoUsername: role !== 'tutor', askPhone: role === 'tutor' });
@@ -122,15 +124,50 @@ function AccountFlow({ role }: { role: AuthRole }) {
     );
   }
 
+  // Each screen is its own address, so the phone's back button steps through
+  // them. Everything else in the query (redirect, codes) is carried along.
+  const signupHref = (change: (q: URLSearchParams) => void) => {
+    const q = new URLSearchParams(params.toString());
+    change(q);
+    const query = q.toString();
+    return query ? `/signup?${query}` : '/signup';
+  };
+
+  // Straight from the questionnaire: say what is waiting behind the account,
+  // and let Back return to the questions.
+  const forMatches = learner && isFinderResultsPath(f.redirectParam);
+  const firstBackHref = forMatches
+    ? `/find?role=${role}`
+    : signupHref((q) => {
+        q.delete('role');
+        q.delete('method');
+      });
+
+  // Age comes before any way of making an account is offered, Google and Apple
+  // included, so an under-13 cannot start one.
   if (role === 'student' && f.step === 'details' && !studentAge.oldEnough) {
-    return <AgeGate age={studentAge.age} onAge={studentAge.save} parentAccounts={parentAccounts} backHref="/signup" />;
+    return <AgeGate age={studentAge.age} onAge={studentAge.save} parentAccounts={parentAccounts} backHref={firstBackHref} />;
+  }
+
+  if (f.step === 'details' && params.get('method') !== 'email') {
+    return (
+      <SignupMethods
+        role={role}
+        redirect={f.redirectParam}
+        title={forMatches ? 'Sign up to see your matches' : undefined}
+        lead={forMatches ? 'Your answers are saved. Your matches show as soon as your account is ready.' : undefined}
+        emailHref={signupHref((q) => q.set('method', 'email'))}
+        backHref={firstBackHref}
+        loginHref={f.redirectParam ? `/login?redirect=${encodeURIComponent(f.redirectParam)}` : '/login'}
+      />
+    );
   }
 
   if (f.step === 'verify') return <VerifyStep f={f} role={role} />;
   if (f.step === 'confirmed') return <ConfirmedStep role={role} />;
   if (f.step === 'profile' && role === 'student') return <StudentProfileStep f={f} />;
   if (f.step === 'profile' && role === 'tutor') return <TutorProfileStep f={f} />;
-  return <DetailsStep f={f} role={role} />;
+  return <DetailsStep f={f} role={role} backHref={signupHref((q) => q.delete('method'))} />;
 }
 
 /* ─── details: PO06 / TO04 ─── */
@@ -144,7 +181,7 @@ function suggestUsername(name: string): string {
     .slice(0, 30);
 }
 
-function DetailsStep({ f, role }: { f: SignupFlow; role: AuthRole }) {
+function DetailsStep({ f, role, backHref }: { f: SignupFlow; role: AuthRole; backHref: string }) {
   const [usernameTouched, setUsernameTouched] = useState(false);
   const loginHref = f.redirectParam ? `/login?redirect=${encodeURIComponent(f.redirectParam)}` : '/login';
   const tone = role;
@@ -175,7 +212,7 @@ function DetailsStep({ f, role }: { f: SignupFlow; role: AuthRole }) {
   return (
     <AuthFrame>
       <AuthTopBar
-        backHref={f.redirectParam ? `/signup?redirect=${encodeURIComponent(f.redirectParam)}` : '/signup'}
+        backHref={backHref}
         right={
           <span className={cn('rounded-[4px] px-2 py-[3px] text-[12px] font-extrabold tracking-[0.72px]', ROLE_TAG[role])}>
             {ROLE_WORD[role].toUpperCase()} ACCOUNT
@@ -199,9 +236,6 @@ function DetailsStep({ f, role }: { f: SignupFlow; role: AuthRole }) {
             )}
           </AuthAlert>
         )}
-
-        <GoogleButton redirect={f.redirectParam} />
-        <OrDivider />
 
         <form onSubmit={f.handleStep1} className="flex flex-col gap-[14px]" noValidate>
           {/* First and last name share a line: two short fields, and a stacked pair wasted a screen. */}

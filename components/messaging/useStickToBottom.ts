@@ -95,6 +95,17 @@ export function useStickToBottom({
     return () => target.removeEventListener('scroll', onScroll);
   }, [threadKey, ready, layoutKey, paneRef]);
 
+  // The phone keyboard takes the bottom of the screen: a pinned reader keeps
+  // the newest message above it.
+  useEffect(() => {
+    if (!threadKey) return;
+    const onResize = () => {
+      if (pinned.current) jumpRef.current();
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [threadKey]);
+
   // Late growth (photos, class cards) keeps a pinned reader at the bottom.
   const observer = useRef<ResizeObserver | null>(null);
   const contentRef = useCallback((el: HTMLElement | null) => {

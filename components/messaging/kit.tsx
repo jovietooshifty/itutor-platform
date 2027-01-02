@@ -475,7 +475,7 @@ export function ThreadTop({
  */
 export function PinnedThreadBar({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky top-0 z-10 -mx-ds-4 -mt-ds-4 bw-b-hair border-line-soft bg-surface-page px-ds-4 py-ds-2 md:-mx-ds-8 md:-mt-ds-5 md:px-ds-8">
+    <div className="sticky top-0 z-10 -mx-ds-4 -mt-[calc(16px+env(safe-area-inset-top,0px))] bw-b-hair border-line-soft bg-surface-page px-ds-4 pb-ds-2 pt-[calc(8px+env(safe-area-inset-top,0px))] md:-mx-ds-8 md:-mt-ds-5 md:px-ds-8 md:pt-ds-2">
       {children}
     </div>
   );

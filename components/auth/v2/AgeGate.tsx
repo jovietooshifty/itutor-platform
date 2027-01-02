@@ -34,60 +34,62 @@ export function useStudentAge() {
   return { age, oldEnough: age !== null && age >= MIN_SELF_SIGNUP_AGE, save };
 }
 
-export default function AgeGate({
-  age,
-  onAge,
-  parentAccounts,
-  backHref,
-}: {
+type AgeGateProps = {
   age: number | null;
   onAge: (age: number) => void;
   parentAccounts: boolean;
-  backHref?: string;
-}) {
+};
+
+/** The question, or the under-13 answer, without the page around it: for the sign-up pop-up. */
+export function AgeGateBody({ age, onAge, parentAccounts }: AgeGateProps) {
   const [pick, setPick] = useState('');
 
   if (age !== null && age < MIN_SELF_SIGNUP_AGE) {
     return (
-      <AuthFrame>
-        <AuthTopBar backHref={backHref} noBack={!backHref} />
-        <AuthMain>
-          <AuthTitle>Ask a parent or guardian</AuthTitle>
-          <AuthLead>
-            A parent or guardian needs to create your account for you. Show them this screen.
-          </AuthLead>
-          {parentAccounts ? (
-            <a href="/signup?role=parent" className="font-extrabold underline">
-              I am the parent or guardian
-            </a>
-          ) : (
-            <a href="mailto:support@myitutor.com" className="font-extrabold underline">
-              Email support@myitutor.com
-            </a>
-          )}
-        </AuthMain>
-      </AuthFrame>
+      <>
+        <AuthTitle>Ask a parent or guardian</AuthTitle>
+        <AuthLead>
+          A parent or guardian needs to create your account for you. Show them this screen.
+        </AuthLead>
+        {parentAccounts ? (
+          <a href="/signup?role=parent" className="font-extrabold underline">
+            I am the parent or guardian
+          </a>
+        ) : (
+          <a href="mailto:support@myitutor.com" className="font-extrabold underline">
+            Email support@myitutor.com
+          </a>
+        )}
+      </>
     );
   }
 
   return (
+    <>
+      <AuthTitle>How old are you?</AuthTitle>
+      <AuthField label="Age" htmlFor="su-age">
+        <AuthSelect id="su-age" value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">Choose your age</option>
+          {Array.from({ length: 93 }, (_, i) => i + 7).map((n) => (
+            <option key={n} value={n}>
+              {n === 99 ? '99 or older' : n}
+            </option>
+          ))}
+        </AuthSelect>
+      </AuthField>
+      <AuthButton tone="ink" disabled={!pick} onClick={() => onAge(Number(pick))}>
+        Continue
+      </AuthButton>
+    </>
+  );
+}
+
+export default function AgeGate({ backHref, ...props }: AgeGateProps & { backHref?: string }) {
+  return (
     <AuthFrame>
       <AuthTopBar backHref={backHref} noBack={!backHref} />
       <AuthMain>
-        <AuthTitle>How old are you?</AuthTitle>
-        <AuthField label="Age" htmlFor="su-age">
-          <AuthSelect id="su-age" value={pick} onChange={(e) => setPick(e.target.value)}>
-            <option value="">Choose your age</option>
-            {Array.from({ length: 93 }, (_, i) => i + 7).map((n) => (
-              <option key={n} value={n}>
-                {n === 99 ? '99 or older' : n}
-              </option>
-            ))}
-          </AuthSelect>
-        </AuthField>
-        <AuthButton tone="ink" disabled={!pick} onClick={() => onAge(Number(pick))}>
-          Continue
-        </AuthButton>
+        <AgeGateBody {...props} />
       </AuthMain>
     </AuthFrame>
   );

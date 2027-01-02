@@ -17,7 +17,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FinderRequestRow } from '@/components/finder/MatchResults';
 
 const BASE_COLUMNS =
-  'id, level, availability_blocks, lesson_type, budget_max, match_class, near_miss_on, results, child_label, created_at';
+  'id, level, subject_id, availability_blocks, lesson_type, budget_max, match_class, near_miss_on, results, child_label, created_at';
 
 /**
  * Widest first. `delivery_pref` arrives in migration 243, and a column that is

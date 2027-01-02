@@ -351,44 +351,6 @@ export function FinderLink({
   );
 }
 
-/**
- * OB08 "Finding tutors". Shown ONLY while the submit is genuinely in flight —
- * the Finder never pads a fast response to look busy — so the bar is
- * indeterminate rather than a fake percentage.
- */
-export function FindingScreen({ subject, who }: { subject: string | null; who: string }) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      // The background is inline on purpose: .ds-root paints the page surface
-      // and beat the bg-[#10301d] utility, leaving white text on a light page.
-      className={cn(DS_ROOT_CLASS, SAFE_AREA_PADDING, 'fixed inset-0 z-50 flex flex-col font-body text-on-ink')}
-      style={{ background: '#10301d', color: '#fff' }}
-    >
-      <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col px-6 pb-10">
-        <div className="flex flex-1 items-center">
-          <p className="font-display text-[36px] font-extrabold leading-[1.1] tracking-[-0.36px] text-white">
-            Finding {subject ? `${subject} classes` : 'classes'} that fit{' '}
-            <span className="rounded-[6px] bg-[#f5a524] px-2 text-ink [box-decoration-break:clone]">{who}</span>
-          </p>
-        </div>
-        <div className="h-[10px] overflow-hidden rounded-ds-full bg-white/15">
-          <div className="finder-indeterminate h-full w-2/5 rounded-ds-full bg-brand" />
-        </div>
-        <p className="mt-ds-3 text-[14px] font-extrabold text-on-ink-muted">Checking times that suit you</p>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/auth/wordmark.png" alt="" aria-hidden className="mt-ds-5 h-[29px] w-[120px] object-contain object-left brightness-0 invert" />
-      </div>
-      <style>{`
-        @keyframes finder-indeterminate { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
-        .finder-indeterminate { animation: finder-indeterminate 1.1s cubic-bezier(.65,0,.35,1) infinite; }
-        @media (prefers-reduced-motion: reduce) { .finder-indeterminate { animation: none; width: 60%; } }
-      `}</style>
-    </div>
-  );
-}
-
 function ttd(n: number): string {
   return `TT$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 }

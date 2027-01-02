@@ -13,7 +13,6 @@ interface PublicPageHeaderProps {
 
 export default function PublicPageHeader({ profile = null, loading = false }: PublicPageHeaderProps) {
   const [authOpen, setAuthOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
 
   const getDashboardUrl = () => {
     if (!profile) return '/';
@@ -56,22 +55,15 @@ export default function PublicPageHeader({ profile = null, loading = false }: Pu
               </Link>
             ) : (
               <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('signup');
-                    setAuthOpen(true);
-                  }}
+                <Link
+                  href="/signup"
                   className="px-4 py-2 text-sm sm:text-base font-semibold text-itutor-white hover:text-itutor-green transition-colors whitespace-nowrap"
                 >
                   Sign Up
-                </button>
+                </Link>
                 <button
                   type="button"
-                  onClick={() => {
-                    setAuthMode('login');
-                    setAuthOpen(true);
-                  }}
+                  onClick={() => setAuthOpen(true)}
                   className="px-4 py-2 text-sm sm:text-base font-semibold text-itutor-white border-2 border-itutor-white/20 rounded-lg hover:border-itutor-green hover:text-itutor-green transition-colors whitespace-nowrap"
                 >
                   Log In
@@ -81,7 +73,7 @@ export default function PublicPageHeader({ profile = null, loading = false }: Pu
           </div>
         </div>
       </div>
-      <AuthModal isOpen={authOpen} mode={authMode} onClose={() => setAuthOpen(false)} />
+      <AuthModal isOpen={authOpen} onClose={() => setAuthOpen(false)} />
     </header>
   );
 }

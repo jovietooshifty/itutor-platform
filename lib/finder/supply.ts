@@ -185,7 +185,12 @@ function seatsRemaining(row: GroupRow): number | null {
  * "add maths", which is what a parent actually types. The catalogue is ~40
  * classes; this is a small read, and correctness beats a pushdown here.
  */
-export async function loadFinderSupply(service: SupabaseClient): Promise<SupplyRow[]> {
+export async function loadFinderSupply(
+  service: SupabaseClient,
+  /** The results screen lists classes with no timetable too (rule 4 aside):
+   *  with no time filter asked for, nothing is hidden for its time. */
+  { includeUnscheduled = false }: { includeUnscheduled?: boolean } = {}
+): Promise<SupplyRow[]> {
   let rows: GroupRow[] | null = null;
 
   for (const select of SELECT_TIERS) {
@@ -259,8 +264,8 @@ export async function loadFinderSupply(service: SupabaseClient): Promise<SupplyR
       occurrences: occurrencesByGroup.get(row.id) ?? [],
     });
 
-    // Rule 4. No schedule, no recommendation.
-    if (entries.length === 0) continue;
+    // Rule 4. No schedule, no recommendation — unless the caller lists them all.
+    if (entries.length === 0 && !includeUnscheduled) continue;
 
     out.push({
       groupId: row.id,

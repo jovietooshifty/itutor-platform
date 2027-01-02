@@ -529,7 +529,7 @@ export default function ParentMessagesV2() {
 
   const bottomBar =
     showThreadOnly && (composer || sendError) ? (
-      <div className="bw-t-hair border-line-soft bg-surface-card pb-[env(safe-area-inset-bottom)]">
+      <div className="kbd-flush bw-t-hair border-line-soft bg-surface-card pb-[env(safe-area-inset-bottom)]">
         {sendErrorLine}
         {composer}
       </div>
