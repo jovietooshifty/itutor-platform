@@ -949,7 +949,7 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
           authorId: p.author_id,
           kind: p.kind ?? p.type ?? 'announcement',
           title: p.title ?? p.heading ?? null,
-          body: p.body ?? p.content ?? null,
+          body: p.message_body ?? p.body ?? p.content ?? null,
           pinned: p.pinned ?? p.is_pinned ?? false,
           created_at: p.created_at ?? p.posted_at,
           attachment_url: p.attachment_url ?? null,
@@ -1008,7 +1008,7 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
                   )}
                 </div>
                 {p.title && <div className="mt-1 font-semibold text-ink">{p.title}</div>}
-                {p.body && <p className="text-sm text-muted-foreground mt-1">{p.body}</p>}
+                {p.body && <p className="text-sm text-muted-foreground mt-1 whitespace-pre-line break-words">{p.body}</p>}
                 {p.attachment_url && (
                   <a href={p.attachment_url} target="_blank" rel="noreferrer"
                     className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border bg-muted/40 text-xs font-semibold text-ink hover:bg-muted">
