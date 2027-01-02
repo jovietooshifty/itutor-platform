@@ -5,14 +5,32 @@
 import { useState } from 'react';
 import { REPORT_REASONS, type ReportReason } from '@/lib/messaging/safety';
 
-export default function ReportPost({ postId, replyId }: { postId: string; replyId?: string }) {
+/** Shown by a list in place of the posts it has just removed. */
+export function BlockedNotice({ className = 'rounded-lg border border-gray-200 bg-white p-3 text-[13px] text-gray-700' }: { className?: string }) {
+  return (
+    <p role="status" className={`m-0 ${className}`}>
+      Reported and blocked. Their posts are hidden, and our team will review the report within 24 hours.
+    </p>
+  );
+}
+
+export default function ReportPost({
+  postId,
+  replyId,
+  onBlocked,
+}: {
+  postId: string;
+  replyId?: string;
+  /** The author is now blocked: take their posts off the screen. */
+  onBlocked?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<ReportReason>('inappropriate');
   const [details, setDetails] = useState('');
   const [block, setBlock] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<null | { blocked: boolean }>(null);
 
   const send = async () => {
     setBusy(true);
@@ -25,8 +43,9 @@ export default function ReportPost({ postId, replyId }: { postId: string; replyI
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error ?? 'The report did not send. Try again.');
-      setDone(true);
+      setDone({ blocked: data.blocked === true });
       setOpen(false);
+      if (data.blocked === true) onBlocked?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The report did not send. Try again.');
     } finally {
@@ -37,7 +56,7 @@ export default function ReportPost({ postId, replyId }: { postId: string; replyI
   if (done) {
     return (
       <p className="m-0 text-[12px] text-gray-500" role="status">
-        Reported. Our team will review it within 24 hours.{block ? ' Refresh to hide their posts.' : ''}
+        Reported. Our team will review it within 24 hours.{done.blocked ? ' Refresh to hide their posts.' : ''}
       </p>
     );
   }

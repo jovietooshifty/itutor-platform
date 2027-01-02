@@ -1,6 +1,6 @@
 'use client';
 
-import ReportPost from '@/components/safety/ReportPost';
+import ReportPost, { BlockedNotice } from '@/components/safety/ReportPost';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -66,6 +66,7 @@ type MembershipState = 'active' | 'suspended' | 'banned' | 'lapsed';
 
 type StreamPost = {
   id: string;
+  authorId: string;
   kind: 'announcement' | 'attachment' | 'link';
   title: string;
   body: string;
@@ -731,6 +732,7 @@ const URL_LINE_RE = /^https?:\/\/\S+$/;
 function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Group; tutorName: string }) {
   const [posts, setPosts] = useState<StreamPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [blockedAuthor, setBlockedAuthor] = useState(false);
 
   useEffect(() => {
     fetch(`/api/groups/${groupId}/stream`, { cache: 'no-store' })
@@ -760,6 +762,7 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
 
           return {
             id: p.id,
+            authorId: p.author_id,
             kind,
             title,
             body: bodyText,
@@ -795,7 +798,9 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
 
         {loading && <div className="flex justify-center py-10"></div>}
 
-        {!loading && sorted.length === 0 && (
+        {blockedAuthor && <BlockedNotice />}
+
+        {!loading && !blockedAuthor && sorted.length === 0 && (
           <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
             <MessageCircle className="size-8 mx-auto mb-3 opacity-30" />
             <p>No posts yet. Your tutor will post announcements here.</p>
@@ -839,7 +844,13 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
                   </a>
                 )}
                 <div className="mt-2 text-[11px] text-muted-foreground">{p.at}</div>
-                <ReportPost postId={p.id} />
+                <ReportPost
+                  postId={p.id}
+                  onBlocked={() => {
+                    setPosts((list) => list.filter((x) => x.authorId !== p.authorId));
+                    setBlockedAuthor(true);
+                  }}
+                />
               </div>
             </div>
           );

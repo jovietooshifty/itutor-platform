@@ -14,7 +14,7 @@ import { supabase } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { classCapacityDisplay } from '@/lib/utils/classCapacity';
 import { occurrenceTitle } from '@/lib/utils/scheduleFormat';
-import ReportPost from '@/components/safety/ReportPost';
+import ReportPost, { BlockedNotice } from '@/components/safety/ReportPost';
 
 /* ─── Types ───────────────────────────────────────────────────────── */
 
@@ -50,6 +50,7 @@ type SessionRow = {
 
 type StreamPost = {
   id: string;
+  authorId: string;
   kind: 'announcement' | 'attachment' | 'link';
   title?: string | null;
   body?: string | null;
@@ -936,6 +937,7 @@ function ClassHomepage({ group, memberStatus, userId, subscriptionAccess }: { gr
 function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Group; tutorName: string }) {
   const [posts, setPosts] = useState<StreamPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [blockedAuthor, setBlockedAuthor] = useState(false);
 
   useEffect(() => {
     fetch(`/api/groups/${groupId}/stream`, { cache: 'no-store' })
@@ -944,6 +946,7 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
         const rawPosts: any[] = d.posts ?? d.data ?? [];
         const mapped: StreamPost[] = rawPosts.map((p: any) => ({
           id: p.id,
+          authorId: p.author_id,
           kind: p.kind ?? p.type ?? 'announcement',
           title: p.title ?? p.heading ?? null,
           body: p.body ?? p.content ?? null,
@@ -980,7 +983,9 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
           </div>
         )}
 
-        {!loading && sorted.length === 0 && (
+        {blockedAuthor && <BlockedNotice />}
+
+        {!loading && !blockedAuthor && sorted.length === 0 && (
           <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
             <MessageCircle className="size-8 mx-auto mb-3 opacity-30" />
             <p>No posts yet. Your tutor will post here.</p>
@@ -1017,7 +1022,13 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
                   </a>
                 )}
                 {p.created_at && <div className="mt-2 text-[11px] text-muted-foreground">{timeAgo(p.created_at)}</div>}
-                <ReportPost postId={p.id} />
+                <ReportPost
+                  postId={p.id}
+                  onBlocked={() => {
+                    setPosts((list) => list.filter((x) => x.authorId !== p.authorId));
+                    setBlockedAuthor(true);
+                  }}
+                />
               </div>
             </div>
           );
