@@ -39,7 +39,6 @@ import ClassCard from '@/components/marketplace/ClassCard';
 import { supplyRowToCard } from '@/lib/finder/cardData';
 import PublicFinderShell from '@/components/finder/PublicFinderShell';
 import { classHref } from '@/lib/finder/links';
-import { STEP } from '@/lib/finder/wizard';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 import FinderBrowseV2 from '@/components/finder/v2/FinderBrowseV2';
 
@@ -138,8 +137,8 @@ export default async function FinderBrowsePage({
       <section className="rounded-2xl border border-brand/30 bg-brand-soft/40 p-5">
         <h2 className="text-[16px] font-semibold text-ink">Want a shortlist instead?</h2>
         <p className="mt-1.5 text-[14px] leading-relaxed text-ink-muted">
-          A few quick questions and we&rsquo;ll narrow this to the classes that fit
-          your year, your timetable and your budget.
+          Three quick questions and we&rsquo;ll narrow this to the classes for your
+          level and subjects.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Link
@@ -150,25 +149,6 @@ export default async function FinderBrowsePage({
           </Link>
         </div>
 
-        {/* Unset chips, each opening the one question it names. This turns the
-            skip screen into a way back INTO the questionnaire one answer at a
-            time, which is a far better re-entry than "start over". */}
-        <div className="mt-4 flex flex-wrap gap-2">
-          {[
-            { label: 'Any year', step: STEP.LEVEL },
-            { label: 'Any time', step: STEP.AVAILABILITY },
-            { label: 'Online or in person', step: STEP.DELIVERY },
-            { label: 'Any budget', step: STEP.BUDGET },
-          ].map(chip => (
-            <Link
-              key={chip.label}
-              href={`/find?role=${role}&step=${chip.step}`}
-              className="inline-flex items-center rounded-full border border-border bg-white px-3 py-1.5 text-[13px] text-ink-muted transition hover:border-brand/60 hover:text-ink"
-            >
-              {chip.label}
-            </Link>
-          ))}
-        </div>
       </section>
 
       {shown.length === 0 ? (

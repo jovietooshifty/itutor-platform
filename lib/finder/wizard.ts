@@ -210,46 +210,24 @@ export const STEP = {
  */
 
 /**
- * The ordered questions for a role.
+ * The questions, in order. Three at most: who it is for, the level, the
+ * subjects (owner's spec, 31 Dec 2026). Time, budget, format and group or 1:1
+ * are filters on the results instead, and a parent is not asked the child's
+ * name. The constants for those steps stay in STEP so old links are recognised
+ * (lib/finder/links resultsForRemovedStep).
  *
- * THE PROGRESS INDICATOR IS DERIVED FROM THIS. It used to come from a
- * `TOTAL_STEPS = 6` constant plus `Math.max(0, step)`, and both were wrong: the
- * real count is 7 for a student and 8 for a parent, and the clamp collapsed
- * CHILD (-1) onto SUBJECT (0) so **a parent saw "Question 1 of 6" on two
- * consecutive screens** with the first bar filled on both. A constant cannot
- * express "parents get one more question", so there is no constant any more.
- *
- * STEP.ROLE is deliberately absent. It is a fork, not a question — counting it
- * would promise one more answer than we ask for, and it is not something the
- * visitor can go "back" to a previous question from.
+ * THE PROGRESS INDICATOR IS DERIVED FROM THIS, so a signed-in person is not
+ * promised questions they will not be asked: who is skipped with a session, the
+ * level too when the profile has one.
  */
-export function questionSequence(isParent: boolean): number[] {
-  const tail = [
-    STEP.LEVEL,
-    STEP.SUBJECT,
-    STEP.AVAILABILITY,
-    STEP.LESSON_TYPE,
-    STEP.DELIVERY,
-    STEP.BUDGET,
-    // STEP.URGENCY is no longer asked (owner, 18 Nov 2026). Nothing reads it:
-    // the matcher ignores it and no admin screen shows it, so it was a question
-    // that cost every family a screen and bought nothing. The constant stays so
-    // an old ?step=5 link is still recognised; the column is nullable.
-  ];
-  return isParent ? [STEP.CHILD, ...tail] : tail;
-}
-
-/**
- * Where this step sits in the sequence. `index === -1` means "not a question" —
- * the ROLE picker, or an out-of-range `?step=` — and the caller should render no
- * progress at all rather than a misleading position.
- */
-export function questionPosition(
-  step: number,
-  isParent: boolean
-): { seq: number[]; index: number; total: number } {
-  const seq = questionSequence(isParent);
-  return { seq, index: seq.indexOf(step), total: seq.length };
+export function questionSequence({
+  askRole,
+  askLevel,
+}: {
+  askRole: boolean;
+  askLevel: boolean;
+}): number[] {
+  return [...(askRole ? [STEP.ROLE] : []), ...(askLevel ? [STEP.LEVEL] : []), STEP.SUBJECT];
 }
 
 /**
@@ -352,17 +330,21 @@ export function validateAnswers(input: unknown): string | null {
     if (a.role !== 'student' && a.role !== 'parent') return 'role';
   }
 
-  if (!Array.isArray(a.availabilityBlocks) || a.availabilityBlocks.length === 0) {
-    return 'availabilityBlocks';
-  }
-  for (const block of a.availabilityBlocks) {
-    if (typeof block !== 'string' || !AVAILABILITY_BLOCK_VALUES.has(block)) {
-      return 'availabilityBlocks';
+  // Time, format and budget are no longer questions, so all are optional.
+  // Still checked when sent: a tab running the previous screens posts them.
+  if (a.availabilityBlocks !== null && a.availabilityBlocks !== undefined) {
+    if (!Array.isArray(a.availabilityBlocks)) return 'availabilityBlocks';
+    for (const block of a.availabilityBlocks) {
+      if (typeof block !== 'string' || !AVAILABILITY_BLOCK_VALUES.has(block)) {
+        return 'availabilityBlocks';
+      }
     }
   }
 
-  if (typeof a.lessonType !== 'string' || !LESSON_TYPES.some(t => t.value === a.lessonType)) {
-    return 'lessonType';
+  if (a.lessonType !== null && a.lessonType !== undefined) {
+    if (typeof a.lessonType !== 'string' || !LESSON_TYPES.some(t => t.value === a.lessonType)) {
+      return 'lessonType';
+    }
   }
 
   // Accepted as absent as well as valid. A client built before migration 243
@@ -374,8 +356,10 @@ export function validateAnswers(input: unknown): string | null {
       return 'deliveryPref';
     }
   }
-  if (typeof a.budgetBand !== 'string' || !BUDGET_BANDS.some(b => b.value === a.budgetBand)) {
-    return 'budgetBand';
+  if (a.budgetBand !== null && a.budgetBand !== undefined) {
+    if (typeof a.budgetBand !== 'string' || !BUDGET_BANDS.some(b => b.value === a.budgetBand)) {
+      return 'budgetBand';
+    }
   }
   // Optional since the question was dropped; still validated when sent.
   if (a.urgency !== null && a.urgency !== undefined) {

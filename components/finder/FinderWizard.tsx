@@ -15,11 +15,13 @@
  *   again, they leave.
  * - CONTINUE IS DISABLED, NOT HIDDEN, until the step is answered. A disabled
  *   button shows what is expected next; a missing one reads as a broken page.
+ * - THREE QUESTIONS AT MOST (owner's spec, 31 Dec 2026): who it is for, the
+ *   level, the subjects. Time, budget and format are filters on the results. A
+ *   tap on who or level moves on by itself. A signed-in user is not asked who,
+ *   nor the level when the profile has one.
  * - NO PER-STEP SKIPPING. A skipped answer poisons the demand ledger, which is
  *   the half of this feature that outlives any single search. The WHOLE wizard is
- *   skippable — and now from EVERY step, not just the first, because a visitor
- *   with no account has no dashboard to be sent back to and needs a way out that
- *   still shows them something.
+ *   skippable, from every step, to the full list of classes.
  * - NO ARTIFICIAL DELAY before results. Padding a fast response to imply effort
  *   is a trick, and parents notice.
  *
@@ -49,7 +51,6 @@ import {
   emptyAnswers,
   formLevelLabelFor,
   isStepAnswered,
-  questionPosition,
   questionSequence,
   type CanonicalLevel,
   type DeliveryPref,
@@ -64,6 +65,7 @@ import FinderArt from './FinderArt';
 import FinderExitControls from './FinderExitControls';
 import RolePicker from './RolePicker';
 import FinderWizardV2 from './v2/FinderWizardV2';
+import { exploreHref, signupToSeeMatches } from '@/lib/finder/links';
 import { isNewUiEnabled } from '@/lib/featureFlags/newUi';
 
 interface Props {
@@ -182,25 +184,37 @@ export default function FinderWizard({
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const seq = questionSequence(isParent);
+  // A parent's own profile level says nothing about their child, so parents are
+  // always asked.
+  const askLevel = !isAuthenticated || isParent || !profileLevel;
+  const seq = questionSequence({ askRole: !isAuthenticated || role === null, askLevel });
   // No role yet means the picker is the screen. Everything below still runs, so
   // the step content switch simply lands on STEP.ROLE.
-  const firstStep = role === null ? STEP.ROLE : seq[0];
+  const firstStep = seq.find(s => s !== STEP.ROLE) ?? STEP.SUBJECT;
 
   const stepParam = Number.parseInt(searchParams.get('step') ?? '', 10);
   const stepFromUrl = Number.isFinite(stepParam) ? stepParam : null;
   // A `?step=` on a URL with no role would drop the visitor into a question we
-  // cannot label ("What year is your child in?" vs "What year are you in?"), so
-  // the picker wins until a role exists.
-  const step = role === null ? STEP.ROLE : (stepFromUrl ?? firstStep);
+  // cannot label ("What level is your child in?" vs "What level are you in?"), so
+  // the picker wins until a role exists. A step that is not one of this person's
+  // questions starts them at their first.
+  const requested =
+    stepFromUrl !== null && stepFromUrl !== STEP.ROLE && seq.includes(stepFromUrl) ? stepFromUrl : firstStep;
 
   const [answers, setAnswers] = useState<FinderAnswers>(() => ({
     ...emptyAnswers(),
     subjects: prefillSubject ? [prefillSubject] : [],
-    // An authed run does not ask the level; pre-selecting it from the profile
+    // A signed-in student is not asked the level; taking it from the profile
     // keeps the wizard from ever disagreeing with the account.
-    level: profileLevel,
+    level: askLevel ? null : profileLevel,
   }));
+  // Subjects depend on the level, so without one (a refresh mid-way) ask it first.
+  const step =
+    role === null
+      ? STEP.ROLE
+      : requested === STEP.SUBJECT && askLevel && !answers.level
+        ? STEP.LEVEL
+        : requested;
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -249,8 +263,11 @@ export default function FinderWizard({
   // is the owner's rule about return visits, and it is why this cannot simply
   // always restore.
   const hydrated = useRef(false);
+  // Only a link that ARRIVED on a step restores; moving between steps in this
+  // visit must not pull in a previous search.
+  const arrivedOnStep = useRef(stepFromUrl !== null);
   useEffect(() => {
-    if (hydrated.current || stepFromUrl === null) return;
+    if (hydrated.current || !arrivedOnStep.current || stepFromUrl === null) return;
     hydrated.current = true;
     let cancelled = false;
 
@@ -333,38 +350,49 @@ export default function FinderWizard({
     [query]
   );
 
-  const learner = isParent ? (answers.childLabel || '').trim() : null;
-  const who = learner || (isParent ? 'your child' : 'you');
+  const who = isParent ? 'your child' : 'you';
 
   const answered = isStepAnswered(step, answers, isParent);
 
-  // Position in the sequence. `index === -1` means this is not a question — the
-  // ROLE picker, or a hand-edited `?step=` — and the progress indicator is
-  // hidden rather than showing a made-up position.
-  const { index, total } = questionPosition(step, isParent);
-  const isLastStep = index >= 0 && index === total - 1;
+  // Position in the sequence. `index === -1` means this is not a question, and
+  // the progress indicator is hidden rather than showing a made-up position.
+  const index = seq.indexOf(step);
+  const total = seq.length;
+  const isLastStep = step === STEP.SUBJECT;
   const canGoBack = index > 0;
 
-  // Sequence-driven, not `step + 1`. The steps are no longer contiguous
-  // integers: LEVEL is -1 and SUBJECT is 0, so arithmetic would work by accident
-  // here and break the next time a question is inserted.
+  // Sequence-driven, not `step + 1`: the steps are not contiguous integers.
   const advance = useCallback(() => {
     if (!answered || index < 0) return;
     trackClient(PRODUCT_EVENTS.FINDER_STEP, { step, value: null });
     goToStep(seq[index + 1]);
   }, [answered, index, seq, step, goToStep]);
 
+  /** Tapping a level answers it and moves on. Another level has other subjects,
+   *  so picks made under the old one are dropped. */
+  const chooseLevel = useCallback(
+    (level: CanonicalLevel) => {
+      setAnswers(a => ({ ...a, level, subjects: a.level && a.level !== level ? [] : a.subjects }));
+      trackClient(PRODUCT_EVENTS.FINDER_STEP, { step: STEP.LEVEL, value: level });
+      goToStep(STEP.SUBJECT);
+    },
+    [goToStep]
+  );
+
+  /** Every screen has a way back: the previous question, or out of the wizard. */
   const goBack = useCallback(() => {
-    if (index > 0) goToStep(seq[index - 1]);
-  }, [index, seq, goToStep]);
+    const previous = index > 0 ? seq[index - 1] : null;
+    if (previous !== null && previous !== STEP.ROLE) {
+      goToStep(previous);
+      return;
+    }
+    if (isAuthenticated) router.push(isParent ? '/parent/dashboard' : '/student/dashboard');
+    else router.push(step === STEP.ROLE ? '/' : '/start');
+  }, [index, seq, step, goToStep, router, isAuthenticated, isParent]);
 
   /**
-   * Skip the whole questionnaire.
-   *
-   * Anonymous visitors go to /find/browse — the unfiltered catalogue. They used
-   * to be sent to a dashboard, which for someone with no account is a bounce
-   * straight to a login screen: the exact dead end this whole change exists to
-   * remove. Someone who IS signed in has a dashboard worth returning to.
+   * Skip the whole questionnaire and see every class: the public list signed
+   * out, Explore signed in.
    */
   const skip = useCallback(() => {
     trackClient(PRODUCT_EVENTS.FINDER_SKIPPED, { step_reached: step });
@@ -372,7 +400,7 @@ export default function FinderWizard({
       router.push(role ? `/find/browse?role=${role}` : '/find/browse');
       return;
     }
-    router.push(isParent ? '/parent/dashboard' : '/student/dashboard');
+    router.push(exploreHref(isParent ? 'parent' : 'student'));
   }, [step, router, isParent, isAuthenticated, role]);
 
   const submit = useCallback(async () => {
@@ -395,20 +423,14 @@ export default function FinderWizard({
           // sixth-form year rather than us guessing one.
           formLevelLabel: formLevelLabelFor(answers.level),
           subjects: answers.subjects,
-          availabilityBlocks: answers.availabilityBlocks,
-          lessonType: answers.lessonType,
-          deliveryPref: answers.deliveryPref,
-          budgetBand: answers.budgetBand,
-          urgency: answers.urgency,
-          childLabel: answers.childLabel,
         }),
       });
       if (!res.ok) throw new Error(String(res.status));
-      // Anonymous runs land on the public results page; the token cookie the
-      // route just set is what identifies them there. Authed runs go to their
-      // permanent "my best matches" home inside the app chrome.
+      // With no account, the matches wait behind sign-up: the token cookie the
+      // route just set keeps the answers until the account can claim them. Authed
+      // runs go to their permanent "my best matches" home inside the app chrome.
       if (!isAuthenticated) {
-        router.push('/find/results');
+        router.push(signupToSeeMatches(role ?? (isParent ? 'parent' : 'student')));
         return;
       }
       router.push(isParent ? '/parent/matches' : '/student/matches');
@@ -421,7 +443,6 @@ export default function FinderWizard({
   // New UI: same state and handlers, drawn by FinderWizardV2. Placed after every
   // hook so the hook order never depends on the flag (it is build-time anyway).
   if (isNewUiEnabled()) {
-    const nextStep = index >= 0 && index < total - 1 ? seq[index + 1] : null;
     return (
       <FinderWizardV2
         step={step}
@@ -440,16 +461,12 @@ export default function FinderWizard({
         who={who}
         index={index}
         total={total}
-        isLastStep={isLastStep}
-        canGoBack={canGoBack}
         answered={answered}
         submitting={submitting}
         submitError={submitError}
-        firstStep={firstStep}
-        nextStep={nextStep}
-        advance={advance}
         goBack={goBack}
         goToStep={goToStep}
+        chooseLevel={chooseLevel}
         skip={skip}
         submit={submit}
         headingRef={headingRef}
