@@ -6,7 +6,6 @@ import { useProfile } from '@/lib/hooks/useProfile';
 import { 
   getBooking, 
   getBookingMessages, 
-  addBookingMessage,
   tutorConfirmBooking,
   tutorHealthCheckBeforeConfirm,
   tutorDeclineBooking,
@@ -26,6 +25,7 @@ import ReportNoShowFlow from '@/components/sessions/ReportNoShowFlow';
 import { Session } from '@/lib/types/sessions';
 import { isPaidClassesEnabled } from '@/lib/featureFlags/paidClasses';
 import CancelBookingModal from '@/components/cancellation/CancelBookingModal';
+import MessageAboutBooking from '@/components/booking/MessageAboutBooking';
 
 // New UI: the request screen keeps its old body (accept, decline, propose a
 // time, cancel) inside the new shell until it is redrawn. PROVISIONAL.
@@ -54,8 +54,6 @@ function LegacyBookingThreadPage() {
   const [studentId, setStudentId] = useState('');
   const [subjectName, setSubjectName] = useState('');
   const [loading, setLoading] = useState(true);
-  const [newMessage, setNewMessage] = useState('');
-  const [sending, setSending] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -245,23 +243,6 @@ function LegacyBookingThreadPage() {
       date: tomorrow.toISOString().slice(0, 10),
       time: '09:00'
     };
-  }
-
-  async function handleSendMessage(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newMessage.trim() || sending) return;
-
-    setSending(true);
-    try {
-      await addBookingMessage(bookingId, newMessage.trim());
-      setNewMessage('');
-      await loadMessages();
-    } catch (error) {
-      console.error('Error sending message:', error);
-      alert('Failed to send message');
-    } finally {
-      setSending(false);
-    }
   }
 
   function handleConfirmBooking() {
@@ -718,14 +699,14 @@ function LegacyBookingThreadPage() {
         {/* Messages Thread */}
         <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
           <div className="p-4 border-b border-gray-200 bg-gray-50">
-            <h2 className="text-lg font-bold text-gray-900">Messages</h2>
+            <h2 className="text-lg font-bold text-gray-900">Booking updates</h2>
           </div>
 
           {/* Messages List */}
           <div className="h-96 overflow-y-auto p-4 space-y-4 bg-gray-50">
             {messages.length === 0 ? (
               <div className="text-center text-gray-500 py-8">
-                No messages yet
+                No updates yet
               </div>
             ) : (
               messages.map((msg) => {
@@ -790,27 +771,8 @@ function LegacyBookingThreadPage() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Message Input */}
-          {booking.status !== 'CANCELLED' && booking.status !== 'DECLINED' && (
-            <form onSubmit={handleSendMessage} className="p-4 border-t border-gray-200 bg-white">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newMessage}
-                  onChange={(e) => setNewMessage(e.target.value)}
-                  placeholder="Type a message..."
-                  disabled={sending}
-                  className="flex-1 px-4 py-2 bg-white border border-gray-300 text-gray-900 rounded-lg focus:ring-2 focus:ring-itutor-green focus:border-itutor-green focus:outline-none transition placeholder-gray-400 disabled:opacity-50"
-                />
-                <button
-                  type="submit"
-                  disabled={sending || !newMessage.trim()}
-                  className="bg-gradient-to-r from-itutor-green to-emerald-600 hover:from-emerald-600 hover:to-itutor-green text-white px-6 py-2 rounded-lg font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {sending ? 'Sending...' : 'Send'}
-                </button>
-              </div>
-            </form>
+          {profile && studentId && (
+            <MessageAboutBooking meId={profile.id} otherId={studentId} otherName={studentName} basePath="/tutor/messages" />
           )}
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { hasBlockedLanguage, BLOCKED_TEXT_MESSAGE } from '@/lib/moderation/contentFilter';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor, auditAdminOverride } from '@/lib/auth/groupAccess';
@@ -43,6 +44,10 @@ export async function POST(req: NextRequest, { params }: Params) {
     const messageBody = body?.message_body?.trim();
     if (!messageBody) {
       return NextResponse.json({ error: 'message_body is required' }, { status: 400 });
+    }
+
+    if (hasBlockedLanguage(messageBody)) {
+      return NextResponse.json({ error: BLOCKED_TEXT_MESSAGE }, { status: 422 });
     }
 
     const { data: reply, error: insertError } = await service

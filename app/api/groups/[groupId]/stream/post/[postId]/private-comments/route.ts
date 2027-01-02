@@ -1,3 +1,4 @@
+import { hasBlockedLanguage, BLOCKED_TEXT_MESSAGE } from '@/lib/moderation/contentFilter';
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { resolveGroupActor, auditAdminOverride, type GroupActor } from '@/lib/auth/groupAccess';
@@ -65,6 +66,10 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     const studentId = isTutor ? (body.studentId ?? null) : user.id;
     if (!studentId) return NextResponse.json({ error: 'studentId is required' }, { status: 400 });
+
+    if (hasBlockedLanguage(content)) {
+      return NextResponse.json({ error: BLOCKED_TEXT_MESSAGE }, { status: 422 });
+    }
 
     const { data: comment, error } = await service!
       .from('post_private_comments')

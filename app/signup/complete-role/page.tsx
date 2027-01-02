@@ -72,6 +72,9 @@ function CompleteRole() {
   // hard-code the parent card as "Coming soon", so turning the flag on opened
   // parent signup for email accounts only — every Google signup lands here.
   const [parentAccountsEnabled, setParentAccountsEnabled] = useState(false);
+  // Made with Google or Apple. Such an account starts as a student and skips
+  // the role picker, so the age question has to be asked on the next screen.
+  const [socialSignup, setSocialSignup] = useState(false);
 
   // Where to send them once this is finished. The auth callback forwards the
   // page the visitor originally wanted (a class from a QR code, a tutor
@@ -141,6 +144,7 @@ function CompleteRole() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { router.replace('/login'); return; }
       setUserId(user.id);
+      setSocialSignup(['google', 'apple'].includes(user.app_metadata?.provider ?? ''));
 
       // Read while the spinner is still up, so the parent card renders once in
       // its final state rather than appearing as "Coming soon" and then changing.
@@ -288,6 +292,7 @@ function CompleteRole() {
         clearError={() => setError('')}
         loading={loading}
         parentAccountsEnabled={parentAccountsEnabled}
+        socialSignup={socialSignup}
         onRoleContinue={handleRoleContinue}
         years={YEAR_LEVELS}
         year={year}

@@ -62,6 +62,7 @@ import SchoolPickerV2 from './SchoolPickerV2';
 import SignupMethods from './SignupMethods';
 import { isFinderResultsPath } from '@/lib/finder/links';
 import { useParentAccountsFlag } from './useParentAccountsFlag';
+import AgeGate, { useStudentAge } from './AgeGate';
 import { NAME_MAX_LENGTH } from '@/lib/utils/nameLimits';
 
 const ROLE_WORD: Record<AuthRole, string> = { student: 'student', parent: 'parent', tutor: 'teacher' };
@@ -98,6 +99,8 @@ function AccountFlow({ role }: { role: AuthRole }) {
    * a class link) means another flow sent them, and wins. A Finder that is
    * switched off (enabled: false) never redirects.
    */
+  const studentAge = useStudentAge();
+  const parentAccounts = useParentAccountsFlag();
   const learner = role === 'student' || role === 'parent';
   const sendToFinder =
     learner && f.step === 'details' && !f.redirectParam && f.finder?.enabled === true && !f.finder.hasRun;
@@ -133,6 +136,19 @@ function AccountFlow({ role }: { role: AuthRole }) {
   // Straight from the questionnaire: say what is waiting behind the account,
   // and let Back return to the questions.
   const forMatches = learner && isFinderResultsPath(f.redirectParam);
+  const firstBackHref = forMatches
+    ? `/find?role=${role}`
+    : signupHref((q) => {
+        q.delete('role');
+        q.delete('method');
+      });
+
+  // Age comes before any way of making an account is offered, Google and Apple
+  // included, so an under-13 cannot start one.
+  if (role === 'student' && f.step === 'details' && !studentAge.oldEnough) {
+    return <AgeGate age={studentAge.age} onAge={studentAge.save} parentAccounts={parentAccounts} backHref={firstBackHref} />;
+  }
+
   if (f.step === 'details' && params.get('method') !== 'email') {
     return (
       <SignupMethods
@@ -141,18 +157,12 @@ function AccountFlow({ role }: { role: AuthRole }) {
         title={forMatches ? 'Sign up to see your matches' : undefined}
         lead={forMatches ? 'Your answers are saved. Your matches show as soon as your account is ready.' : undefined}
         emailHref={signupHref((q) => q.set('method', 'email'))}
-        backHref={
-          forMatches
-            ? `/find?role=${role}`
-            : signupHref((q) => {
-                q.delete('role');
-                q.delete('method');
-              })
-        }
+        backHref={firstBackHref}
         loginHref={f.redirectParam ? `/login?redirect=${encodeURIComponent(f.redirectParam)}` : '/login'}
       />
     );
   }
+
   if (f.step === 'verify') return <VerifyStep f={f} role={role} />;
   if (f.step === 'confirmed') return <ConfirmedStep role={role} />;
   if (f.step === 'profile' && role === 'student') return <StudentProfileStep f={f} />;

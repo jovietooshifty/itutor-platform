@@ -12,7 +12,6 @@ import type {
   TutorCounterOfferParams,
   StudentAcceptCounterParams,
   StudentCancelBookingParams,
-  AddBookingMessageParams,
   Booking,
   BookingMessage,
   SessionType,
@@ -251,22 +250,6 @@ export async function studentCancelBooking(
   }
 
   return result as { success: boolean; status: string };
-}
-
-/**
- * Add message to booking thread
- */
-export async function addBookingMessage(
-  bookingId: string,
-  message: string
-): Promise<{ success: boolean; message_id: string }> {
-  const { data, error } = await supabase.rpc('add_booking_message', {
-    p_booking_id: bookingId,
-    p_message: message
-  } as AddBookingMessageParams);
-
-  if (error) throw error;
-  return data;
 }
 
 /**

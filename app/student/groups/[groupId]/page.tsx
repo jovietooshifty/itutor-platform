@@ -14,6 +14,7 @@ import { supabase } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import { classCapacityDisplay } from '@/lib/utils/classCapacity';
 import { occurrenceTitle } from '@/lib/utils/scheduleFormat';
+import ReportPost from '@/components/safety/ReportPost';
 
 /* ─── Types ───────────────────────────────────────────────────────── */
 
@@ -1016,6 +1017,7 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
                   </a>
                 )}
                 {p.created_at && <div className="mt-2 text-[11px] text-muted-foreground">{timeAgo(p.created_at)}</div>}
+                <ReportPost postId={p.id} />
               </div>
             </div>
           );

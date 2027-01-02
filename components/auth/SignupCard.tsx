@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { SIGNUP_COUNTRIES } from '@/lib/auth/signupCountries';
 import { STEPS, TUTOR_LEVELS, YEAR_LEVELS, useSignupFlow, type Step, type UserRole } from './useSignupFlow';
 import { SignupMethodsBody } from '@/components/auth/v2/SignupMethods';
+import { AgeGateBody, useStudentAge } from '@/components/auth/v2/AgeGate';
 import { DS_ROOT_CLASS } from '@/components/ui';
 
 /**
@@ -80,6 +81,10 @@ export default function SignupCard({
     handleStep1, handleStep2, sendCode, handleVerify, handleStudentProfile, handleTutorProfile,
   } = useSignupFlow({ redirectTo, role: roleOverride, prefillFormLevel });
 
+  // As on /signup: a student is asked their age before any way of making an account.
+  const studentAge = useStudentAge();
+  const askAge = roleOverride === 'student' && step === 'details' && !studentAge.oldEnough;
+
 
   return (
     <div
@@ -122,7 +127,15 @@ export default function SignupCard({
 
         <AnimatePresence mode="wait">
                 {/* ===== STEP: DETAILS ===== */}
-                {step === 'details' && !byEmail && (
+                {askAge && (
+                  <StepWrap key="age">
+                    <div className={cn(DS_ROOT_CLASS, 'ds-root--portal flex flex-col gap-[14px] font-body text-ink')}>
+                      <AgeGateBody age={studentAge.age} onAge={studentAge.save} parentAccounts={parentAccountsEnabled} />
+                    </div>
+                  </StepWrap>
+                )}
+
+                {step === 'details' && !byEmail && !askAge && (
                   <StepWrap key="methods">
                     <div className={cn(DS_ROOT_CLASS, 'ds-root--portal flex flex-col gap-[14px] font-body text-ink')}>
                       <SignupMethodsBody
@@ -199,7 +212,7 @@ export default function SignupCard({
                           I agree to the{' '}
                           <a href="/terms/student" target="_blank" className="font-medium text-gray-900 underline">Terms</a>{' '}
                           and{' '}
-                          <a href="/terms/student" target="_blank" className="font-medium text-gray-900 underline">Privacy Policy</a>.
+                          <a href="/privacy" target="_blank" className="font-medium text-gray-900 underline">Privacy Policy</a>.
                         </span>
                       </label>
 

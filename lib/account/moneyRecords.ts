@@ -3,13 +3,10 @@
 // Deleting a profile cascades far: bookings -> payments, sessions ->
 // payout_ledger, classes -> subscription_payments (other students' payments),
 // plus credit wallets and tutor balances. So the check runs BEFORE anything is
-// deleted, and an account with any such record is closed by support instead.
+// deleted; an account with any such record is emptied instead (closeAccount.ts).
 // Unpaid checkouts (pending, expired, failed) are not money records.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-
-export const KEPT_RECORDS_MESSAGE =
-  'Your account has payment, payout or credit records that iTutor has to keep, so it cannot be deleted here. Email support@myitutor.com and we will close it for you.';
 
 export const CHECK_FAILED_MESSAGE = 'Could not check your account. Nothing was deleted. Try again.';
 

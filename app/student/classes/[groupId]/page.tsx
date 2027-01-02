@@ -1,5 +1,6 @@
 'use client';
 
+import ReportPost from '@/components/safety/ReportPost';
 import { nonStudentRedirect } from '@/lib/routing/nonStudentRedirect';
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -838,6 +839,7 @@ function StreamTab({ groupId, group, tutorName }: { groupId: string; group: Grou
                   </a>
                 )}
                 <div className="mt-2 text-[11px] text-muted-foreground">{p.at}</div>
+                <ReportPost postId={p.id} />
               </div>
             </div>
           );

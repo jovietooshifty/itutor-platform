@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getServiceClient } from '@/lib/supabase/server';
 import { hasMoneyRecords, CHECK_FAILED_MESSAGE } from '@/lib/account/moneyRecords';
+import { closeAccountKeepingRecords, homeworkFiles, outstandingObligation, removeUserFiles } from '@/lib/account/closeAccount';
 import { revokeAppleTokens } from '@/lib/auth/appleTokens';
 
 export const dynamic = 'force-dynamic';
@@ -47,11 +48,13 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: CHECK_FAILED_MESSAGE }, { status: 500 });
     }
     if (keep) {
-      return NextResponse.json(
-        { error: 'This account has payment or credit records that iTutor has to keep. Email support@myitutor.com and we will close it for you.' },
-        { status: 409 }
-      );
+      const reason = await outstandingObligation(service, childId);
+      if (reason) return NextResponse.json({ error: reason }, { status: 409 });
+      await closeAccountKeepingRecords(service, childId);
+      return NextResponse.json({ success: true });
     }
+
+    const homework = await homeworkFiles(service, childId);
 
     // Remove parent-child link first
     await service.from('parent_child_links').delete().eq('child_id', childId);
@@ -65,6 +68,7 @@ export async function DELETE(req: NextRequest) {
     // Delete the auth user (this cascades to the profile via the database trigger)
     const { error: deleteError } = await service.auth.admin.deleteUser(childId);
     if (deleteError) throw deleteError;
+    await removeUserFiles(service, childId, homework);
 
     return NextResponse.json({ success: true });
   } catch (err: any) {

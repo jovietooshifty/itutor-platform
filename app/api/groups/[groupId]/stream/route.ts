@@ -95,8 +95,12 @@ export async function GET(req: NextRequest, { params }: Params) {
       rawPosts = fullPostsResult.data;
     }
 
+    // People this viewer has blocked: their posts and replies are not shown.
+    const { data: blockRows } = await service.from('message_blocks').select('blocked_id').eq('blocker_id', user.id);
+    const blockedIds = new Set((blockRows ?? []).map((b: { blocked_id: string }) => b.blocked_id));
+
     const now = new Date().toISOString();
-    const posts = (rawPosts ?? []).map((p: any) => {
+    const posts = (rawPosts ?? []).filter((p: any) => !blockedIds.has(p.author_id)).map((p: any) => {
       if (p.pinned_at && p.pin_expires_at && p.pin_expires_at < now) {
         return { ...p, pinned_at: null, pin_expires_at: null };
       }
@@ -147,6 +151,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     type ReplyRow = { id: string; post_id: string; author_id: string; message_body: string; parent_reply_id: string | null; created_at: string; updated_at: string };
     const repliesByPost = new Map<string, ReplyRow[]>();
     (repliesRes.data ?? []).forEach((r: ReplyRow) => {
+      if (blockedIds.has(r.author_id)) return;
       const list = repliesByPost.get(r.post_id) ?? [];
       list.push(r);
       repliesByPost.set(r.post_id, list);
@@ -182,7 +187,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       replies: nestReplies(repliesByPost.get(p.id) ?? []),
     }));
 
-    const hasMore = (posts ?? []).length === limit;
+    const hasMore = (rawPosts ?? []).length === limit;
 
     return NextResponse.json({
       posts: postsWithMeta,

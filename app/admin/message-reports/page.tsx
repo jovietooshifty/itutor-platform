@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
 import DashboardLayout from '@/components/DashboardLayout';
 import AdminBreadcrumb from '@/components/admin/AdminBreadcrumb';
+import StreamReports from '@/components/admin/StreamReports';
 import { REPORT_REASONS } from '@/lib/messaging/safety';
 
 type Person = { id: string; name: string; role: string | null; totalReports?: number };
@@ -243,6 +244,7 @@ export default function AdminMessageReportsPage() {
             })}
           </ul>
         )}
+        <StreamReports />
       </div>
     </DashboardLayout>
   );
